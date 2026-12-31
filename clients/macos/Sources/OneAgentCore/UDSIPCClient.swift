@@ -229,6 +229,135 @@ public struct GitDiffResult: Codable, Equatable, Sendable {
     }
 }
 
+// MARK: - Phase B: Worktrees & Diff Review Comments
+
+public struct WorktreeInfo: Codable, Equatable, Sendable, Identifiable {
+    public var id: String { path }
+    public let path: String
+    public let head: String
+    public let branch: String
+    public let isMain: Bool
+    public let dirty: Bool
+    public let threadID: String?
+    public let threadTitle: String?
+    public let threadStatus: String?
+
+    public init(
+        path: String,
+        head: String,
+        branch: String,
+        isMain: Bool,
+        dirty: Bool,
+        threadID: String? = nil,
+        threadTitle: String? = nil,
+        threadStatus: String? = nil
+    ) {
+        self.path = path
+        self.head = head
+        self.branch = branch
+        self.isMain = isMain
+        self.dirty = dirty
+        self.threadID = threadID
+        self.threadTitle = threadTitle
+        self.threadStatus = threadStatus
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case path
+        case head
+        case branch
+        case isMain = "is_main"
+        case dirty
+        case threadID = "thread_id"
+        case threadTitle = "thread_title"
+        case threadStatus = "thread_status"
+    }
+}
+
+public struct WorktreeListResult: Codable, Equatable, Sendable {
+    public let workspaceID: String?
+    public let repoPath: String
+    public let currentBranch: String?
+    public let worktrees: [WorktreeInfo]
+
+    enum CodingKeys: String, CodingKey {
+        case workspaceID = "workspace_id"
+        case repoPath = "repo_path"
+        case currentBranch = "current_branch"
+        case worktrees
+    }
+}
+
+public struct MergeWorktreeResult: Codable, Equatable, Sendable {
+    public let threadID: String
+    public let branch: String
+    public let targetBranch: String
+    public let commitSHA: String
+    public let merged: Bool
+    public let message: String?
+
+    enum CodingKeys: String, CodingKey {
+        case threadID = "thread_id"
+        case branch
+        case targetBranch = "target_branch"
+        case commitSHA = "commit_sha"
+        case merged
+        case message
+    }
+}
+
+public struct DiffCommentRecord: Codable, Equatable, Sendable, Identifiable {
+    public let id: String
+    public let threadID: String
+    public let filePath: String
+    public let lineNumber: Int
+    public let author: String
+    public let body: String
+    public let state: String
+    public let createdAtMs: Int64
+
+    public init(
+        id: String,
+        threadID: String,
+        filePath: String,
+        lineNumber: Int,
+        author: String,
+        body: String,
+        state: String,
+        createdAtMs: Int64
+    ) {
+        self.id = id
+        self.threadID = threadID
+        self.filePath = filePath
+        self.lineNumber = lineNumber
+        self.author = author
+        self.body = body
+        self.state = state
+        self.createdAtMs = createdAtMs
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case threadID = "thread_id"
+        case filePath = "file_path"
+        case lineNumber = "line_number"
+        case author
+        case body
+        case state
+        case createdAtMs = "created_at_ms"
+    }
+}
+
+public struct AssembleFixPromptResult: Codable, Equatable, Sendable {
+    public let prompt: String
+    public let commentCount: Int
+
+    enum CodingKeys: String, CodingKey {
+        case prompt
+        case commentCount = "comment_count"
+    }
+}
+
 /// Server-initiated push event (`events.push` notification params).
 public struct DaemonEvent: Equatable, Sendable {
     public let event: String
@@ -759,6 +888,121 @@ public final class UDSIPCClient: @unchecked Sendable {
             method: "git.diff",
             params: Params(thread_id: threadID),
             as: GitDiffResult.self
+        )
+    }
+
+    // MARK: - Phase B: Worktree management RPCs
+
+    public func listWorktrees(workspaceID: String = "", repoPath: String = "") async throws -> WorktreeListResult {
+        struct Params: Encodable {
+            let workspace_id: String
+            let repo_path: String
+        }
+        return try await call(
+            method: "worktree.list",
+            params: Params(workspace_id: workspaceID, repo_path: repoPath),
+            as: WorktreeListResult.self
+        )
+    }
+
+    public func mergeWorktree(threadID: String, targetBranch: String = "") async throws -> MergeWorktreeResult {
+        struct Params: Encodable {
+            let thread_id: String
+            let target_branch: String
+        }
+        return try await call(
+            method: "worktree.merge",
+            params: Params(thread_id: threadID, target_branch: targetBranch),
+            as: MergeWorktreeResult.self
+        )
+    }
+
+    @discardableResult
+    public func removeWorktree(threadID: String, force: Bool = false) async throws -> Bool {
+        struct Params: Encodable {
+            let thread_id: String
+            let force: Bool
+        }
+        struct Resp: Decodable, Sendable {
+            let removed: Bool
+        }
+        let resp = try await call(
+            method: "worktree.remove",
+            params: Params(thread_id: threadID, force: force),
+            as: Resp.self
+        )
+        return resp.removed
+    }
+
+    // MARK: - Phase B: Diff review comment RPCs
+
+    public func addDiffComment(
+        threadID: String,
+        filePath: String,
+        lineNumber: Int,
+        author: String = "",
+        body: String
+    ) async throws -> DiffCommentRecord {
+        struct Params: Encodable {
+            let thread_id: String
+            let file_path: String
+            let line_number: Int
+            let author: String
+            let body: String
+        }
+        return try await call(
+            method: "comment.add",
+            params: Params(
+                thread_id: threadID,
+                file_path: filePath,
+                line_number: lineNumber,
+                author: author,
+                body: body
+            ),
+            as: DiffCommentRecord.self
+        )
+    }
+
+    public func listDiffComments(threadID: String) async throws -> [DiffCommentRecord] {
+        struct Params: Encodable {
+            let thread_id: String
+        }
+        struct Resp: Decodable, Sendable {
+            let comments: [DiffCommentRecord]?
+        }
+        let resp = try await call(
+            method: "comment.list",
+            params: Params(thread_id: threadID),
+            as: Resp.self
+        )
+        return resp.comments ?? []
+    }
+
+    @discardableResult
+    public func deleteDiffComment(commentID: String) async throws -> Bool {
+        struct Params: Encodable {
+            let comment_id: String
+        }
+        struct Resp: Decodable, Sendable {
+            let deleted: Bool
+        }
+        let resp = try await call(
+            method: "comment.delete",
+            params: Params(comment_id: commentID),
+            as: Resp.self
+        )
+        return resp.deleted
+    }
+
+    public func assembleFixPrompt(threadID: String, locale: String = "") async throws -> AssembleFixPromptResult {
+        struct Params: Encodable {
+            let thread_id: String
+            let locale: String
+        }
+        return try await call(
+            method: "comment.assemble_prompt",
+            params: Params(thread_id: threadID, locale: locale),
+            as: AssembleFixPromptResult.self
         )
     }
 

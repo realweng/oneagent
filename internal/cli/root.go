@@ -12,6 +12,7 @@ import (
 	"syscall"
 
 	claudeadapter "oneagent/internal/adapters/claude"
+	codexadapter "oneagent/internal/adapters/codex"
 	"oneagent/internal/diag"
 	"oneagent/internal/platform"
 )
@@ -71,6 +72,22 @@ func ExecuteWithIO(args []string, stdin io.Reader, stdout, stderr io.Writer) int
 			ad := &claudeadapter.Adapter{In: stdin, Out: stdout}
 			if err := ad.Run(ctx); err != nil {
 				fmt.Fprintf(stderr, "claude adapter error: %v\n", err)
+				return 1
+			}
+			return 0
+		}
+		if len(args) >= 3 && args[1] == "adapter" && args[2] == "codex" {
+			if debugGlobal || diag.EnvEnabled() {
+				if paths, err := platform.DefaultRuntimePaths(); err == nil {
+					_ = diag.Configure(diag.Config{Enabled: true, DataDir: paths.DataDir, Stderr: stderr})
+					defer diag.Close()
+				}
+			}
+			ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+			defer stop()
+			ad := &codexadapter.Adapter{In: stdin, Out: stdout}
+			if err := ad.Run(ctx); err != nil {
+				fmt.Fprintf(stderr, "codex adapter error: %v\n", err)
 				return 1
 			}
 			return 0

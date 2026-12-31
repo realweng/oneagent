@@ -704,10 +704,13 @@ func (m *SessionManager) CancelTurn(ctx context.Context, threadID, turnID string
 		return Turn{}, fmt.Errorf("%w: thread=%q turn=%q", ErrTurnNotFound, threadID, turnID)
 	}
 	client, sid := target.snapshot()
-	if client != nil && sid != "" {
-		_ = client.Cancel(sid)
+	if client != nil && sid != "" && client.Cancel(sid) == nil {
+		// Give the adapter a grace window to interrupt its child gracefully and return a
+		// cancelled prompt result; force-kill the adapter only if it remains unresponsive.
+		time.AfterFunc(4*time.Second, target.cancel)
+	} else {
+		target.cancel()
 	}
-	target.cancel()
 	end(slog.String("turn_id", target.turnID))
 	return Turn{ID: target.turnID, ThreadID: target.threadID, TraceID: target.traceID, State: "cancelled_by_user"}, nil
 }
@@ -856,6 +859,10 @@ func (m *SessionManager) runTurn(ctx context.Context, thread Thread, turn Turn, 
 	}
 	if promptRes.SessionID != "" && promptRes.SessionID != thread.DriverSessionID {
 		_ = m.updateDriverSessionID(context.Background(), thread.ID, promptRes.SessionID)
+	}
+	if promptRes.StopReason == "cancelled" || promptRes.StopReason == "canceled" {
+		finish("cancelled_by_user", promptRes.StopReason, "ERR_CANCELLED", "")
+		return
 	}
 	finish("completed", promptRes.StopReason, "", "")
 }

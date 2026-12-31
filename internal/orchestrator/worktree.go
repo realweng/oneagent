@@ -238,6 +238,8 @@ func (m *WorktreeManager) ListWorktrees(ctx context.Context, repoPath string) ([
 
 func runGit(ctx context.Context, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, "git", args...)
+	// Force stable English diagnostics so localized git installs still map error classes correctly.
+	cmd.Env = append(os.Environ(), "LC_ALL=C", "LANG=C")
 	var buf bytes.Buffer
 	cmd.Stdout = &buf
 	cmd.Stderr = &buf

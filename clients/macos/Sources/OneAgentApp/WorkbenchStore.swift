@@ -167,6 +167,15 @@ final class WorkbenchStore {
     var messagesByThread: [String: [ConversationMessage]]
     var diffsByThread: [String: ThreadDiffSnapshot]
     var approvals: [ApprovalRecord]
+    var worktrees: [WorktreeInfo] = []
+    var worktreesRepoPath: String = ""
+    var worktreesCurrentBranch: String = ""
+    var worktreeActionInFlight: String?
+    var worktreeErrorBanner: String?
+    var worktreeNotice: String?
+    var worktreesUnavailableMessage: String?
+    var threadDiffComments: [String: [DiffCommentRecord]] = [:]
+    var isAssemblingFixPrompt: Bool = false
     var daemonStatus: DaemonStatus?
     var connectionState: DaemonConnectionState = .offline
 
@@ -200,6 +209,8 @@ final class WorkbenchStore {
     private var expiryRefreshRequested: Set<String> = []
     private var reconnectScheduled = false
     private var isStopping = false
+    private var assemblingFixPromptThreadID: String?
+    private var failedCommentDrafts: [String: String] = [:]
 
     var onAppearanceChanged: ((AppThemeMode) -> Void)?
     var onLocaleChanged: ((AppLocaleMode) -> Void)?
@@ -382,6 +393,40 @@ final class WorkbenchStore {
         ]
 
         let iso = ISO8601DateFormatter()
+        self.worktreesRepoPath = FileManager.default.currentDirectoryPath
+        self.worktreesCurrentBranch = "main"
+        self.worktrees = [
+            WorktreeInfo(
+                path: FileManager.default.currentDirectoryPath,
+                head: "6a7d0d3",
+                branch: "main",
+                isMain: true,
+                dirty: false,
+                threadID: nil,
+                threadTitle: nil,
+                threadStatus: nil
+            ),
+            WorktreeInfo(
+                path: "\(FileManager.default.currentDirectoryPath)/../oneagent-wt-auth-refactor",
+                head: "c41e9b2",
+                branch: "wt/auth-refactor",
+                isMain: false,
+                dirty: true,
+                threadID: "thr_01_auth",
+                threadTitle: "Refactor JWT token rotation",
+                threadStatus: "running"
+            ),
+            WorktreeInfo(
+                path: "\(FileManager.default.currentDirectoryPath)/../oneagent-wt-worktree-audit",
+                head: "9f02ad8",
+                branch: "wt/worktree-audit",
+                isMain: false,
+                dirty: false,
+                threadID: "thr_02_worktree",
+                threadTitle: "Audit orchestrator worktree locks",
+                threadStatus: "idle"
+            ),
+        ]
         let demoExp = iso.string(from: Date().addingTimeInterval(45))
         self.approvals = [
             ApprovalRecord(
@@ -544,6 +589,7 @@ final class WorkbenchStore {
             await subscribeToEvents(client)
             await reloadWorkspaces()
             await reloadThreads()
+            await reloadWorktrees(resetMessages: true)
             await refreshApprovals()
             if let tid = activeThread?.id {
                 await loadThreadHistory(threadID: tid)
@@ -707,6 +753,9 @@ final class WorkbenchStore {
         if let thread = threads.first(where: { $0.id == threadID }) {
             activeProjectID = thread.projectID
         }
+        if let pending = failedCommentDrafts.removeValue(forKey: threadID), draftComment.isEmpty {
+            draftComment = pending
+        }
         guard !isScreenshotMode else { return }
         Task {
             if (messagesByThread[threadID]?.isEmpty ?? true) {
@@ -768,13 +817,273 @@ final class WorkbenchStore {
         do {
             let result = try await client.gitDiff(threadID: threadID)
             applyGitDiff(result, threadID: threadID)
+            if diffsByThread[threadID] != nil {
+                await loadDiffComments(threadID: threadID)
+            }
         } catch {
             reportError(error)
         }
     }
 
+    // MARK: - Worktree Management (Real Daemon RPCs)
+
+    func reloadWorktrees(resetMessages: Bool = false) async {
+        guard !isScreenshotMode else { return }
+        if resetMessages {
+            worktreeErrorBanner = nil
+            worktreeNotice = nil
+            worktreesUnavailableMessage = nil
+        }
+        let requestedProjectID = activeProjectID
+        let project = projects.first(where: { $0.id == requestedProjectID })
+        let repoPath = project?.rootPath ?? ""
+        guard let client = daemonClient else { return }
+        if requestedProjectID.isEmpty || repoPath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            guard activeProjectID == requestedProjectID else { return }
+            worktrees = []
+            worktreesRepoPath = ""
+            worktreesCurrentBranch = ""
+            worktreeErrorBanner = nil
+            worktreesUnavailableMessage = nil
+            return
+        }
+        if let project, !project.isGitRepo {
+            guard activeProjectID == requestedProjectID else { return }
+            worktrees = []
+            worktreesRepoPath = repoPath
+            worktreesCurrentBranch = ""
+            worktreeErrorBanner = nil
+            worktreesUnavailableMessage = L("worktrees.not_git_repo")
+            return
+        }
+        if worktreesRepoPath != repoPath {
+            worktrees = []
+            worktreesCurrentBranch = ""
+        }
+        do {
+            let result = try await client.listWorktrees(workspaceID: requestedProjectID, repoPath: repoPath)
+            guard activeProjectID == requestedProjectID, daemonClient === client, !Task.isCancelled else { return }
+            worktrees = result.worktrees
+            worktreesRepoPath = result.repoPath
+            worktreesCurrentBranch = result.currentBranch ?? ""
+            worktreesUnavailableMessage = nil
+            worktreeErrorBanner = nil
+        } catch {
+            guard activeProjectID == requestedProjectID, !Task.isCancelled else { return }
+            worktrees = []
+            worktreesRepoPath = repoPath
+            worktreesCurrentBranch = ""
+            worktreeNotice = nil
+            if (error as? IPCError)?.errorCode == "ERR_WORKTREE_GIT" {
+                worktreeErrorBanner = nil
+                worktreesUnavailableMessage = L("worktrees.not_git_repo")
+            } else {
+                worktreesUnavailableMessage = nil
+                worktreeErrorBanner = formattedError(error)
+            }
+        }
+    }
+
+    func mergeWorktree(threadID: String) async {
+        guard !isScreenshotMode else {
+            if let idx = worktrees.firstIndex(where: { $0.threadID == threadID }) {
+                worktreeNotice = Lf("worktrees.merged_notice", worktrees[idx].branch, worktreesCurrentBranch)
+            }
+            return
+        }
+        guard let client = daemonClient, worktreeActionInFlight == nil else { return }
+        let requestedProjectID = activeProjectID
+        let key = "merge:\(threadID)"
+        worktreeActionInFlight = key
+        defer { if worktreeActionInFlight == key { worktreeActionInFlight = nil } }
+        do {
+            let result = try await client.mergeWorktree(threadID: threadID)
+            guard activeProjectID == requestedProjectID, daemonClient === client else { return }
+            worktreeErrorBanner = nil
+            worktreesUnavailableMessage = nil
+            worktreeNotice = Lf("worktrees.merged_notice", result.branch, result.targetBranch)
+            await reloadWorktrees()
+            await reloadThreads()
+            if activeThread?.id == threadID {
+                await refreshDiff(threadID: threadID)
+            }
+        } catch {
+            guard activeProjectID == requestedProjectID else { return }
+            worktreeNotice = nil
+            let errText = formattedError(error)
+            if (error as? IPCError)?.errorCode == "ERR_WORKTREE_CONFLICT" {
+                // Refresh the list first so the banner survives the reload.
+                await reloadWorktrees()
+                worktreeErrorBanner = errText
+            } else {
+                worktreeErrorBanner = errText
+            }
+        }
+    }
+
+    /// Removes a thread worktree. Returns true when the daemon rejected the removal because the
+    /// worktree is dirty, so the caller can present an explicit force-removal confirmation.
+    @discardableResult
+    func removeWorktree(threadID: String, force: Bool = false) async -> Bool {
+        guard !isScreenshotMode else {
+            worktrees.removeAll { $0.threadID == threadID }
+            worktreeNotice = L("worktrees.removed_notice")
+            return false
+        }
+        guard let client = daemonClient, worktreeActionInFlight == nil else { return false }
+        let requestedProjectID = activeProjectID
+        let key = "remove:\(threadID)"
+        worktreeActionInFlight = key
+        defer { if worktreeActionInFlight == key { worktreeActionInFlight = nil } }
+        do {
+            _ = try await client.removeWorktree(threadID: threadID, force: force)
+            guard activeProjectID == requestedProjectID, daemonClient === client else { return false }
+            worktreeErrorBanner = nil
+            worktreesUnavailableMessage = nil
+            worktreeNotice = L("worktrees.removed_notice")
+            if activeThread?.id == threadID {
+                diffsByThread.removeValue(forKey: threadID)
+                threadDiffComments.removeValue(forKey: threadID)
+            }
+            await reloadWorktrees()
+            await reloadThreads()
+            return false
+        } catch {
+            guard activeProjectID == requestedProjectID else { return false }
+            worktreeNotice = nil
+            let code = (error as? IPCError)?.errorCode
+            if code == "ERR_CONFLICT" || code == "ERR_WORKTREE_CONFLICT" {
+                await reloadWorktrees()
+                worktreeErrorBanner = L("worktrees.remove_dirty_error")
+                return !force
+            }
+            worktreeErrorBanner = formattedError(error)
+            return false
+        }
+    }
+
+    // MARK: - Diff Review Comments (Persisted in control.db)
+
+    func loadDiffComments(threadID: String) async {
+        guard !isScreenshotMode, let client = daemonClient else { return }
+        do {
+            let records = try await client.listDiffComments(threadID: threadID)
+            threadDiffComments[threadID] = records
+            guard var diff = diffsByThread[threadID] else { return }
+            diff.comments = records
+                .filter { $0.filePath == diff.filePath }
+                .map {
+                    InlineReviewComment(
+                        id: $0.id,
+                        author: $0.author,
+                        lineNumber: $0.lineNumber,
+                        body: $0.body
+                    )
+                }
+            diffsByThread[threadID] = diff
+        } catch {
+            reportError(error)
+        }
+    }
+
+    func hasCommentsForActiveThread(fallback: Bool) -> Bool {
+        if isScreenshotMode { return fallback }
+        guard let tid = activeThread?.id else { return fallback }
+        if let records = threadDiffComments[tid] { return !records.isEmpty }
+        return fallback
+    }
+
+    func otherFileComments(for threadID: String, excluding filePath: String) -> [DiffCommentRecord] {
+        guard !isScreenshotMode else { return [] }
+        return (threadDiffComments[threadID] ?? []).filter { $0.filePath != filePath }
+    }
+
+    func deleteInlineComment(commentID: String) {
+        guard let tid = activeThread?.id else { return }
+        let removeLocally = {
+            if var diff = self.diffsByThread[tid] {
+                diff.comments.removeAll { $0.id == commentID }
+                self.diffsByThread[tid] = diff
+            }
+            self.threadDiffComments[tid]?.removeAll { $0.id == commentID }
+        }
+        if isScreenshotMode {
+            removeLocally()
+            return
+        }
+        guard let client = daemonClient else {
+            reportError(IPCError.eof)
+            return
+        }
+        Task {
+            do {
+                _ = try await client.deleteDiffComment(commentID: commentID)
+                removeLocally()
+            } catch {
+                self.reportError(error)
+            }
+        }
+    }
+
+    private func applyAssembledPrompt(_ prompt: String) {
+        let trimmed = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        let existing = draftPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        if existing.isEmpty {
+            draftPrompt = trimmed
+        } else if !draftPrompt.contains(trimmed) {
+            draftPrompt = existing + "\n\n" + trimmed
+        }
+    }
+
+    func assembleFixPrompt() {
+        guard let tid = activeThread?.id else { return }
+        let locale = effectiveLocale
+        if isScreenshotMode {
+            guard let diff = diffsByThread[tid], !diff.comments.isEmpty else {
+                errorBanner = L("inspector.assemble_empty")
+                return
+            }
+            let header = L("inspector.assemble_fix_prompt")
+            let lines = diff.comments.map { "`\(diff.filePath):\($0.lineNumber)` — \($0.body)" }
+            applyAssembledPrompt(([header] + lines.map { "- \($0)" }).joined(separator: "\n"))
+            errorBanner = nil
+            return
+        }
+        guard let client = daemonClient else {
+            reportError(IPCError.eof)
+            return
+        }
+        guard !isAssemblingFixPrompt else { return }
+        isAssemblingFixPrompt = true
+        assemblingFixPromptThreadID = tid
+        Task {
+            defer {
+                if self.assemblingFixPromptThreadID == tid {
+                    self.isAssemblingFixPrompt = false
+                    self.assemblingFixPromptThreadID = nil
+                }
+            }
+            do {
+                let result = try await client.assembleFixPrompt(threadID: tid, locale: locale)
+                guard self.activeThread?.id == tid else { return }
+                if result.commentCount == 0 {
+                    self.errorBanner = self.L("inspector.assemble_empty")
+                    return
+                }
+                self.applyAssembledPrompt(result.prompt)
+                self.errorBanner = nil
+                await self.loadDiffComments(threadID: tid)
+            } catch {
+                guard self.activeThread?.id == tid else { return }
+                self.reportError(error)
+            }
+        }
+    }
+
     private func applyGitDiff(_ result: GitDiffResult, threadID: String) {
-        let existingComments = diffsByThread[threadID]?.comments ?? []
+        let existingSnapshot = diffsByThread[threadID]
+        let cachedRecords = threadDiffComments[threadID]
         let traceID = Diagnostics.isEnabled ? Diagnostics.newTraceID() : nil
         let span = Diagnostics.beginSpan(layer: "macos.ui", op: "ui.diff_apply", traceID: traceID)
         guard let file = result.files.first else {
@@ -795,6 +1104,16 @@ final class WorkbenchStore {
                 lines.append(DiffLineItem(lineNumber: number, kind: kind, content: line.content))
             }
         }
+        let comments: [InlineReviewComment]
+        if let cachedRecords {
+            comments = cachedRecords.filter { $0.filePath == file.path }.map {
+                InlineReviewComment(id: $0.id, author: $0.author, lineNumber: $0.lineNumber, body: $0.body)
+            }
+        } else if existingSnapshot?.filePath == file.path {
+            comments = existingSnapshot?.comments ?? []
+        } else {
+            comments = []
+        }
         // The inspector currently renders one file at a time; display that file's own totals so
         // they stay consistent with the rendered hunks (multi-file selector lands with Worktrees).
         let snapshot = ThreadDiffSnapshot(
@@ -802,7 +1121,7 @@ final class WorkbenchStore {
             added: file.added,
             removed: file.removed,
             lines: lines,
-            comments: existingComments,
+            comments: comments,
             hunkHeader: file.hunks.first?.header ?? ""
         )
         diffsByThread[threadID] = snapshot
@@ -1442,18 +1761,67 @@ final class WorkbenchStore {
 
     func addInlineComment() {
         let body = draftComment.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !body.isEmpty, let tid = activeThread?.id, var diff = diffsByThread[tid] else { return }
+        guard !body.isEmpty, let tid = activeThread?.id, let diff = diffsByThread[tid] else { return }
         let lineNo = diff.lines.last?.lineNumber ?? 1
-        diff.comments.append(
-            InlineReviewComment(
-                id: "cmt_\(UUID().uuidString.prefix(6))",
-                author: L("inspector.comment_self"),
-                lineNumber: lineNo,
-                body: body
+        let author = L("inspector.comment_self")
+        if isScreenshotMode {
+            var updated = diff
+            updated.comments.append(
+                InlineReviewComment(
+                    id: "cmt_\(UUID().uuidString.prefix(6))",
+                    author: author,
+                    lineNumber: lineNo,
+                    body: body
+                )
             )
-        )
-        diffsByThread[tid] = diff
+            diffsByThread[tid] = updated
+            draftComment = ""
+            return
+        }
+        guard let client = daemonClient else {
+            reportError(IPCError.eof)
+            return
+        }
+        let filePath = diff.filePath
         draftComment = ""
+        Task {
+            do {
+                let record = try await client.addDiffComment(
+                    threadID: tid,
+                    filePath: filePath,
+                    lineNumber: lineNo,
+                    author: author,
+                    body: body
+                )
+                var all = self.threadDiffComments[tid] ?? []
+                if !all.contains(where: { $0.id == record.id }) {
+                    all.append(record)
+                    self.threadDiffComments[tid] = all
+                }
+                if var current = self.diffsByThread[tid], current.filePath == record.filePath {
+                    if !current.comments.contains(where: { $0.id == record.id }) {
+                        current.comments.append(
+                            InlineReviewComment(
+                                id: record.id,
+                                author: record.author,
+                                lineNumber: record.lineNumber,
+                                body: record.body
+                            )
+                        )
+                        self.diffsByThread[tid] = current
+                    }
+                }
+            } catch {
+                if self.activeThread?.id == tid {
+                    if self.draftComment.isEmpty {
+                        self.draftComment = body
+                    }
+                } else {
+                    self.failedCommentDrafts[tid] = body
+                }
+                self.reportError(error)
+            }
+        }
     }
 
     func setTheme(_ mode: AppThemeMode) {
@@ -1501,19 +1869,22 @@ final class WorkbenchStore {
     }
 
     func reportError(_ error: Error) {
+        errorBanner = formattedError(error)
+    }
+
+    private func formattedError(_ error: Error) -> String {
         if let ipcErr = error as? IPCError {
-            errorBanner = OneAgentL10n.formatDaemonError(
+            return OneAgentL10n.formatDaemonError(
                 errorCode: ipcErr.errorCode,
                 fallbackMessage: ipcErr.localizedDescription,
                 localeIdentifier: effectiveLocale
             )
-        } else {
-            errorBanner = OneAgentL10n.formatDaemonError(
-                errorCode: nil,
-                fallbackMessage: error.localizedDescription,
-                localeIdentifier: effectiveLocale
-            )
         }
+        return OneAgentL10n.formatDaemonError(
+            errorCode: nil,
+            fallbackMessage: error.localizedDescription,
+            localeIdentifier: effectiveLocale
+        )
     }
 
     private func currentTimeString() -> String {

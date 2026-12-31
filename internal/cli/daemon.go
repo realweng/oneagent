@@ -8,6 +8,8 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -75,10 +77,17 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 	approvals := orchestrator.NewApprovalEngine()
 	leases := orchestrator.NewLeaseStore()
 
+	adapterRoot := strings.TrimSpace(os.Getenv("ONEAGENT_ADAPTERS_DIR"))
+	if adapterRoot == "" {
+		if home, herr := os.UserHomeDir(); herr == nil {
+			adapterRoot = filepath.Join(home, ".oneagent", "adapters")
+		}
+	}
 	selfExe, _ := os.Executable()
 	sessions := orchestrator.NewSessionManager(store, approvals, orchestrator.SessionManagerOptions{
 		DataDir:        paths.DataDir,
 		SelfExecutable: selfExe,
+		AdapterLoader:  orchestrator.NewAdapterLoader(adapterRoot),
 		OnEvent: func(ev orchestrator.OutboundEvent) {
 			srv.Publish(transport.PushEvent{
 				Event:    ev.Event,
@@ -109,7 +118,7 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 			"pending_approvals":  len(approvals.ListPending()),
 			"active_turns":       activeTurns,
 			"debug":              diag.Enabled(),
-			"capabilities":       []string{"events.push", "events.replay", "sessions", "git.diff", "worktrees"},
+			"capabilities":       []string{"events.push", "events.replay", "sessions", "git.diff", "worktree.list", "worktree.merge", "worktree.remove", "comment.add", "comment.list", "comment.delete", "comment.assemble_prompt"},
 		}, nil
 	})
 
@@ -265,6 +274,116 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 			return nil, mapSessionError(err)
 		}
 		return diff, nil
+	})
+
+	// ---- Worktrees ----
+
+	srv.Handle("worktree.list", func(ctx context.Context, params json.RawMessage) (any, *transport.RPCErrorObj) {
+		var p struct {
+			WorkspaceID string `json:"workspace_id"`
+			RepoPath    string `json:"repo_path"`
+		}
+		if len(params) > 0 {
+			if err := json.Unmarshal(params, &p); err != nil {
+				return nil, invalidParams("invalid worktree.list params")
+			}
+		}
+		res, err := sessions.ListWorktrees(ctx, p.WorkspaceID, p.RepoPath)
+		if err != nil {
+			return nil, mapSessionError(err)
+		}
+		return res, nil
+	})
+
+	srv.Handle("worktree.merge", func(ctx context.Context, params json.RawMessage) (any, *transport.RPCErrorObj) {
+		var p struct {
+			ThreadID     string `json:"thread_id"`
+			TargetBranch string `json:"target_branch"`
+		}
+		if err := json.Unmarshal(params, &p); err != nil || p.ThreadID == "" {
+			return nil, invalidParams("thread_id is required")
+		}
+		res, err := sessions.MergeWorktree(ctx, p.ThreadID, p.TargetBranch)
+		if err != nil {
+			return nil, mapSessionError(err)
+		}
+		return res, nil
+	})
+
+	srv.Handle("worktree.remove", func(ctx context.Context, params json.RawMessage) (any, *transport.RPCErrorObj) {
+		var p struct {
+			ThreadID string `json:"thread_id"`
+			Force    bool   `json:"force"`
+		}
+		if err := json.Unmarshal(params, &p); err != nil || p.ThreadID == "" {
+			return nil, invalidParams("thread_id is required")
+		}
+		if err := sessions.RemoveThreadWorktree(ctx, p.ThreadID, p.Force); err != nil {
+			return nil, mapSessionError(err)
+		}
+		return map[string]any{"removed": true, "thread_id": p.ThreadID}, nil
+	})
+
+	// ---- Diff review comments ----
+
+	srv.Handle("comment.add", func(ctx context.Context, params json.RawMessage) (any, *transport.RPCErrorObj) {
+		var p struct {
+			ThreadID   string `json:"thread_id"`
+			FilePath   string `json:"file_path"`
+			LineNumber int    `json:"line_number"`
+			Author     string `json:"author"`
+			Body       string `json:"body"`
+		}
+		if err := json.Unmarshal(params, &p); err != nil {
+			return nil, invalidParams(err.Error())
+		}
+		c, err := sessions.AddDiffComment(ctx, p.ThreadID, p.FilePath, p.LineNumber, p.Author, p.Body)
+		if err != nil {
+			return nil, mapSessionError(err)
+		}
+		return c, nil
+	})
+
+	srv.Handle("comment.list", func(ctx context.Context, params json.RawMessage) (any, *transport.RPCErrorObj) {
+		var p struct {
+			ThreadID string `json:"thread_id"`
+		}
+		if err := json.Unmarshal(params, &p); err != nil || p.ThreadID == "" {
+			return nil, invalidParams("thread_id is required")
+		}
+		list, err := sessions.ListDiffComments(ctx, p.ThreadID)
+		if err != nil {
+			return nil, mapSessionError(err)
+		}
+		return map[string]any{"comments": list}, nil
+	})
+
+	srv.Handle("comment.delete", func(ctx context.Context, params json.RawMessage) (any, *transport.RPCErrorObj) {
+		var p struct {
+			CommentID string `json:"comment_id"`
+		}
+		if err := json.Unmarshal(params, &p); err != nil || p.CommentID == "" {
+			return nil, invalidParams("comment_id is required")
+		}
+		if err := sessions.DeleteDiffComment(ctx, p.CommentID); err != nil {
+			return nil, mapSessionError(err)
+		}
+		return map[string]any{"deleted": true, "comment_id": p.CommentID}, nil
+	})
+
+	srv.Handle("comment.assemble_prompt", func(ctx context.Context, params json.RawMessage) (any, *transport.RPCErrorObj) {
+		var p struct {
+			ThreadID string `json:"thread_id"`
+			Locale   string `json:"locale"`
+		}
+		if err := json.Unmarshal(params, &p); err != nil || p.ThreadID == "" {
+			return nil, invalidParams("thread_id is required")
+		}
+		prompt, count, err := sessions.AssembleFixPrompt(ctx, p.ThreadID, p.Locale)
+		if err != nil {
+			return nil, mapSessionError(err)
+		}
+		return map[string]any{"prompt": prompt, "comment_count": count}, nil
 	})
 
 	// ---- Approvals ----
@@ -468,7 +587,7 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 
 func mapSessionError(err error) *transport.RPCErrorObj {
 	switch {
-	case errors.Is(err, orchestrator.ErrThreadNotFound), errors.Is(err, orchestrator.ErrWorkspaceNotFound), errors.Is(err, orchestrator.ErrTurnNotFound):
+	case errors.Is(err, orchestrator.ErrThreadNotFound), errors.Is(err, orchestrator.ErrWorkspaceNotFound), errors.Is(err, orchestrator.ErrTurnNotFound), errors.Is(err, orchestrator.ErrDiffCommentNotFound):
 		return &transport.RPCErrorObj{Code: transport.CodeInvalidRequest, ErrorCode: transport.ErrCodeNotFound, Message: err.Error()}
 	case errors.Is(err, orchestrator.ErrTurnRunning):
 		return &transport.RPCErrorObj{Code: transport.CodeConflict, ErrorCode: transport.ErrCodeTurnRunning, Message: err.Error()}

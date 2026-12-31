@@ -2,6 +2,29 @@ import AppKit
 import OneAgentCore
 import SwiftUI
 
+private enum WorktreeRemovePrompt: Identifiable {
+    case confirm(WorktreeInfo)
+    case force(WorktreeInfo)
+
+    var id: String {
+        switch self {
+        case .confirm(let wt): return "confirm-\(wt.path)"
+        case .force(let wt): return "force-\(wt.path)"
+        }
+    }
+
+    var worktree: WorktreeInfo {
+        switch self {
+        case .confirm(let wt), .force(let wt): return wt
+        }
+    }
+
+    var isForce: Bool {
+        if case .force = self { return true }
+        return false
+    }
+}
+
 struct WorkbenchView: View {
     enum TopSection: String, CaseIterable, Identifiable {
         case workbench
@@ -21,6 +44,7 @@ struct WorkbenchView: View {
     @State private var copiedMessageID: String?
     @FocusState private var isComposerFocused: Bool
     @FocusState private var isCommentFocused: Bool
+    @State private var worktreeRemovePrompt: WorktreeRemovePrompt?
 
     private var isDark: Bool {
         switch store.themeMode {
@@ -459,15 +483,264 @@ struct WorkbenchView: View {
                 Text(store.L("nav.worktrees"))
                     .font(.system(size: 13.5, weight: .semibold))
                     .foregroundStyle(OneAgentColors.textPrimary)
-                Spacer()
+                if !store.worktreesCurrentBranch.isEmpty {
+                    statusChip(
+                        store.worktreesCurrentBranch,
+                        fg: OneAgentColors.textSecondary,
+                        bg: OneAgentColors.wellBg,
+                        mono: true
+                    )
+                }
+                Spacer(minLength: OneAgentMetrics.s8)
+                if !store.worktreesRepoPath.isEmpty {
+                    Text(store.worktreesRepoPath)
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(OneAgentColors.textMuted)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .frame(maxWidth: 340, alignment: .trailing)
+                }
+                Button {
+                    Task { await store.reloadWorktrees() }
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 11.5, weight: .medium))
+                }
+                .buttonStyle(OneAgentInteractiveButtonStyle(variant: .icon(), cornerRadius: OneAgentMetrics.pillRadius))
+                .help(store.L("worktrees.refresh"))
             }
             .padding(.horizontal, OneAgentMetrics.s20)
             .frame(height: OneAgentMetrics.paneHeaderHeight)
             .background(OneAgentColors.chromeBg)
             OneAgentHairline(orientation: .horizontal)
-            ContentUnavailableView(store.L("worktrees.empty"), systemImage: "arrow.triangle.branch")
+
+            if let err = store.worktreeErrorBanner {
+                HStack(spacing: OneAgentMetrics.s8) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.system(size: 12))
+                        .foregroundStyle(OneAgentColors.danger)
+                    Text(err)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(OneAgentColors.danger)
+                    Spacer()
+                    Button {
+                        store.worktreeErrorBanner = nil
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 10.5, weight: .semibold))
+                    }
+                    .buttonStyle(OneAgentInteractiveButtonStyle(variant: .icon(), cornerRadius: OneAgentMetrics.pillRadius))
+                }
+                .padding(.horizontal, OneAgentMetrics.s16)
+                .padding(.vertical, OneAgentMetrics.s8)
+                .background(OneAgentColors.dangerSoft)
+                OneAgentHairline(orientation: .horizontal)
+            }
+
+            if let notice = store.worktreeNotice {
+                HStack(spacing: OneAgentMetrics.s8) {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 12))
+                        .foregroundStyle(OneAgentColors.success)
+                    Text(notice)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(OneAgentColors.success)
+                    Spacer()
+                    Button {
+                        store.worktreeNotice = nil
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 10.5, weight: .semibold))
+                    }
+                    .buttonStyle(OneAgentInteractiveButtonStyle(variant: .icon(), cornerRadius: OneAgentMetrics.pillRadius))
+                }
+                .padding(.horizontal, OneAgentMetrics.s16)
+                .padding(.vertical, OneAgentMetrics.s8)
+                .background(OneAgentColors.successSoft)
+                OneAgentHairline(orientation: .horizontal)
+            }
+
+            if store.worktrees.isEmpty {
+                if let unavailable = store.worktreesUnavailableMessage {
+                    ContentUnavailableView(unavailable, systemImage: "folder.badge.questionmark")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    ContentUnavailableView(store.L("worktrees.empty"), systemImage: "arrow.triangle.branch")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: OneAgentMetrics.s12) {
+                        ForEach(store.worktrees) { wt in
+                            worktreeCard(wt)
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(OneAgentMetrics.s20)
+                }
+            }
         }
         .background(OneAgentColors.windowBg)
+        .task(id: store.activeProjectID) {
+            await store.reloadWorktrees(resetMessages: true)
+        }
+        .alert(
+            worktreeRemovePrompt?.isForce == true
+                ? store.L("worktrees.force_remove_confirm_title")
+                : store.L("worktrees.remove_confirm_title"),
+            isPresented: Binding(
+                get: { worktreeRemovePrompt != nil },
+                set: { if !$0 { worktreeRemovePrompt = nil } }
+            )
+        ) {
+            if let prompt = worktreeRemovePrompt {
+                let wt = prompt.worktree
+                if let tid = wt.threadID, !tid.isEmpty {
+                    if prompt.isForce {
+                        Button(store.L("worktrees.force_remove_confirm_action"), role: .destructive) {
+                            worktreeRemovePrompt = nil
+                            Task { _ = await store.removeWorktree(threadID: tid, force: true) }
+                        }
+                    } else {
+                        Button(store.L("worktrees.remove_confirm_action"), role: .destructive) {
+                            let force = wt.dirty
+                            worktreeRemovePrompt = nil
+                            Task {
+                                let needsForce = await store.removeWorktree(threadID: tid, force: force)
+                                if needsForce {
+                                    worktreeRemovePrompt = .force(wt)
+                                }
+                            }
+                        }
+                    }
+                }
+                Button(store.L("new_thread.cancel"), role: .cancel) {
+                    worktreeRemovePrompt = nil
+                }
+            }
+        } message: {
+            if let prompt = worktreeRemovePrompt {
+                let wt = prompt.worktree
+                Text(
+                    (prompt.isForce || wt.dirty)
+                        ? store.Lf("worktrees.remove_confirm_dirty_message", wt.branch)
+                        : store.Lf("worktrees.remove_confirm_message", wt.branch)
+                )
+            }
+        }
+    }
+
+    private func worktreeCard(_ wt: WorktreeInfo) -> some View {
+        let threadID = wt.threadID ?? ""
+        let isBusy = !threadID.isEmpty
+            && (store.worktreeActionInFlight == "merge:\(threadID)" || store.worktreeActionInFlight == "remove:\(threadID)")
+        return VStack(alignment: .leading, spacing: OneAgentMetrics.s12) {
+            HStack(spacing: OneAgentMetrics.s8) {
+                Image(systemName: wt.isMain ? "house" : "arrow.triangle.branch")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(wt.isMain ? OneAgentColors.textSecondary : OneAgentColors.accent)
+                Text(wt.branch.isEmpty ? store.L("worktrees.detached") : wt.branch)
+                    .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(OneAgentColors.textPrimary)
+                    .lineLimit(1)
+                if wt.isMain {
+                    statusChip(store.L("worktrees.badge.main"), fg: OneAgentColors.accent, bg: OneAgentColors.accentSoft)
+                }
+                if wt.dirty {
+                    statusChip(store.L("worktrees.badge.dirty"), fg: OneAgentColors.warning, bg: OneAgentColors.warningSoft)
+                }
+                Spacer(minLength: OneAgentMetrics.s8)
+                Text(String(wt.head.prefix(8)))
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(OneAgentColors.textMuted)
+            }
+
+            HStack(spacing: 6) {
+                Image(systemName: "folder")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(OneAgentColors.textMuted)
+                Text(wt.path)
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(OneAgentColors.textSecondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+
+            if !threadID.isEmpty, let title = wt.threadTitle, !title.isEmpty {
+                HStack(spacing: OneAgentMetrics.s8) {
+                    Image(systemName: "bubble.left.and.text.bubble.right")
+                        .font(.system(size: 11))
+                        .foregroundStyle(OneAgentColors.textMuted)
+                    Text(title)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(OneAgentColors.textPrimary)
+                        .lineLimit(1)
+                    if let st = wt.threadStatus, !st.isEmpty {
+                        statusChip(
+                            store.L("worktrees.thread_status.\(st)"),
+                            fg: st == "running" ? OneAgentColors.success : OneAgentColors.textMuted,
+                            bg: st == "running" ? OneAgentColors.successSoft : OneAgentColors.elevatedHoverBg
+                        )
+                    }
+                    Spacer(minLength: OneAgentMetrics.s8)
+                    Button {
+                        store.selectThread(threadID)
+                        withAnimation(OneAgentMotion.spring(reduceMotion: reduceMotion)) {
+                            activeSection = .workbench
+                            store.inspectorTab = 0
+                        }
+                    } label: {
+                        Text(store.L("worktrees.open_thread"))
+                            .font(.system(size: 11, weight: .semibold))
+                    }
+                    .buttonStyle(OneAgentInteractiveButtonStyle(variant: .ghost, cornerRadius: OneAgentMetrics.pillRadius))
+                }
+            }
+
+            if !wt.isMain, !threadID.isEmpty {
+                HStack(spacing: OneAgentMetrics.s8) {
+                    Spacer()
+                    if isBusy {
+                        ProgressView()
+                            .controlSize(.small)
+                    }
+                    Button {
+                        Task { await store.mergeWorktree(threadID: threadID) }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "arrow.triangle.merge")
+                                .font(.system(size: 10.5))
+                            Text(store.L("worktrees.merge"))
+                                .font(.system(size: 11.5, weight: .semibold))
+                        }
+                    }
+                    .buttonStyle(OneAgentInteractiveButtonStyle(variant: .secondary, cornerRadius: OneAgentMetrics.pillRadius))
+                    .disabled(store.worktreeActionInFlight != nil)
+
+                    Button(role: .destructive) {
+                        worktreeRemovePrompt = .confirm(wt)
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "trash")
+                                .font(.system(size: 10.5))
+                            Text(store.L("worktrees.remove"))
+                                .font(.system(size: 11.5, weight: .semibold))
+                        }
+                    }
+                    .buttonStyle(OneAgentInteractiveButtonStyle(variant: .dangerGhost, cornerRadius: OneAgentMetrics.pillRadius))
+                    .disabled(store.worktreeActionInFlight != nil)
+                }
+            }
+        }
+        .padding(OneAgentMetrics.s16)
+        .frame(maxWidth: 880, alignment: .leading)
+        .oneAgentCard(
+            cornerRadius: OneAgentMetrics.outerRadius,
+            fill: OneAgentColors.cardBg,
+            borderColor: OneAgentColors.hairline,
+            isDark: isDark,
+            elevated: !isDark
+        )
     }
 
     // MARK: - Center Conversation, Approval & Floating Composer Pane
@@ -1091,6 +1364,7 @@ struct WorkbenchView: View {
     private var diffInspectorView: some View {
         ScrollView {
             if let tid = store.activeThread?.id, let diff = store.diffsByThread[tid] {
+                let otherComments = store.otherFileComments(for: tid, excluding: diff.filePath)
                 VStack(alignment: .leading, spacing: 0) {
                     // Compact File & Hunk bar
                     HStack(spacing: 6) {
@@ -1167,6 +1441,14 @@ struct WorkbenchView: View {
                                             .font(.system(size: 10.5, weight: .medium, design: .monospaced))
                                             .monospacedDigit()
                                             .foregroundStyle(OneAgentColors.textMuted)
+                                        Button {
+                                            store.deleteInlineComment(commentID: comment.id)
+                                        } label: {
+                                            Image(systemName: "trash")
+                                                .font(.system(size: 10))
+                                        }
+                                        .buttonStyle(OneAgentInteractiveButtonStyle(variant: .ghost, cornerRadius: OneAgentMetrics.pillRadius))
+                                        .help(store.L("inspector.comment_delete"))
                                     }
                                     Text(comment.body)
                                         .font(.system(size: 12))
@@ -1182,6 +1464,40 @@ struct WorkbenchView: View {
                                 RoundedRectangle(cornerRadius: OneAgentMetrics.innerRadius, style: .continuous)
                                     .strokeBorder(OneAgentColors.accentBorder.opacity(0.45), lineWidth: 0.75)
                             )
+                        }
+
+                        if !otherComments.isEmpty {
+                            VStack(alignment: .leading, spacing: OneAgentMetrics.s8) {
+                                Text(store.L("inspector.other_comments_header"))
+                                    .font(.system(size: 10.5, weight: .semibold))
+                                    .foregroundStyle(OneAgentColors.textMuted)
+                                ForEach(otherComments) { comment in
+                                    HStack(alignment: .top, spacing: OneAgentMetrics.s8) {
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text("\(comment.filePath):\(comment.lineNumber)")
+                                                .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                                                .foregroundStyle(OneAgentColors.accent)
+                                                .lineLimit(1)
+                                                .truncationMode(.middle)
+                                            Text(comment.body)
+                                                .font(.system(size: 11.5))
+                                                .foregroundStyle(OneAgentColors.textSecondary)
+                                        }
+                                        Spacer(minLength: OneAgentMetrics.s4)
+                                        Button {
+                                            store.deleteInlineComment(commentID: comment.id)
+                                        } label: {
+                                            Image(systemName: "trash")
+                                                .font(.system(size: 10))
+                                        }
+                                        .buttonStyle(OneAgentInteractiveButtonStyle(variant: .ghost, cornerRadius: OneAgentMetrics.pillRadius))
+                                        .help(store.L("inspector.comment_delete"))
+                                    }
+                                    .padding(.horizontal, OneAgentMetrics.s8)
+                                    .padding(.vertical, 6)
+                                    .background(OneAgentColors.wellBg, in: RoundedRectangle(cornerRadius: OneAgentMetrics.innerRadius, style: .continuous))
+                                }
+                            }
                         }
 
                         // Unified Inset Comment Composer (replaces detached roundedBorder + gray button)
@@ -1213,6 +1529,28 @@ struct WorkbenchView: View {
                             color: isCommentFocused ? OneAgentColors.focusGlow : .clear,
                             radius: isCommentFocused ? 6 : 0
                         )
+
+                        HStack(spacing: OneAgentMetrics.s8) {
+                            Spacer()
+                            Button {
+                                store.assembleFixPrompt()
+                            } label: {
+                                HStack(spacing: 4) {
+                                    if store.isAssemblingFixPrompt {
+                                        ProgressView()
+                                            .controlSize(.small)
+                                    } else {
+                                        Image(systemName: "wand.and.stars")
+                                            .font(.system(size: 10.5))
+                                    }
+                                    Text(store.L("inspector.assemble_fix_prompt"))
+                                        .font(.system(size: 11.5, weight: .semibold))
+                                }
+                            }
+                            .buttonStyle(OneAgentInteractiveButtonStyle(variant: .primary, cornerRadius: OneAgentMetrics.pillRadius))
+                            .disabled(!store.hasCommentsForActiveThread(fallback: !diff.comments.isEmpty) || store.isAssemblingFixPrompt)
+                            .help(store.L("inspector.assemble_fix_prompt_help"))
+                        }
                     }
                     .padding(OneAgentMetrics.s12)
                 }

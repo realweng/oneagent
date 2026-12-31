@@ -136,3 +136,59 @@ func TestEventLogAppendTruncateAndPaginate(t *testing.T) {
 		t.Fatalf("expected truncated payload at seq 6, got %+v", recs2)
 	}
 }
+
+func TestMigrationV1ToV2RetryWithStaleBackup(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, "control.db")
+
+	// Seed a v1 database with one project row.
+	db, err := openPool(ctx, dbPath, 1)
+	if err != nil {
+		t.Fatalf("openPool: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, schemaV1DDL); err != nil {
+		t.Fatalf("schemaV1DDL: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `PRAGMA user_version = 1;`); err != nil {
+		t.Fatalf("set user_version 1: %v", err)
+	}
+	now := time.Now().UnixMilli()
+	if _, err := db.ExecContext(ctx,
+		`INSERT INTO projects(id,name,root_path,is_git_repo,created_at_ms,updated_at_ms) VALUES(?,?,?,1,?,?)`,
+		"prj_legacy", "legacy", "/tmp/repo", now, now); err != nil {
+		t.Fatalf("insert project: %v", err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatalf("close v1 db: %v", err)
+	}
+	// Simulate a leftover backup from an interrupted earlier migration attempt.
+	stale := dbPath + ".bak.1"
+	if err := os.WriteFile(stale, []byte("stale-backup"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	st, err := Open(ctx, dir)
+	if err != nil {
+		t.Fatalf("Open over stale backup: %v", err)
+	}
+	defer st.Close()
+
+	var uv int
+	if err := st.Reader().QueryRowContext(ctx, `PRAGMA user_version;`).Scan(&uv); err != nil {
+		t.Fatalf("user_version: %v", err)
+	}
+	if uv != 2 {
+		t.Fatalf("user_version = %d, want 2", uv)
+	}
+	var count int
+	if err := st.Reader().QueryRowContext(ctx, `SELECT COUNT(*) FROM projects WHERE id = 'prj_legacy';`).Scan(&count); err != nil || count != 1 {
+		t.Fatalf("legacy project missing after migration: count=%d err=%v", count, err)
+	}
+	if _, err := st.Reader().ExecContext(ctx, `SELECT COUNT(*) FROM diff_comments;`); err != nil {
+		t.Fatalf("diff_comments table missing: %v", err)
+	}
+	if fi, err := os.Stat(stale); err != nil || fi.Size() < 100 {
+		t.Fatalf("fresh pre-migration backup missing/small: fi=%v err=%v", fi, err)
+	}
+}

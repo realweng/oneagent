@@ -272,14 +272,240 @@ extension FramingAndUDSClientTests {
         XCTAssertEqual(resolvedEvent?.event, "approval.resolved")
         XCTAssertEqual(resolvedEvent?.decodeData(ApprovalRecord.self)?.id, reg.id)
 
-        // 6. Replay returns persisted events with matching kinds.
-        let replayed = try await client.replayEvents(threadID: thread.id, afterSeq: 0, limit: 100)
-        XCTAssertTrue(replayed.isEmpty || replayed.allSatisfy { !$0.event.isEmpty })
+        // 6. Replay on a thread with no persisted turn events returns an empty page.
+        let replayPage = try await client.replayEventsPage(threadID: thread.id, afterSeq: 0, limit: 100)
+        XCTAssertTrue(replayPage.events.isEmpty)
+        XCTAssertFalse(replayPage.hasMore)
 
         // 7. Archive thread.
         let archived = try await client.archiveThread(threadID: thread.id)
         XCTAssertTrue(archived.isArchived)
 
         try await client.shutdownDaemon()
+    }
+
+    func testWorktreeManagementAndDiffCommentRPCsEndToEnd() async throws {
+        let dir = try makeShortTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let paths = RuntimePaths(dataDir: dir)
+        let launcher = DaemonLauncher(paths: paths, autoRestart: false)
+        guard launcher.resolveDaemonBinary() != nil else {
+            XCTFail("bin/darwin/oneagent not found; run `make build-darwin` before running Swift UDS tests")
+            return
+        }
+        defer { launcher.stop() }
+
+        _ = try launcher.ensureRunning(timeoutSeconds: 5.0)
+        let bootToken = try launcher.readVerifiedBootToken()
+        let client = try UDSIPCClient(socketPath: paths.socketPath, bootToken: bootToken)
+        defer { client.close() }
+
+        // Prepare a real git repository with an initial commit on `main`.
+        let repo = dir.appendingPathComponent("repo", isDirectory: true)
+        try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
+        _ = try runGit(["init", "-b", "main"], cwd: repo)
+        _ = try runGit(["config", "user.email", "test@oneagent.local"], cwd: repo)
+        _ = try runGit(["config", "user.name", "OneAgent Test"], cwd: repo)
+        let baseFile = repo.appendingPathComponent("base.txt")
+        try "base\n".write(to: baseFile, atomically: true, encoding: .utf8)
+        _ = try runGit(["add", "base.txt"], cwd: repo)
+        _ = try runGit(["commit", "-m", "initial"], cwd: repo)
+
+        let ws = try await client.addWorkspace(name: "git-ws", rootPath: repo.path)
+        let diffThread = try await client.createThread(
+            projectID: ws.id,
+            title: "Diff and worktree thread",
+            driverID: "claude",
+            workspacePath: repo.path,
+            worktreeEnabled: true,
+            branch: "wt/swift-diff"
+        )
+        let wtPath = diffThread.worktreePath ?? ""
+        XCTAssertFalse(wtPath.isEmpty)
+        XCTAssertEqual(diffThread.worktreeBranch, "wt/swift-diff")
+
+        // 1. worktree.list enriches main + linked thread worktree.
+        let listed = try await client.listWorktrees(workspaceID: ws.id)
+        XCTAssertEqual(listed.workspaceID, ws.id)
+        XCTAssertGreaterThanOrEqual(listed.worktrees.count, 2)
+        let mainRow = listed.worktrees.first(where: { $0.isMain })
+        XCTAssertNotNil(mainRow)
+        XCTAssertEqual(mainRow?.branch, "main")
+        let linked = listed.worktrees.first(where: { $0.threadID == diffThread.id })
+        XCTAssertNotNil(linked)
+        XCTAssertEqual(linked?.branch, "wt/swift-diff")
+        XCTAssertEqual(linked?.threadTitle, "Diff and worktree thread")
+        XCTAssertFalse(linked?.isMain ?? true)
+
+        // 2. Uncommitted change in the worktree surfaces through git.diff.
+        let wtURL = URL(fileURLWithPath: wtPath)
+        try "base\nchanged in worktree\n".write(
+            to: wtURL.appendingPathComponent("base.txt"),
+            atomically: true,
+            encoding: .utf8
+        )
+        let diff = try await client.gitDiff(threadID: diffThread.id)
+        XCTAssertEqual(diff.files.first?.path, "base.txt")
+        XCTAssertGreaterThanOrEqual(diff.files.first?.added ?? 0, 1)
+        let listedDirty = try await client.listWorktrees(workspaceID: ws.id)
+        XCTAssertEqual(listedDirty.worktrees.first(where: { $0.threadID == diffThread.id })?.dirty, true)
+
+        // 3. Diff comments persist and assemble into localized next-turn prompts.
+        let record = try await client.addDiffComment(
+            threadID: diffThread.id,
+            filePath: "base.txt",
+            lineNumber: 2,
+            author: "Swift Test",
+            body: "Keep the wording concise"
+        )
+        XCTAssertEqual(record.threadID, diffThread.id)
+        XCTAssertEqual(record.filePath, "base.txt")
+        XCTAssertEqual(record.lineNumber, 2)
+        XCTAssertEqual(record.state, "open")
+        let comments = try await client.listDiffComments(threadID: diffThread.id)
+        XCTAssertEqual(comments.map(\.id), [record.id])
+
+        let assembledEN = try await client.assembleFixPrompt(threadID: diffThread.id, locale: "en-US")
+        XCTAssertEqual(assembledEN.commentCount, 1)
+        XCTAssertTrue(assembledEN.prompt.contains("Please address"))
+        XCTAssertTrue(assembledEN.prompt.contains("base.txt:2"))
+        XCTAssertTrue(assembledEN.prompt.contains("Keep the wording concise"))
+
+        let assembledZH = try await client.assembleFixPrompt(threadID: diffThread.id, locale: "zh-CN")
+        XCTAssertEqual(assembledZH.commentCount, 1)
+        XCTAssertTrue(assembledZH.prompt.contains("请根据"))
+        let markedSent = try await client.listDiffComments(threadID: diffThread.id)
+        XCTAssertEqual(markedSent.first?.state, "sent")
+
+        let deleted = try await client.deleteDiffComment(commentID: record.id)
+        XCTAssertTrue(deleted)
+        let afterDelete = try await client.listDiffComments(threadID: diffThread.id)
+        XCTAssertTrue(afterDelete.isEmpty)
+        let assembledEmpty = try await client.assembleFixPrompt(threadID: diffThread.id, locale: "en-US")
+        XCTAssertEqual(assembledEmpty.commentCount, 0)
+        XCTAssertTrue(assembledEmpty.prompt.isEmpty)
+
+        // 4. Commit the worktree change and merge it back into main.
+        _ = try runGit(["config", "user.email", "test@oneagent.local"], cwd: wtURL)
+        _ = try runGit(["config", "user.name", "OneAgent Test"], cwd: wtURL)
+        _ = try runGit(["add", "base.txt"], cwd: wtURL)
+        _ = try runGit(["commit", "-m", "worktree change"], cwd: wtURL)
+        let merged = try await client.mergeWorktree(threadID: diffThread.id, targetBranch: "main")
+        XCTAssertTrue(merged.merged)
+        XCTAssertEqual(merged.targetBranch, "main")
+        XCTAssertNotEqual(merged.commitSHA, "")
+        XCTAssertTrue(try String(contentsOf: baseFile, encoding: .utf8).contains("changed in worktree"))
+
+        // 5. Conflicting merge is aborted safely, leaving main clean.
+        let conflictA = try await client.createThread(
+            projectID: ws.id,
+            title: "Conflict A",
+            driverID: "claude",
+            workspacePath: repo.path,
+            worktreeEnabled: true,
+            branch: "wt/conflict-a"
+        )
+        let conflictB = try await client.createThread(
+            projectID: ws.id,
+            title: "Conflict B",
+            driverID: "claude",
+            workspacePath: repo.path,
+            worktreeEnabled: true,
+            branch: "wt/conflict-b"
+        )
+        let pathA = URL(fileURLWithPath: conflictA.worktreePath ?? "")
+        let pathB = URL(fileURLWithPath: conflictB.worktreePath ?? "")
+        XCTAssertNotEqual(pathA.path, "")
+        XCTAssertNotEqual(pathB.path, "")
+        try "base\nconflict A\n".write(to: pathA.appendingPathComponent("base.txt"), atomically: true, encoding: .utf8)
+        try "base\nconflict B\n".write(to: pathB.appendingPathComponent("base.txt"), atomically: true, encoding: .utf8)
+        for worktreeURL in [pathA, pathB] {
+            _ = try runGit(["config", "user.email", "test@oneagent.local"], cwd: worktreeURL)
+            _ = try runGit(["config", "user.name", "OneAgent Test"], cwd: worktreeURL)
+            _ = try runGit(["add", "base.txt"], cwd: worktreeURL)
+            _ = try runGit(["commit", "-m", "conflict edit"], cwd: worktreeURL)
+        }
+        let mergedA = try await client.mergeWorktree(threadID: conflictA.id, targetBranch: "main")
+        XCTAssertTrue(mergedA.merged)
+        do {
+            _ = try await client.mergeWorktree(threadID: conflictB.id, targetBranch: "main")
+            XCTFail("expected ERR_WORKTREE_CONFLICT")
+        } catch let err as IPCError {
+            XCTAssertEqual(err.errorCode, "ERR_WORKTREE_CONFLICT")
+        }
+        XCTAssertTrue(try String(contentsOf: baseFile, encoding: .utf8).contains("conflict A"))
+        XCTAssertEqual(try runGit(["status", "--porcelain"], cwd: repo).trimmingCharacters(in: .whitespacesAndNewlines), "")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: repo.appendingPathComponent(".git/MERGE_HEAD").path))
+
+        // 6. worktree.remove deletes the worktree and clears the thread binding.
+        let removed = try await client.removeWorktree(threadID: conflictB.id, force: false)
+        XCTAssertTrue(removed)
+        let listedAfterRemove = try await client.listWorktrees(workspaceID: ws.id)
+        XCTAssertNil(listedAfterRemove.worktrees.first(where: { $0.threadID == conflictB.id }))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: pathB.path))
+        let threadsAfterRemove = try await client.listThreads(projectID: ws.id)
+        XCTAssertTrue((threadsAfterRemove.first(where: { $0.id == conflictB.id })?.worktreePath ?? "").isEmpty)
+
+        // 7. Dirty worktree refuses non-forced removal with ERR_WORKTREE_CONFLICT, then force succeeds.
+        let dirtyThread = try await client.createThread(
+            projectID: ws.id,
+            title: "Dirty worktree",
+            driverID: "claude",
+            workspacePath: repo.path,
+            worktreeEnabled: true,
+            branch: "wt/dirty-swift"
+        )
+        let dirtyPath = dirtyThread.worktreePath ?? ""
+        XCTAssertFalse(dirtyPath.isEmpty)
+        try "uncommitted dirty edit\n".write(
+            to: URL(fileURLWithPath: dirtyPath).appendingPathComponent("base.txt"),
+            atomically: true,
+            encoding: .utf8
+        )
+        do {
+            _ = try await client.removeWorktree(threadID: dirtyThread.id, force: false)
+            XCTFail("expected ERR_WORKTREE_CONFLICT for dirty worktree")
+        } catch let err as IPCError {
+            XCTAssertEqual(err.errorCode, "ERR_WORKTREE_CONFLICT")
+        }
+        let forcedRemoved = try await client.removeWorktree(threadID: dirtyThread.id, force: true)
+        XCTAssertTrue(forcedRemoved)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: dirtyPath))
+
+        try await client.shutdownDaemon()
+    }
+
+    private func runGit(_ args: [String], cwd: URL) throws -> String {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+        process.arguments = args
+        process.currentDirectoryURL = cwd
+        let outPipe = Pipe()
+        let errPipe = Pipe()
+        process.standardOutput = outPipe
+        process.standardError = errPipe
+        var env = ProcessInfo.processInfo.environment
+        env["GIT_CONFIG_GLOBAL"] = "/dev/null"
+        env["GIT_CONFIG_SYSTEM"] = "/dev/null"
+        env["GIT_CONFIG_NOSYSTEM"] = "1"
+        env["GIT_TERMINAL_PROMPT"] = "0"
+        env["LC_ALL"] = "C"
+        process.environment = env
+        try process.run()
+        // Drain both pipes fully before waiting so large stderr never deadlocks the child.
+        let stdoutData = outPipe.fileHandleForReading.readDataToEndOfFile()
+        let stderrData = errPipe.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        let stdout = String(data: stdoutData, encoding: .utf8) ?? ""
+        let stderr = String(data: stderrData, encoding: .utf8) ?? ""
+        if process.terminationStatus != 0 {
+            throw NSError(
+                domain: "git",
+                code: Int(process.terminationStatus),
+                userInfo: [NSLocalizedDescriptionKey: "git \(args.joined(separator: " ")) failed: \(stderr)"]
+            )
+        }
+        return stdout
     }
 }

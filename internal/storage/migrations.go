@@ -4,10 +4,11 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"os"
 	"path/filepath"
 )
 
-const CurrentSchemaVersion = 1
+const CurrentSchemaVersion = 2
 
 const schemaV1DDL = `
 CREATE TABLE IF NOT EXISTS projects (
@@ -132,6 +133,21 @@ CREATE TABLE IF NOT EXISTS settings (
 );
 `
 
+// schemaV2DDL adds persisted inline git-diff review comments (one-click fix prompt assembly).
+const schemaV2DDL = `
+CREATE TABLE IF NOT EXISTS diff_comments (
+    id TEXT PRIMARY KEY,
+    thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+    file_path TEXT NOT NULL,
+    line_number INTEGER NOT NULL,
+    author TEXT NOT NULL,
+    body TEXT NOT NULL,
+    state TEXT NOT NULL DEFAULT 'open' CHECK (state IN ('open','sent','resolved')),
+    created_at_ms INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_diff_comments_thread ON diff_comments(thread_id, file_path, line_number, created_at_ms);
+`
+
 func migrate(ctx context.Context, db *sql.DB, dbPath string) error {
 	var ver int
 	if err := db.QueryRowContext(ctx, `PRAGMA user_version;`).Scan(&ver); err != nil {
@@ -145,15 +161,48 @@ func migrate(ctx context.Context, db *sql.DB, dbPath string) error {
 	}
 	if ver > 0 {
 		bakPath := fmt.Sprintf("%s.bak.%d", dbPath, ver)
+		// VACUUM INTO fails when the target exists. Remove a stale backup from a prior
+		// interrupted migration attempt so the upgrade remains retry-safe.
+		if fi, lerr := os.Lstat(bakPath); lerr == nil {
+			if fi.IsDir() {
+				return fmt.Errorf("pre-migration backup target %s is a directory", bakPath)
+			}
+			if rerr := os.Remove(bakPath); rerr != nil {
+				return fmt.Errorf("remove stale pre-migration backup: %w", rerr)
+			}
+		} else if !os.IsNotExist(lerr) {
+			return fmt.Errorf("stat pre-migration backup target: %w", lerr)
+		}
 		if err := BackupOnline(ctx, db, bakPath); err != nil {
 			return fmt.Errorf("pre-migration backup: %w", err)
 		}
 	}
-	if _, err := db.ExecContext(ctx, schemaV1DDL); err != nil {
-		return fmt.Errorf("apply v1 schema: %w", err)
+	// Apply DDL and bump user_version atomically so a crash can never leave a half-migrated DB.
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin migration tx: %w", err)
 	}
-	if _, err := db.ExecContext(ctx, fmt.Sprintf(`PRAGMA user_version = %d;`, CurrentSchemaVersion)); err != nil {
+	rollback := func() { _ = tx.Rollback() }
+	if ver < 1 {
+		if _, err := tx.ExecContext(ctx, schemaV1DDL); err != nil {
+			rollback()
+			return fmt.Errorf("apply v1 schema: %w", err)
+		}
+		ver = 1
+	}
+	if ver < 2 {
+		if _, err := tx.ExecContext(ctx, schemaV2DDL); err != nil {
+			rollback()
+			return fmt.Errorf("apply v2 schema: %w", err)
+		}
+		ver = 2
+	}
+	if _, err := tx.ExecContext(ctx, fmt.Sprintf(`PRAGMA user_version = %d;`, CurrentSchemaVersion)); err != nil {
+		rollback()
 		return fmt.Errorf("set user_version: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit migration tx: %w", err)
 	}
 	return nil
 }
