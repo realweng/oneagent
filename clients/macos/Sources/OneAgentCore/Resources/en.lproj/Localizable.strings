@@ -1,4 +1,5 @@
 "menu.app.toggle_window" = "Toggle Window";
+"menu.app.settings" = "Settings…";
 "menu.app.quit" = "Quit OneAgent";
 "menu.edit.title" = "Edit";
 "menu.edit.copy" = "Copy";
@@ -6,5 +7,106 @@
 "menu.edit.select_all" = "Select All";
 "tray.tooltip" = "OneAgent Workbench";
 "tray.show_workbench" = "Show Workbench";
+"tray.status.running" = "Daemon Online · Pending: %d";
+"tray.status.offline" = "Daemon Offline";
 "notification.approval_title" = "Approval Required";
 "notification.approval_body" = "An agent requested permission for a guarded action.";
+
+"conn.connected" = "Daemon Connected";
+"conn.connecting" = "Connecting…";
+"conn.offline" = "Offline · Standby";
+
+"theme.system" = "Auto";
+"theme.light" = "Light";
+"theme.dark" = "Dark";
+"locale.system" = "Auto";
+"locale.zh" = "中文";
+"locale.en" = "EN";
+
+"sidebar.workspaces" = "Workspaces";
+"sidebar.threads" = "Parallel Threads";
+"sidebar.new_thread" = "New Thread";
+"sidebar.thread_count" = "%d threads";
+"sidebar.idle" = "idle";
+"sidebar.approvals_footer" = "Approvals: %d";
+"sidebar.settings" = "Settings";
+"driver.claude" = "Claude Code";
+"driver.codex" = "Codex";
+"driver.kimi" = "Kimi CLI";
+"status.running" = "running";
+"status.approval_pending" = "waiting approval";
+"status.idle" = "idle";
+"status.completed" = "completed";
+"badge.enforced" = "Enforced by OneAgent";
+"badge.delegated" = "Delegated to CLI";
+
+"new_thread.title" = "New Agent Thread";
+"new_thread.name_label" = "Thread Title";
+"new_thread.name_placeholder" = "e.g. Audit MCP lease rotation";
+"new_thread.driver_label" = "CLI Driver";
+"new_thread.worktree_toggle" = "Isolate in dedicated Git Worktree";
+"new_thread.branch_label" = "Worktree Branch";
+"new_thread.cancel" = "Cancel";
+"new_thread.create" = "Create";
+
+"chat.tool_steps" = "Tool Execution · %d steps";
+"chat.copy" = "Copy";
+"chat.copied" = "Copied";
+"chat.composer_placeholder" = "Message active agent (⌘↩ to send)…";
+"chat.send" = "Send";
+"chat.empty" = "Select or create a thread to start orchestrating agents.";
+
+"approval.risk" = "Risk: %@";
+"approval.risk.high" = "HIGH";
+"approval.risk.medium" = "MEDIUM";
+"approval.risk.low" = "LOW";
+"approval.ttl" = "%ds TTL";
+"approval.expired" = "0s TTL · Fail-Closed";
+"approval.touchid_guard" = "Touch ID for High Risk";
+"approval.deny" = "Deny";
+"approval.approve" = "Approve";
+
+"inspector.tab.diff" = "Diff";
+"inspector.tab.runtime" = "Inspector";
+"inspector.diff_empty" = "No uncommitted diff on this thread.";
+"inspector.reveal" = "Reveal";
+"inspector.comment_placeholder" = "Add inline diff comment…";
+"inspector.comment_submit" = "Comment";
+"inspector.comment_self" = "You · Review";
+"inspector.runtime_title" = "Daemon UDS Runtime";
+"inspector.connection" = "Connection";
+"inspector.version" = "Version";
+"inspector.socket" = "UDS Socket";
+"inspector.pending" = "Pending Approvals";
+"inspector.driver" = "Driver";
+"inspector.worktree" = "Worktree";
+"inspector.worktree_off" = "disabled";
+"inspector.refresh" = "Refresh Queue";
+"inspector.simulate" = "Simulate Approval";
+
+"terminal.title" = "Native Terminal · SwiftTerm";
+"terminal.scrollback_hint" = "1000-line scrollback";
+"toolbar.inspector" = "Inspector";
+"toolbar.terminal" = "Terminal";
+
+"settings.title" = "OneAgent Settings";
+"settings.appearance" = "Appearance";
+"settings.language" = "Language";
+"settings.security" = "Approval Security";
+"settings.touchid_desc" = "Require Touch ID or macOS password before allowing high-risk commands.";
+"settings.done" = "Done";
+
+"error.ERR_UNAUTHENTICATED" = "Authentication failed. Reconnect to the local daemon and retry.";
+"error.ERR_APPROVAL_EXPIRED" = "Approval expired and was automatically denied (Fail-Closed).";
+"error.ERR_APPROVAL_NOT_FOUND" = "Approval request was not found or has already been cleared.";
+"error.ERR_APPROVAL_FINALIZED" = "This approval request has already been resolved.";
+"error.ERR_PATH_ESCAPE" = "Blocked: target path escapes the active workspace root.";
+"error.ERR_SYMLINK_BLOCKED" = "Blocked: symlink traversal is disallowed (O_NOFOLLOW).";
+"error.ERR_NON_TTY_BLOCKED" = "Blocked: CLI approval requires an interactive TTY.";
+"error.ERR_LEASE_INVALID" = "Invalid MCP lease token.";
+"error.ERR_LEASE_REVOKED" = "MCP lease token has been revoked.";
+"error.ERR_LEASE_EXPIRED" = "MCP lease token has expired.";
+"error.ERR_INVALID_PARAMS" = "Invalid request parameters.";
+"error.ERR_METHOD_NOT_FOUND" = "Unsupported daemon RPC method.";
+"error.ERR_INTERNAL" = "Internal daemon error occurred.";
+"error.unknown" = "Operation failed: %@";

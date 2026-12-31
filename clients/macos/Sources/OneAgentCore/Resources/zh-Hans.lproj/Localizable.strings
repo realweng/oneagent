@@ -1,4 +1,5 @@
 "menu.app.toggle_window" = "显示/隐藏主窗口";
+"menu.app.settings" = "设置…";
 "menu.app.quit" = "退出 OneAgent";
 "menu.edit.title" = "编辑";
 "menu.edit.copy" = "拷贝";
@@ -6,5 +7,106 @@
 "menu.edit.select_all" = "全选";
 "tray.tooltip" = "OneAgent 工作台";
 "tray.show_workbench" = "打开工作台";
+"tray.status.running" = "守护进程在线 · 待审批：%d";
+"tray.status.offline" = "守护进程离线";
 "notification.approval_title" = "需要审批确认";
 "notification.approval_body" = "有 Agent 请求执行受管控操作，请确认。";
+
+"conn.connected" = "守护进程已连接";
+"conn.connecting" = "正在连接…";
+"conn.offline" = "离线 · 待机模式";
+
+"theme.system" = "跟随系统";
+"theme.light" = "浅色";
+"theme.dark" = "深色";
+"locale.system" = "自动";
+"locale.zh" = "中文";
+"locale.en" = "EN";
+
+"sidebar.workspaces" = "工作区";
+"sidebar.threads" = "并行线程";
+"sidebar.new_thread" = "新建线程";
+"sidebar.thread_count" = "%d 个线程";
+"sidebar.idle" = "空闲";
+"sidebar.approvals_footer" = "待审批：%d";
+"sidebar.settings" = "设置";
+"driver.claude" = "Claude Code";
+"driver.codex" = "Codex";
+"driver.kimi" = "Kimi CLI";
+"status.running" = "运行中";
+"status.approval_pending" = "等待审批";
+"status.idle" = "空闲";
+"status.completed" = "已完成";
+"badge.enforced" = "由 OneAgent 强管控";
+"badge.delegated" = "委托外部 CLI";
+
+"new_thread.title" = "新建 Agent 线程";
+"new_thread.name_label" = "线程标题";
+"new_thread.name_placeholder" = "例如：审计 MCP 租约轮换";
+"new_thread.driver_label" = "CLI 驱动";
+"new_thread.worktree_toggle" = "启用独立 Git Worktree 隔离";
+"new_thread.branch_label" = "Worktree 分支名";
+"new_thread.cancel" = "取消";
+"new_thread.create" = "创建";
+
+"chat.tool_steps" = "工具调用 · 共 %d 步";
+"chat.copy" = "复制";
+"chat.copied" = "已复制";
+"chat.composer_placeholder" = "向当前 Agent 发送指令（⌘↩ 发送）…";
+"chat.send" = "发送";
+"chat.empty" = "请选择或新建一个线程以开始编排 Agent。";
+
+"approval.risk" = "风险：%@";
+"approval.risk.high" = "高";
+"approval.risk.medium" = "中";
+"approval.risk.low" = "低";
+"approval.ttl" = "剩余 %ds";
+"approval.expired" = "0s 已超时 · 自动拒绝";
+"approval.touchid_guard" = "高危操作启用 Touch ID 确认";
+"approval.deny" = "拒绝";
+"approval.approve" = "批准";
+
+"inspector.tab.diff" = "变更 Diff";
+"inspector.tab.runtime" = "运行检视";
+"inspector.diff_empty" = "当前线程暂无未提交代码变更。";
+"inspector.reveal" = "定位文件";
+"inspector.comment_placeholder" = "添加行内评审评论…";
+"inspector.comment_submit" = "评论";
+"inspector.comment_self" = "你 · 审阅";
+"inspector.runtime_title" = "守护进程 UDS 运行时";
+"inspector.connection" = "连接状态";
+"inspector.version" = "版本";
+"inspector.socket" = "UDS 套接字";
+"inspector.pending" = "待审批数量";
+"inspector.driver" = "驱动";
+"inspector.worktree" = "Worktree 分支";
+"inspector.worktree_off" = "未启用";
+"inspector.refresh" = "刷新队列";
+"inspector.simulate" = "模拟审批";
+
+"terminal.title" = "原生终端 · SwiftTerm";
+"terminal.scrollback_hint" = "1000 行滚动缓冲";
+"toolbar.inspector" = "检视器";
+"toolbar.terminal" = "终端";
+
+"settings.title" = "OneAgent 偏好设置";
+"settings.appearance" = "外观主题";
+"settings.language" = "界面语言";
+"settings.security" = "审批安全";
+"settings.touchid_desc" = "批准高风险命令前要求 Touch ID 或 macOS 密码确认。";
+"settings.done" = "完成";
+
+"error.ERR_UNAUTHENTICATED" = "身份认证失败，请重新连接本地守护进程后重试。";
+"error.ERR_APPROVAL_EXPIRED" = "审批已超时并触发默认拒绝（Fail-Closed）。";
+"error.ERR_APPROVAL_NOT_FOUND" = "未找到该审批记录或已被清理。";
+"error.ERR_APPROVAL_FINALIZED" = "该审批请求已处理完成，无法重复操作。";
+"error.ERR_PATH_ESCAPE" = "已拦截：目标路径超出当前工作区根目录。";
+"error.ERR_SYMLINK_BLOCKED" = "已拦截：禁止穿越符号链接（O_NOFOLLOW）。";
+"error.ERR_NON_TTY_BLOCKED" = "已拦截：命令行审批必须在交互式 TTY 终端中执行。";
+"error.ERR_LEASE_INVALID" = "无效的 MCP 租约令牌。";
+"error.ERR_LEASE_REVOKED" = "该 MCP 租约令牌已被吊销。";
+"error.ERR_LEASE_EXPIRED" = "该 MCP 租约令牌已过期。";
+"error.ERR_INVALID_PARAMS" = "请求参数不合法。";
+"error.ERR_METHOD_NOT_FOUND" = "守护进程不支持该 RPC 方法。";
+"error.ERR_INTERNAL" = "守护进程内部错误。";
+"error.unknown" = "操作失败：%@";

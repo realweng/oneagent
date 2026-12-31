@@ -39,7 +39,7 @@ ui-build:
 macos-test:
 	swift test --package-path clients/macos
 
-macos-bundle: build-darwin ui-build
+macos-bundle: build-darwin
 	bash clients/macos/scripts/bundle_app.sh
 
 vet:

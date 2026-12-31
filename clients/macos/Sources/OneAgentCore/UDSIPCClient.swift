@@ -33,6 +33,34 @@ public struct ApprovalRecord: Codable, Equatable, Sendable, Identifiable {
     public let createdAt: String?
     public let expiresAt: String?
 
+    public init(
+        id: String,
+        threadID: String,
+        turnID: String? = nil,
+        toolName: String,
+        targetPath: String? = nil,
+        command: String? = nil,
+        riskLevel: String,
+        decision: String,
+        actor: String? = nil,
+        reason: String? = nil,
+        createdAt: String? = nil,
+        expiresAt: String? = nil
+    ) {
+        self.id = id
+        self.threadID = threadID
+        self.turnID = turnID
+        self.toolName = toolName
+        self.targetPath = targetPath
+        self.command = command
+        self.riskLevel = riskLevel
+        self.decision = decision
+        self.actor = actor
+        self.reason = reason
+        self.createdAt = createdAt
+        self.expiresAt = expiresAt
+    }
+
     enum CodingKeys: String, CodingKey {
         case id
         case threadID = "thread_id"

@@ -9,6 +9,10 @@ let package = Package(
     ],
     products: [
         .library(name: "OneAgentCore", targets: ["OneAgentCore"]),
+        .executable(name: "OneAgentApp", targets: ["OneAgentApp"]),
+    ],
+    dependencies: [
+        .package(url: "https://github.com/migueldeicaza/SwiftTerm.git", from: "1.2.0"),
     ],
     targets: [
         .target(
@@ -18,6 +22,13 @@ let package = Package(
             ],
             linkerSettings: [
                 .linkedLibrary("sqlite3"),
+            ]
+        ),
+        .executableTarget(
+            name: "OneAgentApp",
+            dependencies: [
+                "OneAgentCore",
+                .product(name: "SwiftTerm", package: "SwiftTerm"),
             ]
         ),
         .testTarget(

@@ -6,8 +6,8 @@ MACOS_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 REPO_ROOT="$(cd "$MACOS_DIR/../.." && pwd)"
 
 DAEMON_BIN="$REPO_ROOT/bin/darwin/oneagent"
-UI_DIST="$REPO_ROOT/webview-ui/dist"
 INFO_PLIST="$MACOS_DIR/Resources/Info.plist"
+CORE_RES="$MACOS_DIR/Sources/OneAgentCore/Resources"
 
 if [[ -f "$REPO_ROOT/docs/designs/brand/kit/macos/OneAgent.icns" ]]; then
   ICNS_SRC="$REPO_ROOT/docs/designs/brand/kit/macos/OneAgent.icns"
@@ -23,12 +23,7 @@ if [[ ! -x "$DAEMON_BIN" ]]; then
   (cd "$REPO_ROOT" && make build-darwin)
 fi
 
-if [[ ! -f "$UI_DIST/index.html" ]]; then
-  echo "[bundle_app] building webview-ui/dist..."
-  (cd "$REPO_ROOT" && make ui-build)
-fi
-
-echo "[bundle_app] building Swift 6 release binary (OneAgentApp)..."
+echo "[bundle_app] building Swift 6 pure-native release binary (OneAgentApp)..."
 swift build -c release --package-path "$MACOS_DIR"
 
 SWIFT_BIN_DIR="$(swift build -c release --show-bin-path --package-path "$MACOS_DIR")"
@@ -41,23 +36,29 @@ fi
 APP_DIR="$REPO_ROOT/dist/OneAgent.app"
 CONTENTS_DIR="$APP_DIR/Contents"
 rm -rf "$APP_DIR"
-mkdir -p "$CONTENTS_DIR/MacOS" "$CONTENTS_DIR/Resources/bin" "$CONTENTS_DIR/Resources/webview-ui"
+mkdir -p "$CONTENTS_DIR/MacOS" "$CONTENTS_DIR/Helpers" "$CONTENTS_DIR/Resources"
 
 cp "$SWIFT_BIN" "$CONTENTS_DIR/MacOS/OneAgent"
 chmod 0755 "$CONTENTS_DIR/MacOS/OneAgent"
 
-cp "$DAEMON_BIN" "$CONTENTS_DIR/Resources/bin/oneagent"
-chmod 0755 "$CONTENTS_DIR/Resources/bin/oneagent"
+cp "$DAEMON_BIN" "$CONTENTS_DIR/Helpers/oneagent"
+chmod 0755 "$CONTENTS_DIR/Helpers/oneagent"
 
-cp -R "$UI_DIST" "$CONTENTS_DIR/Resources/webview-ui/dist"
 cp "$ICNS_SRC" "$CONTENTS_DIR/Resources/OneAgent.icns"
+cp "$CORE_RES/tray-template-16.png" "$CONTENTS_DIR/Resources/tray-template-16.png"
+cp "$CORE_RES/tray-template-32.png" "$CONTENTS_DIR/Resources/tray-template-32.png"
+cp -R "$CORE_RES/en.lproj" "$CONTENTS_DIR/Resources/en.lproj"
+cp -R "$CORE_RES/zh-Hans.lproj" "$CONTENTS_DIR/Resources/zh-Hans.lproj"
+for b in "$SWIFT_BIN_DIR"/*.bundle; do
+  if [[ -d "$b" ]]; then
+    cp -R "$b" "$CONTENTS_DIR/Resources/"
+  fi
+done
 cp "$INFO_PLIST" "$CONTENTS_DIR/Info.plist"
-cp -R "$MACOS_DIR/Sources/OneAgentCore/Resources/en.lproj" "$CONTENTS_DIR/Resources/en.lproj"
-cp -R "$MACOS_DIR/Sources/OneAgentCore/Resources/zh-Hans.lproj" "$CONTENTS_DIR/Resources/zh-Hans.lproj"
 printf 'APPL????' > "$CONTENTS_DIR/PkgInfo"
 
 echo "[bundle_app] applying ad-hoc codesign for Apple Silicon..."
 codesign --force --deep --sign - "$APP_DIR"
 
-echo "[bundle_app] assembled: $APP_DIR"
+echo "[bundle_app] assembled pure-native bundle: $APP_DIR"
 du -sh "$APP_DIR"
