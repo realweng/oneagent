@@ -2,6 +2,7 @@ package cli_test
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
 	"strings"
 	"sync"
@@ -105,7 +106,56 @@ func TestDaemonEndToEndLifecycle(t *testing.T) {
 		t.Fatalf("unexpected ws.mint_session response: %+v", wsResp)
 	}
 
-	// 3. daemon.shutdown
+	// 3. token issue / validate / revoke via CLI
+	var tokOut, tokErr bytes.Buffer
+	if code := cli.Execute([]string{"token", "issue", "--thread", "thr_e2e", "--scope", "write", "--ttl", "60"}, &tokOut, &tokErr); code != 0 {
+		t.Fatalf("token issue failed (%d): %s", code, tokErr.String())
+	}
+	var issued struct {
+		Token string `json:"token"`
+	}
+	if err := json.Unmarshal(tokOut.Bytes(), &issued); err != nil || !strings.HasPrefix(issued.Token, "oal_") {
+		t.Fatalf("unexpected token issue output: %q", tokOut.String())
+	}
+	tokOut.Reset()
+	if code := cli.Execute([]string{"token", "validate", issued.Token}, &tokOut, &tokErr); code != 0 {
+		t.Fatalf("token validate failed (%d): %s", code, tokErr.String())
+	}
+	tokOut.Reset()
+	if code := cli.Execute([]string{"token", "revoke", issued.Token}, &tokOut, &tokErr); code != 0 {
+		t.Fatalf("token revoke failed (%d): %s", code, tokErr.String())
+	}
+
+	// 4. approval register + non-TTY block + TTY allow
+	var reg struct {
+		ID string `json:"id"`
+	}
+	if err := client.Call("approval.register", map[string]any{
+		"thread_id": "thr_e2e",
+		"tool_name": "shell_exec",
+		"command":   "go test ./...",
+	}, &reg); err != nil || reg.ID == "" {
+		t.Fatalf("approval.register: %v (%+v)", err, reg)
+	}
+	var aprOut, aprErr bytes.Buffer
+	t.Setenv("ONEAGENT_TEST_TTY", "")
+	if code := cli.Execute([]string{"approve", reg.ID, "--allow"}, &aprOut, &aprErr); code == 0 {
+		t.Fatalf("expected non-TTY approve to be blocked, stdout=%q", aprOut.String())
+	}
+	t.Setenv("ONEAGENT_TEST_TTY", "1")
+	aprOut.Reset()
+	aprErr.Reset()
+	if code := cli.Execute([]string{"approve", reg.ID, "--allow", "--reason", "verified"}, &aprOut, &aprErr); code != 0 {
+		t.Fatalf("TTY approve failed (%d): %s", code, aprErr.String())
+	}
+
+	// 5. inspect
+	var insOut, insErr bytes.Buffer
+	if code := cli.Execute([]string{"inspect"}, &insOut, &insErr); code != 0 {
+		t.Fatalf("inspect failed (%d): %s", code, insErr.String())
+	}
+
+	// 6. daemon.shutdown
 	var shut map[string]any
 	if err := client.Call("daemon.shutdown", nil, &shut); err != nil {
 		t.Fatalf("daemon.shutdown: %v", err)

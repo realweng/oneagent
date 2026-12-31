@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"time"
 
+	"oneagent/internal/orchestrator"
 	"oneagent/internal/platform"
 	"oneagent/internal/storage"
 	"oneagent/internal/transport"
@@ -52,6 +53,9 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 	}
 
 	srv := transport.NewIPCServer(bootToken)
+	approvals := orchestrator.NewApprovalEngine()
+	leases := orchestrator.NewLeaseStore()
+
 	var wsMu sync.Mutex
 	wsSessions := make(map[string]wsSession)
 
@@ -62,6 +66,7 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 			"socket_path":        paths.SocketPath,
 			"interrupted_turns":  rec.InterruptedTurns,
 			"cancelled_approval": rec.CancelledApproval,
+			"pending_approvals":  len(approvals.ListPending()),
 		}, nil
 	})
 
@@ -84,6 +89,107 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 			"pty_ws_base_path": "/ws/pty",
 			"ws_token":         tok,
 			"expires_at_ms":    exp.UnixMilli(),
+		}, nil
+	})
+
+	srv.Handle("approval.register", func(ctx context.Context, params json.RawMessage) (any, *transport.RPCErrorObj) {
+		var p struct {
+			ThreadID   string `json:"thread_id"`
+			TurnID     string `json:"turn_id"`
+			ToolName   string `json:"tool_name"`
+			TargetPath string `json:"target_path"`
+			Command    string `json:"command"`
+			RiskLevel  string `json:"risk_level"`
+			TTLSeconds int    `json:"ttl_seconds"`
+		}
+		if err := json.Unmarshal(params, &p); err != nil {
+			return nil, &transport.RPCErrorObj{Code: transport.CodeInvalidParams, Message: err.Error()}
+		}
+		ttl := time.Duration(p.TTLSeconds) * time.Second
+		reg := approvals.Register(orchestrator.ApprovalRecord{
+			ThreadID:   p.ThreadID,
+			TurnID:     p.TurnID,
+			ToolName:   p.ToolName,
+			TargetPath: p.TargetPath,
+			Command:    p.Command,
+			RiskLevel:  p.RiskLevel,
+		}, ttl)
+		return reg, nil
+	})
+
+	srv.Handle("approval.list", func(ctx context.Context, params json.RawMessage) (any, *transport.RPCErrorObj) {
+		return map[string]any{"pending": approvals.ListPending()}, nil
+	})
+
+	srv.Handle("approval.resolve", func(ctx context.Context, params json.RawMessage) (any, *transport.RPCErrorObj) {
+		var p struct {
+			ApprovalID string `json:"approval_id"`
+			Allow      bool   `json:"allow"`
+			Actor      string `json:"actor"`
+			Reason     string `json:"reason"`
+		}
+		if err := json.Unmarshal(params, &p); err != nil || p.ApprovalID == "" {
+			return nil, &transport.RPCErrorObj{Code: transport.CodeInvalidParams, Message: "approval_id is required"}
+		}
+		res, err := approvals.Resolve(p.ApprovalID, p.Allow, p.Actor, p.Reason)
+		if err != nil {
+			return nil, &transport.RPCErrorObj{Code: transport.CodeInvalidRequest, Message: err.Error()}
+		}
+		return res, nil
+	})
+
+	srv.Handle("token.issue", func(ctx context.Context, params json.RawMessage) (any, *transport.RPCErrorObj) {
+		var p struct {
+			ThreadID   string `json:"thread_id"`
+			Scope      string `json:"scope"`
+			TTLSeconds int    `json:"ttl_seconds"`
+		}
+		_ = json.Unmarshal(params, &p)
+		l, err := leases.Issue(p.ThreadID, p.Scope, time.Duration(p.TTLSeconds)*time.Second)
+		if err != nil {
+			return nil, &transport.RPCErrorObj{Code: transport.CodeInternalError, Message: err.Error()}
+		}
+		return l, nil
+	})
+
+	srv.Handle("token.validate", func(ctx context.Context, params json.RawMessage) (any, *transport.RPCErrorObj) {
+		var p struct {
+			Token string `json:"token"`
+		}
+		_ = json.Unmarshal(params, &p)
+		l, err := leases.Validate(p.Token)
+		if err != nil {
+			return nil, &transport.RPCErrorObj{Code: transport.CodeUnauthenticated, Message: err.Error()}
+		}
+		return l, nil
+	})
+
+	srv.Handle("token.revoke", func(ctx context.Context, params json.RawMessage) (any, *transport.RPCErrorObj) {
+		var p struct {
+			Token string `json:"token"`
+		}
+		_ = json.Unmarshal(params, &p)
+		return map[string]any{"revoked": leases.Revoke(p.Token)}, nil
+	})
+
+	srv.Handle("mcp.call", func(ctx context.Context, params json.RawMessage) (any, *transport.RPCErrorObj) {
+		var p struct {
+			LeaseToken string          `json:"lease_token"`
+			Method     string          `json:"method"`
+			Params     json.RawMessage `json:"params"`
+		}
+		if err := json.Unmarshal(params, &p); err != nil {
+			return nil, &transport.RPCErrorObj{Code: transport.CodeInvalidParams, Message: err.Error()}
+		}
+		lease, err := leases.Validate(p.LeaseToken)
+		if err != nil {
+			return nil, &transport.RPCErrorObj{Code: transport.CodeUnauthenticated, Message: err.Error()}
+		}
+		return map[string]any{
+			"ok":        true,
+			"thread_id": lease.ThreadID,
+			"scope":     lease.Scope,
+			"method":    p.Method,
 		}, nil
 	})
 

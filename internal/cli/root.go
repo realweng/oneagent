@@ -17,8 +17,13 @@ import (
 // Version is overridden at build time via -ldflags.
 var Version = "0.1.0-dev"
 
-// Execute dispatches the single-binary multi-subcommand CLI.
+// Execute dispatches the single-binary multi-subcommand CLI using os.Stdin.
 func Execute(args []string, stdout, stderr io.Writer) int {
+	return ExecuteWithIO(args, os.Stdin, stdout, stderr)
+}
+
+// ExecuteWithIO dispatches the single-binary multi-subcommand CLI with explicit I/O streams.
+func ExecuteWithIO(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		printUsage(stdout)
 		return 0
@@ -34,14 +39,19 @@ func Execute(args []string, stdout, stderr io.Writer) int {
 		return runDoctor(stdout)
 	case "daemon":
 		return runDaemon(args[1:], stdout, stderr)
-	case "mcp-stdio", "approve", "inspect", "token":
-		fmt.Fprintf(stderr, "oneagent %s: subcommand skeleton ready (implementation in progress)\n", args[0])
-		return 0
+	case "approve":
+		return runApprove(args[1:], stdout, stderr)
+	case "token":
+		return runToken(args[1:], stdout, stderr)
+	case "inspect":
+		return runInspect(stdout, stderr)
+	case "mcp-stdio":
+		return runMCPStdio(args[1:], stdin, stdout, stderr)
 	case "internal":
 		if len(args) >= 3 && args[1] == "adapter" && args[2] == "claude" {
 			ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 			defer stop()
-			ad := &claudeadapter.Adapter{In: os.Stdin, Out: stdout}
+			ad := &claudeadapter.Adapter{In: stdin, Out: stdout}
 			if err := ad.Run(ctx); err != nil {
 				fmt.Fprintf(stderr, "claude adapter error: %v\n", err)
 				return 1
