@@ -209,9 +209,14 @@ final class WorkbenchStore {
     var skillLockState: SkillLockStateResponse?
     var skillLockBusy: Bool = false
 
+    // Phase E: SMAppService login item state.
+    var launchAtLoginEnabled: Bool = false
+    var launchAtLoginStatus: LoginItemStatus = .notRegistered
+
     let isScreenshotMode: Bool
     private let launcher: DaemonLauncher
     private let secretStore: SecretStore
+    private let loginItemManager: LoginItemManaging
     private let gateCoordinator: ApprovalGateCoordinator
     private let notifier: MacOSNotificationDispatcher
     private var ttlTimer: Timer?
@@ -246,10 +251,12 @@ final class WorkbenchStore {
         initialTheme: AppThemeMode = .system,
         initialLocale: AppLocaleMode = .system,
         isScreenshotMode: Bool = false,
-        secretStore: SecretStore = SecretStore()
+        secretStore: SecretStore = SecretStore(),
+        loginItemManager: LoginItemManaging = SystemLoginItemManager()
     ) {
         self.launcher = launcher
         self.secretStore = secretStore
+        self.loginItemManager = loginItemManager
         self.isScreenshotMode = isScreenshotMode
         self.notifier = MacOSNotificationDispatcher()
         self.gateCoordinator = ApprovalGateCoordinator(
@@ -1772,6 +1779,7 @@ final class WorkbenchStore {
         settingsErrorMessage = nil
         sshTestMessage = nil
         sshTestSucceeded = false
+        refreshLaunchAtLoginState()
 
         var keychainFailed = false
         do {
@@ -1803,6 +1811,35 @@ final class WorkbenchStore {
             persistDriverSecretNames()
         }
         await refreshSkillLockStatus(silent: true)
+    }
+
+    // MARK: - Phase E: Launch at Login (SMAppService)
+
+    func refreshLaunchAtLoginState() {
+        if isScreenshotMode { return }
+        launchAtLoginStatus = loginItemManager.currentStatus()
+        launchAtLoginEnabled = launchAtLoginStatus == .enabled
+    }
+
+    func setLaunchAtLogin(_ enabled: Bool) {
+        guard !isScreenshotMode else { return }
+        settingsMessage = nil
+        settingsErrorMessage = nil
+        do {
+            try loginItemManager.setEnabled(enabled)
+            refreshLaunchAtLoginState()
+            switch launchAtLoginStatus {
+            case .requiresApproval:
+                settingsMessage = L("settings.login.requires_approval")
+            case .enabled:
+                settingsMessage = L("settings.login.enabled")
+            default:
+                settingsMessage = L(enabled ? "settings.login.enabled" : "settings.login.disabled")
+            }
+        } catch {
+            refreshLaunchAtLoginState()
+            settingsErrorMessage = Lf("settings.login.failed_fmt", formattedError(error))
+        }
     }
 
     @discardableResult

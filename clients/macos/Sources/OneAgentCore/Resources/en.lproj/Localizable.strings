@@ -234,3 +234,12 @@
 "settings.skills.verify_drift" = "Skill drift detected; agent turns are blocked until skills are re-locked.";
 "settings.secrets.too_many" = "At most 32 driver secret environment variables can be configured.";
 "settings.secrets.nul_fmt" = "Secret value for %@ must not contain a NUL byte.";
+
+"settings.login.section" = "Startup";
+"settings.login.toggle" = "Launch OneAgent at login";
+"settings.login.desc" = "Uses SMAppService to register the main app as a login item.";
+"settings.login.requires_approval_hint" = "macOS requires approval in System Settings > General > Login Items.";
+"settings.login.enabled" = "OneAgent will launch at login.";
+"settings.login.disabled" = "OneAgent will no longer launch at login.";
+"settings.login.requires_approval" = "Login item registered; approve it in System Settings > General > Login Items.";
+"settings.login.failed_fmt" = "Could not update login item: %@";

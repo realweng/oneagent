@@ -234,3 +234,12 @@
 "settings.skills.verify_drift" = "检测到技能漂移，重新锁定前 Agent 回合将被阻止。";
 "settings.secrets.too_many" = "最多只能配置 32 个驱动密钥环境变量。";
 "settings.secrets.nul_fmt" = "%@ 的密钥值不能包含 NUL 字节。";
+
+"settings.login.section" = "启动";
+"settings.login.toggle" = "登录时启动 OneAgent";
+"settings.login.desc" = "使用 SMAppService 将主应用注册为登录项。";
+"settings.login.requires_approval_hint" = "macOS 需要在“系统设置 > 通用 > 登录项”中批准。";
+"settings.login.enabled" = "OneAgent 将在登录时启动。";
+"settings.login.disabled" = "OneAgent 将不再随登录启动。";
+"settings.login.requires_approval" = "登录项已注册，请在“系统设置 > 通用 > 登录项”中批准。";
+"settings.login.failed_fmt" = "无法更新登录项：%@";

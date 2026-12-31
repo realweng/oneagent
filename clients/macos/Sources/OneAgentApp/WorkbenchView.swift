@@ -2034,6 +2034,18 @@ struct SettingsSheet: View {
                         .foregroundStyle(.secondary)
                 }
 
+                Section(store.L("settings.login.section")) {
+                    Toggle(store.L("settings.login.toggle"), isOn: Binding(
+                        get: { store.launchAtLoginEnabled },
+                        set: { store.setLaunchAtLogin($0) }
+                    ))
+                    Text(store.L(store.launchAtLoginStatus == .requiresApproval
+                        ? "settings.login.requires_approval_hint"
+                        : "settings.login.desc"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
                 sshRemoteSection
                 driverSecretsSection
                 skillLockSection

@@ -10,6 +10,7 @@ let package = Package(
     products: [
         .library(name: "OneAgentCore", targets: ["OneAgentCore"]),
         .executable(name: "OneAgentApp", targets: ["OneAgentApp"]),
+        .executable(name: "OneAgentPerfProbe", targets: ["OneAgentPerfProbe"]),
     ],
     dependencies: [
         .package(url: "https://github.com/migueldeicaza/SwiftTerm.git", from: "1.2.0"),
@@ -30,6 +31,10 @@ let package = Package(
                 "OneAgentCore",
                 .product(name: "SwiftTerm", package: "SwiftTerm"),
             ]
+        ),
+        .executableTarget(
+            name: "OneAgentPerfProbe",
+            dependencies: ["OneAgentCore"]
         ),
         .testTarget(
             name: "OneAgentCoreTests",
