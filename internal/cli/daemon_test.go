@@ -1,0 +1,126 @@
+package cli_test
+
+import (
+	"bytes"
+	"os"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"oneagent/internal/cli"
+	"oneagent/internal/platform"
+	"oneagent/internal/transport"
+)
+
+type syncBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (s *syncBuffer) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.buf.Write(p)
+}
+
+func (s *syncBuffer) String() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.buf.String()
+}
+
+func TestDaemonEndToEndLifecycle(t *testing.T) {
+	dir, err := os.MkdirTemp("/tmp", "oa-e2e-*")
+	if err != nil {
+		t.Fatalf("MkdirTemp: %v", err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	t.Setenv("ONEAGENT_DATA_DIR", dir)
+
+	paths, err := platform.DefaultRuntimePaths()
+	if err != nil {
+		t.Fatalf("DefaultRuntimePaths: %v", err)
+	}
+
+	var stdout, stderr syncBuffer
+	done := make(chan int, 1)
+	go func() {
+		done <- cli.Execute([]string{"daemon"}, &stdout, &stderr)
+	}()
+
+	// Wait for daemon socket and boot token.
+	deadline := time.Now().Add(5 * time.Second)
+	var tokBytes []byte
+	for time.Now().Before(deadline) {
+		b, err := os.ReadFile(paths.BootTokenPath)
+		if err == nil && len(bytes.TrimSpace(b)) > 0 {
+			if _, serr := os.Stat(paths.SocketPath); serr == nil {
+				tokBytes = bytes.TrimSpace(b)
+				break
+			}
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	if len(tokBytes) == 0 {
+		t.Fatalf("daemon did not become ready; stdout=%q stderr=%q", stdout.String(), stderr.String())
+	}
+
+	fi, err := os.Stat(paths.BootTokenPath)
+	if err != nil {
+		t.Fatalf("stat token: %v", err)
+	}
+	if fi.Mode().Perm() != 0o600 {
+		t.Fatalf("boot token mode = %o, want 0600", fi.Mode().Perm())
+	}
+
+	client, err := transport.DialUnix(paths.SocketPath, string(tokBytes))
+	if err != nil {
+		t.Fatalf("DialUnix: %v", err)
+	}
+	defer client.Close()
+
+	// 1. daemon.status
+	var status struct {
+		Version string `json:"version"`
+		DataDir string `json:"data_dir"`
+	}
+	if err := client.Call("daemon.status", nil, &status); err != nil {
+		t.Fatalf("daemon.status: %v", err)
+	}
+	if status.DataDir != dir {
+		t.Fatalf("data_dir = %q, want %q", status.DataDir, dir)
+	}
+
+	// 2. ws.mint_session
+	var wsResp struct {
+		RPCWSPath string `json:"rpc_ws_path"`
+		WSToken   string `json:"ws_token"`
+		ExpiresAt int64  `json:"expires_at_ms"`
+	}
+	if err := client.Call("ws.mint_session", map[string]string{"client_instance_id": "mac-test-1"}, &wsResp); err != nil {
+		t.Fatalf("ws.mint_session: %v", err)
+	}
+	if wsResp.RPCWSPath != "/ws/rpc" || len(wsResp.WSToken) < 32 || wsResp.ExpiresAt <= time.Now().UnixMilli() {
+		t.Fatalf("unexpected ws.mint_session response: %+v", wsResp)
+	}
+
+	// 3. daemon.shutdown
+	var shut map[string]any
+	if err := client.Call("daemon.shutdown", nil, &shut); err != nil {
+		t.Fatalf("daemon.shutdown: %v", err)
+	}
+
+	select {
+	case code := <-done:
+		if code != 0 {
+			t.Fatalf("daemon exit code = %d, want 0; stderr=%q", code, stderr.String())
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("daemon did not shut down within 3s")
+	}
+
+	if !strings.Contains(stdout.String(), "listening on") {
+		t.Fatalf("unexpected daemon stdout: %q", stdout.String())
+	}
+}

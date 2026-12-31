@@ -1,0 +1,314 @@
+package acp
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os/exec"
+	"sync"
+	"sync/atomic"
+	"time"
+)
+
+// RPCMessage represents a single newline-delimited JSON-RPC 2.0 frame on ACP v1 stdio.
+type RPCMessage struct {
+	JSONRPC string          `json:"jsonrpc"`
+	ID      json.RawMessage `json:"id,omitempty"`
+	Method  string          `json:"method,omitempty"`
+	Params  json.RawMessage `json:"params,omitempty"`
+	Result  json.RawMessage `json:"result,omitempty"`
+	Error   *RPCError       `json:"error,omitempty"`
+}
+
+type RPCError struct {
+	Code    int    `json:"code"`
+	Message string `json:"message"`
+}
+
+func (e *RPCError) Error() string {
+	return fmt.Sprintf("acp rpc error %d: %s", e.Code, e.Message)
+}
+
+// InitializeResult captures key ACP v1 initialize fields.
+// Non-empty AuthMethods MUST NOT trigger a disconnect (fixes legacy prototype bug).
+type InitializeResult struct {
+	ProtocolVersion   int             `json:"protocolVersion"`
+	AgentCapabilities json.RawMessage `json:"agentCapabilities,omitempty"`
+	AuthMethods       json.RawMessage `json:"authMethods,omitempty"`
+}
+
+// SessionNewResult is returned by session/new.
+type SessionNewResult struct {
+	SessionID     string          `json:"sessionId"`
+	ConfigOptions json.RawMessage `json:"configOptions,omitempty"`
+}
+
+// PermissionHandler handles incoming ACP v1 session/request_permission calls from the agent/adapter.
+type PermissionHandler func(ctx context.Context, params json.RawMessage) (any, *RPCError)
+
+// UpdateHandler receives streaming session/update notifications from the agent/adapter.
+type UpdateHandler func(params json.RawMessage)
+
+// Client speaks frozen ACP v1 over newline-delimited stdio JSON-RPC 2.0.
+type Client struct {
+	cmd       *exec.Cmd
+	stdin     io.WriteCloser
+	stdout    io.ReadCloser
+	writeMu   sync.Mutex
+	nextID    atomic.Uint64
+	pendingMu sync.Mutex
+	pending   map[string]chan RPCMessage
+	onUpdate  UpdateHandler
+	onPerm    PermissionHandler
+	doneCh    chan struct{}
+	readErr   error
+}
+
+// ParseLine validates and parses one NDJSON ACP v1 frame (also used by FuzzParseAcpLine).
+func ParseLine(line []byte) (RPCMessage, error) {
+	var msg RPCMessage
+	if err := json.Unmarshal(line, &msg); err != nil {
+		return RPCMessage{}, err
+	}
+	if msg.JSONRPC != "2.0" {
+		return RPCMessage{}, fmt.Errorf("unexpected jsonrpc version %q", msg.JSONRPC)
+	}
+	return msg, nil
+}
+
+// Start spawns an ACP v1 stdio process (native CLI or `oneagent internal adapter <name>`).
+func Start(ctx context.Context, cwd string, command string, args []string, env []string, onUpdate UpdateHandler, onPerm PermissionHandler) (*Client, error) {
+	cmd := exec.CommandContext(ctx, command, args...)
+	if cwd != "" {
+		cmd.Dir = cwd
+	}
+	if len(env) > 0 {
+		cmd.Env = env
+	}
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		return nil, fmt.Errorf("acp stdin pipe: %w", err)
+	}
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, fmt.Errorf("acp stdout pipe: %w", err)
+	}
+	if err := cmd.Start(); err != nil {
+		return nil, fmt.Errorf("start acp process %s: %w", command, err)
+	}
+	c := &Client{
+		cmd:      cmd,
+		stdin:    stdin,
+		stdout:   stdout,
+		pending:  make(map[string]chan RPCMessage),
+		onUpdate: onUpdate,
+		onPerm:   onPerm,
+		doneCh:   make(chan struct{}),
+	}
+	go c.readLoop(ctx)
+	return c, nil
+}
+
+// NewFromPipes creates an ACP Client over arbitrary io.WriteCloser/io.ReadCloser (ideal for unit tests).
+func NewFromPipes(ctx context.Context, stdin io.WriteCloser, stdout io.ReadCloser, onUpdate UpdateHandler, onPerm PermissionHandler) *Client {
+	c := &Client{
+		stdin:    stdin,
+		stdout:   stdout,
+		pending:  make(map[string]chan RPCMessage),
+		onUpdate: onUpdate,
+		onPerm:   onPerm,
+		doneCh:   make(chan struct{}),
+	}
+	go c.readLoop(ctx)
+	return c
+}
+
+func (c *Client) readLoop(ctx context.Context) {
+	defer close(c.doneCh)
+	sc := bufio.NewScanner(c.stdout)
+	sc.Buffer(make([]byte, 64*1024), 4*1024*1024)
+	for sc.Scan() {
+		line := sc.Bytes()
+		if len(line) == 0 {
+			continue
+		}
+		msg, err := ParseLine(line)
+		if err != nil {
+			continue
+		}
+		// Incoming server->client request (has method + id, e.g., session/request_permission)
+		if msg.Method != "" && len(msg.ID) > 0 {
+			go c.handleIncomingRequest(ctx, msg)
+			continue
+		}
+		// Incoming notification (has method, no id, e.g., session/update)
+		if msg.Method != "" {
+			if msg.Method == "session/update" && c.onUpdate != nil {
+				c.onUpdate(msg.Params)
+			}
+			continue
+		}
+		// Response to an outbound request
+		if len(msg.ID) > 0 {
+			key := string(msg.ID)
+			c.pendingMu.Lock()
+			ch, ok := c.pending[key]
+			if ok {
+				delete(c.pending, key)
+			}
+			c.pendingMu.Unlock()
+			if ok {
+				ch <- msg
+			}
+		}
+	}
+	c.readErr = sc.Err()
+	// Unblock any pending callers on EOF
+	c.pendingMu.Lock()
+	for k, ch := range c.pending {
+		close(ch)
+		delete(c.pending, k)
+	}
+	c.pendingMu.Unlock()
+}
+
+func (c *Client) handleIncomingRequest(ctx context.Context, msg RPCMessage) {
+	resp := map[string]any{
+		"jsonrpc": "2.0",
+		"id":      msg.ID,
+	}
+	if msg.Method == "session/request_permission" && c.onPerm != nil {
+		res, rpcErr := c.onPerm(ctx, msg.Params)
+		if rpcErr != nil {
+			resp["error"] = rpcErr
+		} else {
+			resp["result"] = res
+		}
+	} else {
+		// Fail-closed default when no permission handler is registered.
+		resp["error"] = &RPCError{Code: -32601, Message: fmt.Sprintf("unhandled method %q", msg.Method)}
+	}
+	_ = c.writeJSON(resp)
+}
+
+func (c *Client) writeJSON(v any) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	b = append(b, '\n')
+	c.writeMu.Lock()
+	defer c.writeMu.Unlock()
+	_, err = c.stdin.Write(b)
+	return err
+}
+
+// Call sends a JSON-RPC 2.0 request and awaits the matching response or ctx timeout.
+func (c *Client) Call(ctx context.Context, method string, params any, out any) error {
+	idNum := c.nextID.Add(1)
+	idKey := fmt.Sprintf("%d", idNum)
+	ch := make(chan RPCMessage, 1)
+
+	c.pendingMu.Lock()
+	c.pending[idKey] = ch
+	c.pendingMu.Unlock()
+
+	req := map[string]any{
+		"jsonrpc": "2.0",
+		"id":      idNum,
+		"method":  method,
+		"params":  params,
+	}
+	if err := c.writeJSON(req); err != nil {
+		c.pendingMu.Lock()
+		delete(c.pending, idKey)
+		c.pendingMu.Unlock()
+		return err
+	}
+
+	select {
+	case <-ctx.Done():
+		c.pendingMu.Lock()
+		delete(c.pending, idKey)
+		c.pendingMu.Unlock()
+		return ctx.Err()
+	case msg, ok := <-ch:
+		if !ok {
+			return errors.New("acp stream closed before response")
+		}
+		if msg.Error != nil {
+			return msg.Error
+		}
+		if out != nil && len(msg.Result) > 0 {
+			return json.Unmarshal(msg.Result, out)
+		}
+		return nil
+	}
+}
+
+// Initialize performs the ACP v1 handshake with a 15-second default timeout.
+// Non-empty authMethods are preserved in the result without aborting the session.
+func (c *Client) Initialize(ctx context.Context) (*InitializeResult, error) {
+	hCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	params := map[string]any{
+		"protocolVersion": 1,
+		"clientCapabilities": map[string]any{
+			"fs":       map[string]bool{"readTextFile": true, "writeTextFile": true},
+			"terminal": true,
+		},
+		"clientInfo": map[string]string{
+			"name":    "oneagent",
+			"version": "0.1.0",
+		},
+	}
+	var res InitializeResult
+	if err := c.Call(hCtx, "initialize", params, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+// NewSession calls ACP v1 session/new and returns the CLI-assigned driver_session_id.
+func (c *Client) NewSession(ctx context.Context, cwd string, mcpServers []any) (*SessionNewResult, error) {
+	if mcpServers == nil {
+		mcpServers = []any{}
+	}
+	var res SessionNewResult
+	if err := c.Call(ctx, "session/new", map[string]any{
+		"cwd":        cwd,
+		"mcpServers": mcpServers,
+	}, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+// Cancel sends an ACP v1 session/cancel notification.
+func (c *Client) Cancel(sessionID string) error {
+	return c.writeJSON(map[string]any{
+		"jsonrpc": "2.0",
+		"method":  "session/cancel",
+		"params":  map[string]string{"sessionId": sessionID},
+	})
+}
+
+// Close closes stdin and waits briefly for the process to exit.
+func (c *Client) Close() error {
+	_ = c.stdin.Close()
+	if c.cmd != nil && c.cmd.Process != nil {
+		done := make(chan error, 1)
+		go func() { done <- c.cmd.Wait() }()
+		select {
+		case err := <-done:
+			return err
+		case <-time.After(2 * time.Second):
+			_ = c.cmd.Process.Kill()
+			return <-done
+		}
+	}
+	return nil
+}

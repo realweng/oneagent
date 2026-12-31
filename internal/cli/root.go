@@ -1,12 +1,17 @@
 package cli
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
+
+	claudeadapter "oneagent/internal/adapters/claude"
 )
 
 // Version is overridden at build time via -ldflags.
@@ -27,10 +32,22 @@ func Execute(args []string, stdout, stderr io.Writer) int {
 		return 0
 	case "doctor":
 		return runDoctor(stdout)
-	case "daemon", "mcp-stdio", "approve", "inspect", "token":
+	case "daemon":
+		return runDaemon(args[1:], stdout, stderr)
+	case "mcp-stdio", "approve", "inspect", "token":
 		fmt.Fprintf(stderr, "oneagent %s: subcommand skeleton ready (implementation in progress)\n", args[0])
 		return 0
 	case "internal":
+		if len(args) >= 3 && args[1] == "adapter" && args[2] == "claude" {
+			ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+			defer stop()
+			ad := &claudeadapter.Adapter{In: os.Stdin, Out: stdout}
+			if err := ad.Run(ctx); err != nil {
+				fmt.Fprintf(stderr, "claude adapter error: %v\n", err)
+				return 1
+			}
+			return 0
+		}
 		if len(args) >= 2 && (args[1] == "adapter" || args[1] == "watchdog") {
 			fmt.Fprintf(stderr, "oneagent internal %s: skeleton ready\n", args[1])
 			return 0
