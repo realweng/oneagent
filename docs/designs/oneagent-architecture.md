@@ -17,6 +17,7 @@
 > 4. **结构化错误码与 `zh-CN` / `en-US` 双语规范**：
 >    - `internal/transport/ipc_server.go` 的 `RPCErrorObj` 携带稳定、语言无关的 `error_code` 字段（`ERR_UNAUTHENTICATED`、`ERR_APPROVAL_EXPIRED`、`ERR_APPROVAL_NOT_FOUND`、`ERR_APPROVAL_FINALIZED`、`ERR_PATH_ESCAPE`、`ERR_SYMLINK_BLOCKED`、`ERR_NON_TTY_BLOCKED`、`ERR_LEASE_INVALID`、`ERR_LEASE_REVOKED`、`ERR_LEASE_EXPIRED` 等）；Go 内核保持语言无关，仅保留英文 `message` 供 CLI 与日志回退。
 >    - 各原生客户端默认跟随系统语言（首期完整支持 `zh-CN` 与 `en-US`），通过 `settings.get` / `settings.set` 持久化语言偏好，并依据 `error_code` 映射本地化错误提示。
+> 5. **全链路 Debug 性能追踪与跨平台日志规范**：新增独立章节 [全链路 Debug 性能追踪与跨平台日志规范（Observability & Tracing Contract）](#全链路-debug-性能追踪与跨平台日志规范observability--tracing-contract)，约定 `ONEAGENT_DEBUG=1` / `--debug` 零开销开关、四端统一 JSONL Schema、跨进程 `trace_id` 透传、脱敏红线与各 OS 原生 Profiler 探针映射。
 
 ## Overview
 
@@ -295,6 +296,72 @@ OneAgent 是一个本地优先（Local-First）的跨平台桌面 Agent 编排�
 | `showContextNotice` | 按 [SettingsView.swift](../../app/Sources/OneAgent/SettingsView.swift) 实际绑定语义（“会话结束时通知”）迁移为 `settings.notify_on_turn_complete` |
 | `showDetailedLogs`, `showHooks`, `menuBarEnabled`, `autoTitle` | 1:1 迁移至 `settings` 表并在 V1 生效（`autoTitle` 控制首条消息自动截取前 32 字作标题） |
 | `keepAwake`, `recommendNextPrompt`, `searchEngine` | 存入 `settings.legacy_*` 保留键，V1 暂不激活，供 Phase 2 复用 |
+
+## 全链路 Debug 性能追踪与跨平台日志规范（Observability & Tracing Contract）
+
+为保证 **Go 核心** 与 **macOS / Windows / Linux / HarmonyOS PC** 四端原生客户端在端到端延迟分析、慢调用定位与常驻内存（RSS）回归测试中具备完全一致的可观测性，全平台统一遵循以下契约：
+
+### 1. 统一触发开关与零开销约定
+
+*   **统一开关**：仅在环境变量 `ONEAGENT_DEBUG=1`（兼容 `true`/`yes`/`on`）或 CLI/App 启动参数 `--debug` 启用时，激活全链路 Span 计时与 JSONL 落盘。
+*   **子进程自动透传**：各端原生客户端拉起内嵌 `oneagent daemon`，以及 `oneagent daemon` 拉起内置适配器（如 `oneagent internal adapter claude`）或辅助子进程时，若当前处于 Debug 模式，**必须**自动向子进程透传 `ONEAGENT_DEBUG=1`（及对应 `--debug` 标志），保证一次调试覆盖整条进程树。
+*   **Release 零开销红线**：
+    *   Release 默认日志级别为 `info`/`warn`（关闭 Debug 追踪）。
+    *   关闭 Debug 时，所有 `StartSpan` / `beginSpan` / `RecordEvent` 热路径必须基于单次原子布尔读取立即短路返回静态 no-op 句柄，**禁止**产生字符串拼接、JSON 序列化、堆分配或 `<data_dir>/logs/` 目录与文件的创建/写入（Go 侧由 `testing.AllocsPerRun == 0` 门禁守护）。
+
+### 2. 跨进程统一 JSONL 日志 Schema 与落盘路径
+
+*   **落盘路径与轮转策略**：
+    *   统一写入 `<data_dir>/logs/<component>-debug.jsonl`，目录权限 `0700`，文件权限 `0600`（Windows 侧使用当前用户 SID ACL）。
+    *   标准 `<component>` 命名：`daemon`、`macos`、`windows`、`linux`、`harmonyos`。
+    *   单文件体积达到 **10 MB** 自动轮转（`.1`、`.2`），磁盘上每个组件**最多保留 3 份**文件（当前活跃文件 + 最多 2 份历史归档），防止长期调试打满磁盘。
+*   **强制公共字段（JSONL 单行结构）**：
+
+| 字段 | 类型 | 必填 | 说明 |
+| :--- | :--- | :--- | :--- |
+| `ts_ms` | `int64` | 是 | Unix 毫秒时间戳（跨端统一排序主键） |
+| `level` | `string` | 是（或默认 `debug`/`info`） | 日志级别（`debug` / `info` / `warn` / `error`） |
+| `component` | `string` | 是 | 产出来源组件：`daemon` / `macos` / `windows` / `linux` / `harmonyos` |
+| `layer` | `string` | 是 | 所属架构分层：`ui` / `ipc-client` / `ipc-server` / `storage` / `orchestrator` / `acp` / `adapter-*`（实现可细分子前缀如 `macos.ui`、`macos.uds`、`macos.mem`、`adapter.claude`） |
+| `trace_id` | `string` | 跨层调用必填 | 端到端链路唯一标识（8–16 字节随机 hex 或 `trc_` 前缀 ID） |
+| `op` | `string` | 是 | 具体操作名（如 `approval.resolve`、`sqlite.write_tx`、`session/prompt`、`app.first_frame`、`memory.sample`） |
+| `dur_ms` | `float64` | Span 必填 | 耗时（毫秒，精确到 `0.01 ms`） |
+| `bytes_in` | `int` | 建议 | 本次操作输入负载字节数 |
+| `bytes_out` | `int` | 建议 | 本次操作输出负载字节数 |
+| `rss_mb` | `float64` | 周期采样必填 | 进程物理常驻内存（MB，精确到 `0.01 MB`；Debug 模式下每 30 秒采样一次客户端及关联 daemon 的 `daemon_rss_mb`） |
+| `err_code` | `string` | 失败必填 | 稳定、语言无关结构化错误码（如 `ERR_UNAUTHENTICATED`、`ERR_APPROVAL_EXPIRED`、`ERR_PATH_ESCAPE`） |
+| `slow` | `bool` | 超阈值必填 | 超过慢调用阈值时标记为 `true`（如存储层 `> 20ms`，或全局慢调用分析阈值 `--slow-ms`） |
+
+*   **分层附加细粒度字段（可选）**：
+    *   `ipc-client`：`encode_ms`、`uds_rtt_ms` / `pipe_rtt_ms`、`decode_ms`。
+    *   `ipc-server`：`read_ms`（仅计帧体读取，剔除长连接空闲等待）、`dispatch_ms`、`write_ms`。
+    *   `storage`：`lock_wait_ms`、`commit_ms`。
+    *   `orchestrator`：`lock_wait_ms`、`git_ms`、`wait_ms`（审批等待耗时）。
+    *   `acp` / `adapter-*`：`ttfb_ms`（首包延迟）。
+
+### 3. `trace_id` 透传契约与统一分析入口
+
+*   **请求信封透传**：
+    *   每次由原生客户端发起的本地 UDS / Named Pipe JSON-RPC 2.0 请求，在请求信封顶层携带 `"trace_id"` 字段（8–16 字节随机 hex 或 `trc_<16hex>`）。
+    *   `oneagent daemon` 收到请求后提取 `trace_id`（若外部调用未携带且处于 Debug 模式则自动生成），注入 `context.Context`，并沿 **IPC 路由 → SQLite `WithWriteTx` / NDJSON `EventLogStore` → Git Worktree 锁与命令 → 审批状态机 → ACP / 内置适配器** 全链路透传；响应信封原样回显 `trace_id`。
+*   **跨平台统一离线/实时分析入口**：
+    *   `oneagent inspect --trace [--slow-ms N] [--once]` 统一读取并实时尾随 `<data_dir>/logs/*.jsonl`，将 Go `daemon` 与当前 OS 原生客户端日志按 `ts_ms` 合并排序，按 `trace_id` 还原端到端耗时瀑布，并高亮标注超过 `--slow-ms`（默认 `50 ms`）或带有 `slow=true` / `err_code` 的异常 Span。
+
+### 4. 安全脱敏红线
+
+*   **严禁记录明文凭据**：任何日志输出（含 `stderr`、JSONL 文件、OS 原生系统日志与 Profiler Signpost 附注）均**禁止**打印 `ipc_boot_token`、`mcp_lease_token`（含 `oal_*` 前缀）、第三方模型/云服务 API Key、Authorization/Cookie 凭据原文以及敏感环境变量原值（如 `ONEAGENT_SECRET_*`、`AWS_SECRET_ACCESS_KEY`、`GITHUB_TOKEN` 等）。
+*   **最小披露原则**：鉴权、租约与环境变量相关日志仅允许记录校验结果（成功/失败）、结构化 `err_code` 与脱敏占位符或字节长度（如 `[REDACTED len=64]`、`token_bytes`）。
+*   **自动拦截门禁**：Go（`internal/diag.RedactAttr`）与各端原生诊断模块必须在序列化前对敏感键名和敏感值模式执行统一兜底脱敏，并通过单元测试验证零明文泄露。
+
+### 5. 各端原生性能探针映射（V1a / V1b / Phase 3 遵循）
+
+| 平台 / 运行时 | 结构化日志与原生 Profiler 探针 | 进程物理内存（`rss_mb`）原生采样 API | 对应剖析工具 |
+| :--- | :--- | :--- | :--- |
+| **Go 核心（全平台 `CGO_ENABLED=0`）** | 标准库 `log/slog`（零第三方依赖）+ `daemon-debug.jsonl` | `runtime.MemStats` / 宿主机 OS 探针 | `oneagent inspect --trace` / `go tool pprof` |
+| **macOS 15+（V1a · Swift 6）** | `os.Logger` + `OSSignposter`（`subsystem: "ai.oneagent.client"`）+ `macos-debug.jsonl` | `task_info(MACH_TASK_BASIC_INFO)`（自身）与 `proc_pidinfo(PROC_PIDTASKINFO)`（daemon） | Xcode Instruments (Points of Interest / Time Profiler) |
+| **Windows 11（V1b · WinUI 3 / C#）** | `ETW` / `System.Diagnostics.Tracing.EventSource` + `windows-debug.jsonl` | `GetProcessMemoryInfo`（`PROCESS_MEMORY_COUNTERS_EX.WorkingSetSize` / `PrivateUsage`） | Windows Performance Analyzer (WPA) / Visual Studio Profiler |
+| **Linux（V1b · Qt 6 / C++）** | `QLoggingCategory` + 可选 `systemd-journald` + `linux-debug.jsonl` | 读取 `/proc/self/statm` 与 `/proc/<daemon_pid>/statm`（RSS 页数 × `sysconf(_SC_PAGESIZE)`） | `journalctl` / `perf` / Hotspot |
+| **HarmonyOS PC（Phase 3 · ArkTS）** | `HiLog` + `HiTraceMeter` + `harmonyos-debug.jsonl` | `hidebug.getPss()` / `hidebug.getNativeHeapSize()` | DevEco Studio Profiler |
 
 ## Alternatives Considered
 
