@@ -1,5 +1,6 @@
 # Build outputs
 /bin/
+/dist/
 /coverage.out
 *.test
 
@@ -12,10 +13,7 @@
 webview-ui/node_modules/
 webview-ui/dist/
 
-# macOS Swift / old prototype build caches
-app/target/
-app/.build/
-app/.swiftpm/
+# macOS Swift build caches
 clients/macos/.build/
 clients/macos/.swiftpm/
 clients/macos/build/
