@@ -93,17 +93,9 @@ func TestDaemonEndToEndLifecycle(t *testing.T) {
 		t.Fatalf("data_dir = %q, want %q", status.DataDir, dir)
 	}
 
-	// 2. ws.mint_session
-	var wsResp struct {
-		RPCWSPath string `json:"rpc_ws_path"`
-		WSToken   string `json:"ws_token"`
-		ExpiresAt int64  `json:"expires_at_ms"`
-	}
-	if err := client.Call("ws.mint_session", map[string]string{"client_instance_id": "mac-test-1"}, &wsResp); err != nil {
-		t.Fatalf("ws.mint_session: %v", err)
-	}
-	if wsResp.RPCWSPath != "/ws/rpc" || len(wsResp.WSToken) < 32 || wsResp.ExpiresAt <= time.Now().UnixMilli() {
-		t.Fatalf("unexpected ws.mint_session response: %+v", wsResp)
+	// 2. Verify legacy WebView ws.mint_session RPC is removed (pure-native v3.1)
+	if err := client.Call("ws.mint_session", map[string]string{"client_instance_id": "mac-test-1"}, nil); err == nil || !strings.Contains(err.Error(), transport.ErrCodeMethodNotFound) {
+		t.Fatalf("expected ws.mint_session removed (%s), got: %v", transport.ErrCodeMethodNotFound, err)
 	}
 
 	// 3. token issue / validate / revoke via CLI

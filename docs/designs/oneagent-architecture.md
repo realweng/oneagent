@@ -1,8 +1,22 @@
-# OneAgent — 跨平台原生 Agent 编排与工作台架构设计（v3.0）
+# OneAgent — 跨平台原生 Agent 编排与工作台架构设计（v3.1 · 纯原生架构）
 
 *   **Author:** realweng
-*   **Status:** In Review (v3.0 — Post-EGM Revision)
+*   **Status:** Active (v3.1 — Pure-Native Architecture Revision)
 *   **Date:** 2026-12-31
+
+> **v3.1 架构修订说明（v3.0 → v3.1，覆盖下文历史 WebView 章节）**
+>
+> 1. **正式放弃 WebView 与本地 HTTP/WS 回环桥**：移除 `webview-ui/`、`LoopbackBridgeServer`、`ws.mint_session` 与 `ws_token` 方案；桌面端与守护进程之间不再暴露任何 `127.0.0.1` HTTP/WebSocket 端口。
+> 2. **确立“Go 编排核 + 三端 OS 官方原生 UI”纯原生架构**：
+>    - **共享核心**：Go 1.24+ 纯静态单二进制 `oneagent`（全平台 `CGO_ENABLED=0`，零 Rust / 零 C++），承接 ACP v1 编排、Git Worktree 隔离、Fail-Closed 审批、租约与混合存储（SQLite WAL `control.db` + 按 Thread NDJSON）。
+>    - **macOS 15+（V1a）**：Swift 6 + SwiftUI / AppKit + **SwiftTerm**。
+>    - **Windows 11（V1b）**：**WinUI 3** + **ConPTY**。
+>    - **Linux（V1b）**：**Qt 6** + **QTermWidget**。
+>    - **Phase 3 扩展**：**HarmonyOS PC（ArkTS / ArkUI）**。
+> 3. **直连本地 OS IPC 通道**：各原生客户端直接通过本地 **UDS**（macOS / Linux，`0700` 目录 + `0600` Socket + `0600` `ipc_boot_token`）或 **Named Pipe**（Windows，当前用户 SID SDDL + `PIPE_REJECT_REMOTE_CLIENTS`）以 4 字节大端长度前缀 JSON-RPC 连接 `oneagent daemon`，彻底消除 CSWSH、Origin 校验与 WebView 内存/渲染桥接开销。
+> 4. **结构化错误码与 `zh-CN` / `en-US` 双语规范**：
+>    - `internal/transport/ipc_server.go` 的 `RPCErrorObj` 携带稳定、语言无关的 `error_code` 字段（`ERR_UNAUTHENTICATED`、`ERR_APPROVAL_EXPIRED`、`ERR_APPROVAL_NOT_FOUND`、`ERR_APPROVAL_FINALIZED`、`ERR_PATH_ESCAPE`、`ERR_SYMLINK_BLOCKED`、`ERR_NON_TTY_BLOCKED`、`ERR_LEASE_INVALID`、`ERR_LEASE_REVOKED`、`ERR_LEASE_EXPIRED` 等）；Go 内核保持语言无关，仅保留英文 `message` 供 CLI 与日志回退。
+>    - 各原生客户端默认跟随系统语言（首期完整支持 `zh-CN` 与 `en-US`），通过 `settings.get` / `settings.set` 持久化语言偏好，并依据 `error_code` 映射本地化错误提示。
 
 ## Overview
 

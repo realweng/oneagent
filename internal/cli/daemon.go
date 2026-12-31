@@ -2,15 +2,12 @@ package cli
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/signal"
-	"sync"
 	"syscall"
 	"time"
 
@@ -19,11 +16,6 @@ import (
 	"oneagent/internal/storage"
 	"oneagent/internal/transport"
 )
-
-type wsSession struct {
-	ClientInstanceID string
-	ExpiresAt        time.Time
-}
 
 func runDaemon(args []string, stdout, stderr io.Writer) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -57,9 +49,6 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 	approvals := orchestrator.NewApprovalEngine()
 	leases := orchestrator.NewLeaseStore()
 
-	var wsMu sync.Mutex
-	wsSessions := make(map[string]wsSession)
-
 	srv.Handle("daemon.status", func(ctx context.Context, params json.RawMessage) (any, *transport.RPCErrorObj) {
 		return map[string]any{
 			"version":            Version,
@@ -68,28 +57,6 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 			"interrupted_turns":  rec.InterruptedTurns,
 			"cancelled_approval": rec.CancelledApproval,
 			"pending_approvals":  len(approvals.ListPending()),
-		}, nil
-	})
-
-	srv.Handle("ws.mint_session", func(ctx context.Context, params json.RawMessage) (any, *transport.RPCErrorObj) {
-		var p struct {
-			ClientInstanceID string `json:"client_instance_id"`
-		}
-		_ = json.Unmarshal(params, &p)
-		var raw [24]byte
-		_, _ = rand.Read(raw[:])
-		tok := hex.EncodeToString(raw[:])
-		exp := time.Now().Add(15 * time.Second)
-
-		wsMu.Lock()
-		wsSessions[tok] = wsSession{ClientInstanceID: p.ClientInstanceID, ExpiresAt: exp}
-		wsMu.Unlock()
-
-		return map[string]any{
-			"rpc_ws_path":      "/ws/rpc",
-			"pty_ws_base_path": "/ws/pty",
-			"ws_token":         tok,
-			"expires_at_ms":    exp.UnixMilli(),
 		}, nil
 	})
 
