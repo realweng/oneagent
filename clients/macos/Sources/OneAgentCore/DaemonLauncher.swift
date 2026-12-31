@@ -116,13 +116,17 @@ public final class DaemonLauncher: @unchecked Sendable {
         lock.unlock()
 
         if let existing = try? connectExisting() {
-            let raw = try existing.callRawSync(method: "daemon.status", traceID: span.active ? span.traceID : nil)
-            let status = try JSONDecoder().decode(DaemonStatus.self, from: raw)
-            lock.lock()
-            self.activeClient = existing
-            lock.unlock()
-            span.end(extra: ["reused": true])
-            return status
+            do {
+                let raw = try existing.callRawSync(method: "daemon.status", traceID: span.active ? span.traceID : nil)
+                let status = try JSONDecoder().decode(DaemonStatus.self, from: raw)
+                lock.lock()
+                self.activeClient = existing
+                lock.unlock()
+                span.end(extra: ["reused": true])
+                return status
+            } catch {
+                existing.close()
+            }
         }
 
         do {
@@ -135,13 +139,17 @@ public final class DaemonLauncher: @unchecked Sendable {
         let deadline = Date().addingTimeInterval(timeoutSeconds)
         while Date() < deadline {
             if let connected = try? connectExisting() {
-                let raw = try connected.callRawSync(method: "daemon.status", traceID: span.active ? span.traceID : nil)
-                let status = try JSONDecoder().decode(DaemonStatus.self, from: raw)
-                lock.lock()
-                self.activeClient = connected
-                lock.unlock()
-                span.end(extra: ["reused": false, "daemon_pid": Int(daemonPID ?? 0)])
-                return status
+                do {
+                    let raw = try connected.callRawSync(method: "daemon.status", traceID: span.active ? span.traceID : nil)
+                    let status = try JSONDecoder().decode(DaemonStatus.self, from: raw)
+                    lock.lock()
+                    self.activeClient = connected
+                    lock.unlock()
+                    span.end(extra: ["reused": false, "daemon_pid": Int(daemonPID ?? 0)])
+                    return status
+                } catch {
+                    connected.close()
+                }
             }
             Thread.sleep(forTimeInterval: 0.05)
         }

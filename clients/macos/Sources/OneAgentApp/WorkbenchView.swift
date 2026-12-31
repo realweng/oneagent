@@ -36,21 +36,30 @@ struct WorkbenchView: View {
             OneAgentHairline(orientation: .horizontal)
 
             HStack(spacing: 0) {
-                if showSidebar {
+                if showSidebar && activeSection == .workbench {
                     sidebarPane
                         .frame(width: OneAgentMetrics.sidebarWidth)
                         .transition(.move(edge: .leading).combined(with: .opacity))
                     OneAgentHairline(orientation: .vertical)
                 }
 
-                centerConversationPane
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                switch activeSection {
+                case .workbench:
+                    centerConversationPane
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-                if store.showInspector || store.showTerminal {
-                    OneAgentHairline(orientation: .vertical)
-                    rightInspectorAndTerminalPane
-                        .frame(width: OneAgentMetrics.inspectorWidth)
-                        .transition(.move(edge: .trailing).combined(with: .opacity))
+                    if store.showInspector || store.showTerminal {
+                        OneAgentHairline(orientation: .vertical)
+                        rightInspectorAndTerminalPane
+                            .frame(width: OneAgentMetrics.inspectorWidth)
+                            .transition(.move(edge: .trailing).combined(with: .opacity))
+                    }
+                case .approvals:
+                    approvalsFullPane
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                case .worktrees:
+                    worktreesSectionPane
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -223,10 +232,7 @@ struct WorkbenchView: View {
             action: {
                 withAnimation(OneAgentMotion.spring(reduceMotion: reduceMotion)) {
                     activeSection = section
-                    if section == .approvals {
-                        store.showInspector = true
-                        store.inspectorTab = 1
-                    } else if section == .workbench {
+                    if section == .workbench {
                         store.inspectorTab = 0
                     }
                 }
@@ -295,12 +301,27 @@ struct WorkbenchView: View {
                                 isDark: isDark
                             ) {
                                 withAnimation(OneAgentMotion.spring(reduceMotion: reduceMotion)) {
-                                    store.activeProjectID = project.id
-                                    if let first = store.activeProjectThreads.first {
-                                        store.activeThreadID = first.id
-                                    }
+                                    store.selectProject(project.id)
                                 }
                             }
+                        }
+
+                        if !store.isScreenshotMode {
+                            Button {
+                                store.chooseWorkspaceDirectory()
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Image(systemName: "folder.badge.plus")
+                                        .font(.system(size: 11, weight: .medium))
+                                    Text(store.L("sidebar.add_workspace"))
+                                        .font(.system(size: 11.5, weight: .medium))
+                                }
+                                .foregroundStyle(OneAgentColors.textSecondary)
+                                .padding(.horizontal, OneAgentMetrics.s8)
+                                .padding(.vertical, 4)
+                            }
+                            .buttonStyle(.plain)
+                            .help(store.L("sidebar.add_workspace"))
                         }
                     }
 
@@ -333,7 +354,7 @@ struct WorkbenchView: View {
                                 isDark: isDark
                             ) {
                                 withAnimation(OneAgentMotion.spring(reduceMotion: reduceMotion)) {
-                                    store.activeThreadID = thread.id
+                                    store.selectThread(thread.id)
                                 }
                             }
                         }
@@ -386,6 +407,67 @@ struct WorkbenchView: View {
                 Rectangle().fill(OneAgentColors.sidebarTint)
             }
         }
+    }
+
+    // MARK: - Dedicated Approvals & Worktrees Sections
+
+    private var approvalsFullPane: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: OneAgentMetrics.s8) {
+                Image(systemName: "checkmark.shield")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(OneAgentColors.accent)
+                Text(store.L("nav.approvals"))
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundStyle(OneAgentColors.textPrimary)
+                Spacer()
+                Button {
+                    Task { await store.refreshApprovals(preserveDemoIfEmpty: false) }
+                } label: {
+                    Text(store.L("inspector.refresh"))
+                        .font(.system(size: 12, weight: .medium))
+                }
+                .buttonStyle(OneAgentInteractiveButtonStyle(variant: .secondary, cornerRadius: OneAgentMetrics.innerRadius))
+            }
+            .padding(.horizontal, OneAgentMetrics.s20)
+            .frame(height: OneAgentMetrics.paneHeaderHeight)
+            .background(OneAgentColors.chromeBg)
+            OneAgentHairline(orientation: .horizontal)
+
+            if store.approvals.isEmpty {
+                ContentUnavailableView(store.L("approvals.empty"), systemImage: "checkmark.shield")
+            } else {
+                ScrollView {
+                    VStack(spacing: OneAgentMetrics.s12) {
+                        ForEach(store.approvals) { apr in
+                            approvalCard(apr, showActions: apr.decision == "pending")
+                        }
+                    }
+                    .padding(OneAgentMetrics.s20)
+                }
+            }
+        }
+        .background(OneAgentColors.windowBg)
+    }
+
+    private var worktreesSectionPane: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: OneAgentMetrics.s8) {
+                Image(systemName: "arrow.triangle.branch")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(OneAgentColors.accent)
+                Text(store.L("nav.worktrees"))
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundStyle(OneAgentColors.textPrimary)
+                Spacer()
+            }
+            .padding(.horizontal, OneAgentMetrics.s20)
+            .frame(height: OneAgentMetrics.paneHeaderHeight)
+            .background(OneAgentColors.chromeBg)
+            OneAgentHairline(orientation: .horizontal)
+            ContentUnavailableView(store.L("worktrees.empty"), systemImage: "arrow.triangle.branch")
+        }
+        .background(OneAgentColors.windowBg)
     }
 
     // MARK: - Center Conversation, Approval & Floating Composer Pane
@@ -622,116 +704,135 @@ struct WorkbenchView: View {
     private var approvalDeck: some View {
         VStack(spacing: OneAgentMetrics.s8) {
             ForEach(store.pendingApprovals) { apr in
-                let remaining = store.remainingTTLSeconds(for: apr)
-                let expired = remaining <= 0
-                VStack(alignment: .leading, spacing: OneAgentMetrics.s12) {
-                    // Header: clear title + 1 policy badge + right-aligned monospaced TTL pill
-                    HStack(spacing: OneAgentMetrics.s8) {
-                        Image(systemName: "shield.lefthalf.filled")
-                            .font(.system(size: 13.5, weight: .semibold))
-                            .foregroundStyle(expired ? OneAgentColors.danger : OneAgentColors.accent)
-                        Text(store.L("approval.title"))
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(OneAgentColors.textPrimary)
-                        statusChip(
-                            store.L("badge.enforced"),
-                            fg: OneAgentColors.success,
-                            bg: OneAgentColors.successSoft
-                        )
-                        Spacer()
-                        HStack(spacing: 5) {
-                            BreathingStatusDot(
-                                color: expired ? OneAgentColors.danger : OneAgentColors.warning,
-                                isAnimating: !expired
-                            )
-                            Text(expired ? store.L("approval.expired") : store.Lf("approval.ttl", remaining))
-                                .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                                .monospacedDigit()
-                        }
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(
-                            Capsule().fill(expired ? OneAgentColors.dangerSoft : OneAgentColors.warningSoft)
-                        )
-                        .foregroundStyle(expired ? OneAgentColors.danger : OneAgentColors.warning)
-                    }
-
-                    // Recessed concentric 8pt command well
-                    HStack(spacing: OneAgentMetrics.s8) {
-                        Text(apr.toolName)
-                            .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                            .foregroundStyle(OneAgentColors.accent)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(OneAgentColors.accentSoft, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
-                        Text(apr.command ?? apr.targetPath ?? apr.id)
-                            .font(.system(size: 12, weight: .regular, design: .monospaced))
-                            .foregroundStyle(OneAgentColors.textPrimary)
-                            .lineLimit(2)
-                        Spacer(minLength: 0)
-                    }
-                    .padding(.horizontal, OneAgentMetrics.s12)
-                    .padding(.vertical, OneAgentMetrics.s8)
-                    .background(OneAgentColors.wellBg, in: RoundedRectangle(cornerRadius: OneAgentMetrics.innerRadius, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: OneAgentMetrics.innerRadius, style: .continuous)
-                            .strokeBorder(OneAgentColors.hairline, lineWidth: 0.75)
-                    )
-
-                    // Action row: Touch ID guard + clear secondary Deny / primary Approve hierarchy
-                    HStack(spacing: OneAgentMetrics.s8) {
-                        Toggle(isOn: $store.touchIDForHighRisk) {
-                            HStack(spacing: 5) {
-                                Image(systemName: "touchid")
-                                    .font(.system(size: 12))
-                                    .foregroundStyle(OneAgentColors.accent)
-                                Text(store.L("approval.touchid_guard"))
-                                    .font(.system(size: 11.5))
-                                    .foregroundStyle(OneAgentColors.textMuted)
-                            }
-                        }
-                        .toggleStyle(.checkbox)
-
-                        Spacer()
-
-                        Button {
-                            store.resolveApproval(apr, allow: false)
-                        } label: {
-                            Text(store.L("approval.deny"))
-                                .font(.system(size: 12, weight: .medium))
-                        }
-                        .buttonStyle(OneAgentInteractiveButtonStyle(variant: .dangerGhost, cornerRadius: OneAgentMetrics.innerRadius))
-                        .disabled(expired)
-
-                        Button {
-                            store.resolveApproval(apr, allow: true)
-                        } label: {
-                            HStack(spacing: 5) {
-                                Text(store.L("approval.approve"))
-                                    .font(.system(size: 12, weight: .semibold))
-                                Text("⌘↵")
-                                    .font(.system(size: 10.5, weight: .medium, design: .monospaced))
-                                    .opacity(0.75)
-                            }
-                        }
-                        .buttonStyle(OneAgentInteractiveButtonStyle(variant: .primary, cornerRadius: OneAgentMetrics.innerRadius))
-                        .disabled(expired)
-                    }
-                }
-                .padding(OneAgentMetrics.s16)
-                .oneAgentCard(
-                    cornerRadius: OneAgentMetrics.outerRadius,
-                    fill: OneAgentColors.cardBg,
-                    borderColor: expired ? OneAgentColors.dangerBorder : OneAgentColors.accentBorder,
-                    borderWidth: 1,
-                    isDark: isDark,
-                    elevated: true
-                )
+                approvalCard(apr, showActions: true)
             }
         }
         .padding(.horizontal, OneAgentMetrics.s20)
         .padding(.top, OneAgentMetrics.s8)
         .padding(.bottom, OneAgentMetrics.s4)
+    }
+
+    private func approvalCard(_ apr: ApprovalRecord, showActions: Bool) -> some View {
+        let remaining = store.remainingTTLSeconds(for: apr)
+        let pending = apr.decision == "pending"
+        let expired = pending && remaining <= 0
+        return VStack(alignment: .leading, spacing: OneAgentMetrics.s12) {
+            // Header: clear title + policy badge + decision/TTL pill
+            HStack(spacing: OneAgentMetrics.s8) {
+                Image(systemName: "shield.lefthalf.filled")
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundStyle(expired ? OneAgentColors.danger : OneAgentColors.accent)
+                Text(store.L("approval.title"))
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(OneAgentColors.textPrimary)
+                statusChip(
+                    store.L("badge.enforced"),
+                    fg: OneAgentColors.success,
+                    bg: OneAgentColors.successSoft
+                )
+                if !pending {
+                    statusChip(
+                        store.L("approval.decision.\(apr.decision)"),
+                        fg: apr.decision == "approved" ? OneAgentColors.success : OneAgentColors.danger,
+                        bg: apr.decision == "approved" ? OneAgentColors.successSoft : OneAgentColors.dangerSoft
+                    )
+                }
+                Spacer()
+                HStack(spacing: 5) {
+                    BreathingStatusDot(
+                        color: expired ? OneAgentColors.danger : (pending ? OneAgentColors.warning : OneAgentColors.success),
+                        isAnimating: pending && !expired
+                    )
+                    if pending {
+                        Text(expired ? store.L("approval.expired") : store.Lf("approval.ttl", remaining))
+                            .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                            .monospacedDigit()
+                    } else {
+                        Text(apr.actor ?? "—")
+                            .font(.system(size: 11, weight: .medium, design: .monospaced))
+                    }
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(
+                    Capsule().fill(expired ? OneAgentColors.dangerSoft : (pending ? OneAgentColors.warningSoft : OneAgentColors.successSoft))
+                )
+                .foregroundStyle(expired ? OneAgentColors.danger : (pending ? OneAgentColors.warning : OneAgentColors.success))
+            }
+
+            // Recessed concentric 8pt command well
+            HStack(spacing: OneAgentMetrics.s8) {
+                Text(apr.toolName)
+                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(OneAgentColors.accent)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(OneAgentColors.accentSoft, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                Text(apr.command ?? apr.targetPath ?? apr.id)
+                    .font(.system(size: 12, weight: .regular, design: .monospaced))
+                    .foregroundStyle(OneAgentColors.textPrimary)
+                    .lineLimit(2)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, OneAgentMetrics.s12)
+            .padding(.vertical, OneAgentMetrics.s8)
+            .background(OneAgentColors.wellBg, in: RoundedRectangle(cornerRadius: OneAgentMetrics.innerRadius, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: OneAgentMetrics.innerRadius, style: .continuous)
+                    .strokeBorder(OneAgentColors.hairline, lineWidth: 0.75)
+            )
+
+            if showActions {
+                // Action row: Touch ID guard + clear secondary Deny / primary Approve hierarchy
+                HStack(spacing: OneAgentMetrics.s8) {
+                    Toggle(isOn: $store.touchIDForHighRisk) {
+                        HStack(spacing: 5) {
+                            Image(systemName: "touchid")
+                                .font(.system(size: 12))
+                                .foregroundStyle(OneAgentColors.accent)
+                            Text(store.L("approval.touchid_guard"))
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(OneAgentColors.textMuted)
+                        }
+                    }
+                    .toggleStyle(.checkbox)
+
+                    Spacer()
+
+                    Button {
+                        store.resolveApproval(apr, allow: false)
+                    } label: {
+                        Text(store.L("approval.deny"))
+                            .font(.system(size: 12, weight: .medium))
+                    }
+                    .buttonStyle(OneAgentInteractiveButtonStyle(variant: .dangerGhost, cornerRadius: OneAgentMetrics.innerRadius))
+                    .disabled(expired)
+
+                    Button {
+                        store.resolveApproval(apr, allow: true)
+                    } label: {
+                        HStack(spacing: 5) {
+                            Text(store.L("approval.approve"))
+                                .font(.system(size: 12, weight: .semibold))
+                            Text("⌘↵")
+                                .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                                .opacity(0.75)
+                        }
+                    }
+                    .buttonStyle(OneAgentInteractiveButtonStyle(variant: .primary, cornerRadius: OneAgentMetrics.innerRadius))
+                    .disabled(expired)
+                }
+            }
+        }
+        .padding(OneAgentMetrics.s16)
+        .oneAgentCard(
+            cornerRadius: OneAgentMetrics.outerRadius,
+            fill: OneAgentColors.cardBg,
+            borderColor: expired ? OneAgentColors.dangerBorder : OneAgentColors.accentBorder,
+            borderWidth: 1,
+            isDark: isDark,
+            elevated: true
+        )
     }
 
     // MARK: - Floating Elevated Bottom Composer Card
@@ -811,6 +912,20 @@ struct WorkbenchView: View {
                 .help(store.L("sidebar.new_thread"))
 
                 Spacer()
+
+                if store.isTurnRunning(threadID: thread.id) || thread.status == .running {
+                    Button {
+                        store.cancelActiveTurn()
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "stop.fill")
+                                .font(.system(size: 10))
+                            Text(store.L("chat.cancel"))
+                                .font(.system(size: 12, weight: .semibold))
+                        }
+                    }
+                    .buttonStyle(OneAgentInteractiveButtonStyle(variant: .dangerGhost, cornerRadius: OneAgentMetrics.innerRadius))
+                }
 
                 Button {
                     store.sendPrompt()
@@ -933,13 +1048,13 @@ struct WorkbenchView: View {
 
                     OneAgentHairline(orientation: .horizontal)
 
-                    let cwd = store.projects.first(where: { $0.id == store.activeProjectID })?.rootPath
-                        ?? FileManager.default.homeDirectoryForCurrentUser.path
+                    let cwd = store.activeTerminalDirectory
                     NativeTerminalDrawerView(
                         workingDirectory: cwd,
                         isDark: isDark,
                         isScreenshotMode: store.isScreenshotMode
                     )
+                    .id(cwd)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 8)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -988,7 +1103,7 @@ struct WorkbenchView: View {
                             .lineLimit(1)
                             .truncationMode(.middle)
                         Spacer()
-                        Text("@@ -194,6 +194,10 @@")
+                        Text(diff.hunkHeader.isEmpty ? "@@" : diff.hunkHeader)
                             .font(.system(size: 10.5, design: .monospaced))
                             .monospacedDigit()
                             .foregroundStyle(OneAgentColors.textMuted)

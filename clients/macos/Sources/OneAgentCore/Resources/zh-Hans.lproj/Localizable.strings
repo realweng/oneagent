@@ -117,3 +117,25 @@
 "error.ERR_METHOD_NOT_FOUND" = "守护进程不支持该 RPC 方法。";
 "error.ERR_INTERNAL" = "守护进程内部错误。";
 "error.unknown" = "操作失败：%@";
+
+"sidebar.add_workspace" = "添加工作区";
+"chat.cancel" = "停止";
+"approvals.empty" = "暂无审批请求";
+"approval.decision.approved" = "已批准";
+"approval.decision.denied_by_user" = "已拒绝";
+"approval.decision.denied_timeout" = "超时拒绝";
+"approval.decision.cancelled_by_user" = "已取消";
+"worktrees.empty" = "暂无 Worktree";
+"error.ERR_DRIVER_UNAVAILABLE" = "本机未安装所选 Agent 驱动。";
+"error.ERR_TURN_RUNNING" = "该会话已有回合正在运行。";
+"error.ERR_NOT_FOUND" = "未找到请求的资源。";
+"error.ERR_CONFLICT" = "操作与当前状态冲突。";
+"error.ERR_WORKTREE_CONFLICT" = "检测到 Worktree 合并冲突，已安全中止。";
+"error.ERR_WORKTREE_GIT" = "Git Worktree 操作失败。";
+"error.ERR_ADAPTER_CHECKSUM_MISMATCH" = "热补丁适配器校验和不匹配，已回退到内置驱动。";
+"error.ERR_SKILL_HASH_MISMATCH" = "Skill 锁定哈希不匹配，已拦截发生漂移的文件。";
+"approval.decision.denied" = "已拒绝";
+"approval.decision.expired" = "已过期";
+"error.ERR_CANCELLED" = "请求已取消。";
+"error.ERR_TIMEOUT" = "请求超时。";
+"error.ERR_CONNECTION_CLOSED" = "Daemon 连接已关闭。";

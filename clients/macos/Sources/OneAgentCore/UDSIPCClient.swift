@@ -95,6 +95,182 @@ public struct LeaseToken: Codable, Equatable, Sendable {
     }
 }
 
+public struct WorkspaceInfo: Codable, Equatable, Sendable, Identifiable {
+    public let id: String
+    public let name: String
+    public let rootPath: String
+    public let isGitRepo: Bool
+    public let createdAtMs: Int64?
+    public let updatedAtMs: Int64?
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case name
+        case rootPath = "root_path"
+        case isGitRepo = "is_git_repo"
+        case createdAtMs = "created_at_ms"
+        case updatedAtMs = "updated_at_ms"
+    }
+}
+
+public struct ThreadInfo: Codable, Equatable, Sendable, Identifiable {
+    public let id: String
+    public let projectID: String?
+    public let title: String
+    public let driverID: String
+    public let driverSessionID: String?
+    public let workspacePath: String
+    public let worktreePath: String?
+    public let worktreeBranch: String?
+    public let baseCommitSHA: String?
+    public let isArchived: Bool
+    public let lastEventSeq: UInt64?
+    public let createdAtMs: Int64?
+    public let updatedAtMs: Int64?
+    public let status: String
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case projectID = "project_id"
+        case title
+        case driverID = "driver_id"
+        case driverSessionID = "driver_session_id"
+        case workspacePath = "workspace_path"
+        case worktreePath = "worktree_path"
+        case worktreeBranch = "worktree_branch"
+        case baseCommitSHA = "base_commit_sha"
+        case isArchived = "is_archived"
+        case lastEventSeq = "last_event_seq"
+        case createdAtMs = "created_at_ms"
+        case updatedAtMs = "updated_at_ms"
+        case status
+    }
+}
+
+public struct StartTurnResult: Codable, Equatable, Sendable {
+    public let turnID: String
+    public let threadID: String
+    public let traceID: String?
+    public let state: String
+    public let driverID: String
+
+    enum CodingKeys: String, CodingKey {
+        case turnID = "turn_id"
+        case threadID = "thread_id"
+        case traceID = "trace_id"
+        case state
+        case driverID = "driver_id"
+    }
+}
+
+public struct GitDiffLine: Codable, Equatable, Sendable {
+    public let kind: String
+    public let oldLine: Int?
+    public let newLine: Int?
+    public let content: String
+
+    enum CodingKeys: String, CodingKey {
+        case kind
+        case oldLine = "old_line"
+        case newLine = "new_line"
+        case content
+    }
+}
+
+public struct GitDiffHunk: Codable, Equatable, Sendable {
+    public let header: String
+    public let oldStart: Int
+    public let oldCount: Int
+    public let newStart: Int
+    public let newCount: Int
+    public let lines: [GitDiffLine]
+
+    enum CodingKeys: String, CodingKey {
+        case header
+        case oldStart = "old_start"
+        case oldCount = "old_count"
+        case newStart = "new_start"
+        case newCount = "new_count"
+        case lines
+    }
+}
+
+public struct GitDiffFile: Codable, Equatable, Sendable {
+    public let path: String
+    public let oldPath: String?
+    public let added: Int
+    public let removed: Int
+    public let hunks: [GitDiffHunk]
+
+    enum CodingKeys: String, CodingKey {
+        case path
+        case oldPath = "old_path"
+        case added
+        case removed
+        case hunks
+    }
+}
+
+public struct GitDiffResult: Codable, Equatable, Sendable {
+    public let threadID: String
+    public let root: String
+    public let patch: String
+    public let files: [GitDiffFile]
+    public let added: Int
+    public let removed: Int
+
+    enum CodingKeys: String, CodingKey {
+        case threadID = "thread_id"
+        case root
+        case patch
+        case files
+        case added
+        case removed
+    }
+}
+
+/// Server-initiated push event (`events.push` notification params).
+public struct DaemonEvent: Equatable, Sendable {
+    public let event: String
+    public let threadID: String?
+    public let traceID: String?
+    public let tsMs: Int64
+    public let seq: UInt64?
+    public let data: Data?
+
+    public init(
+        event: String,
+        threadID: String? = nil,
+        traceID: String? = nil,
+        tsMs: Int64 = 0,
+        seq: UInt64? = nil,
+        data: Data? = nil
+    ) {
+        self.event = event
+        self.threadID = threadID
+        self.traceID = traceID
+        self.tsMs = tsMs
+        self.seq = seq
+        self.data = data
+    }
+
+    public func decodeData<T: Decodable>(_ type: T.Type = T.self) -> T? {
+        guard let data else { return nil }
+        return try? JSONDecoder().decode(T.self, from: data)
+    }
+}
+
+/// One page returned by `events.replay` (persisted NDJSON events).
+public struct EventReplayPage: Equatable, Sendable {
+    public let events: [DaemonEvent]
+    public let hasMore: Bool
+
+    public init(events: [DaemonEvent], hasMore: Bool) {
+        self.events = events
+        self.hasMore = hasMore
+    }
+}
+
 public enum IPCError: Error, LocalizedError, Equatable, Sendable {
     case socketPathTooLong(String)
     case syscallFailed(String, Int32)
@@ -174,12 +350,19 @@ public enum IPCFraming {
 
 /// Pure Swift POSIX AF_UNIX client speaking 4-byte big-endian length-prefixed JSON-RPC 2.0
 /// directly to `oneagent daemon` (zero HTTP/WebSocket exposure).
+///
+/// Full-duplex design: a dedicated reader thread dispatches responses by request id while
+/// routing server-initiated `events.push` notifications into `AsyncStream<DaemonEvent>`s.
 public final class UDSIPCClient: @unchecked Sendable {
     private let fd: Int32
-    private let ioQueue = DispatchQueue(label: "ai.oneagent.uds.ipc")
-    private let lock = NSLock()
+    private let readerQueue = DispatchQueue(label: "ai.oneagent.uds.reader")
+    private let writerLock = NSLock()
+    private let stateLock = NSLock()
+
     private var nextID: UInt64 = 1
     private var closed = false
+    private var pending: [String: PendingCall] = [:]
+    private var eventContinuations: [UUID: AsyncStream<DaemonEvent>.Continuation] = [:]
 
     /// Connects to `socketPath` and immediately authenticates via first-frame `auth.hello`.
     public init(socketPath: String, bootToken: String, timeoutSeconds: Int = 5) throws {
@@ -223,19 +406,40 @@ public final class UDSIPCClient: @unchecked Sendable {
         }
 
         self.fd = sock
+        self.nextID = 2
 
         do {
-            let raw = try callRawSync(method: "auth.hello", paramsData: try Self.encodeParams(["ipc_boot_token": bootToken]))
-            guard
-                let dict = try JSONSerialization.jsonObject(with: raw) as? [String: Any],
-                let auth = dict["authenticated"] as? Bool,
-                auth
-            else {
-                throw IPCError.invalidResponse("auth.hello did not return authenticated=true")
-            }
+            try self.performInitialAuth(bootToken: bootToken)
         } catch {
-            close()
+            Darwin.close(sock)
+            self.markClosedWithoutFD()
             throw error
+        }
+
+        // Switch to blocking full-duplex reads: the reader loop stays parked on read(2).
+        var zero = timeval(tv_sec: 0, tv_usec: 0)
+        _ = withUnsafePointer(to: &zero) {
+            setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, $0, socklen_t(MemoryLayout<timeval>.size))
+        }
+        _ = withUnsafePointer(to: &zero) {
+            setsockopt(sock, SOL_SOCKET, SO_SNDTIMEO, $0, socklen_t(MemoryLayout<timeval>.size))
+        }
+
+        // Capture only the fd in the reader loop so `self` can deinit (and close the fd in deinit)
+        // while the thread is parked in read(2); shutdown/close from deinit unblocks it.
+        let readerFD = sock
+        readerQueue.async { [weak self] in
+            while true {
+                let frame: Data
+                do {
+                    frame = try UDSIPCClient.readFrameBlocking(fd: readerFD)
+                } catch {
+                    self?.failConnection(error)
+                    return
+                }
+                guard let self else { return }
+                self.handleIncomingFrame(frame)
+            }
         }
     }
 
@@ -243,12 +447,133 @@ public final class UDSIPCClient: @unchecked Sendable {
         close()
     }
 
+    /// Initial synchronous `auth.hello` exchange performed before the reader loop starts.
+    private func performInitialAuth(bootToken: String) throws {
+        let debugOn = Diagnostics.isEnabled
+        let resolvedTraceID: String? = debugOn ? Diagnostics.newTraceID() : nil
+        let span = debugOn
+            ? Diagnostics.beginSpan(layer: "macos.uds", op: "auth.hello", traceID: resolvedTraceID)
+            : Diagnostics.beginSpan(layer: "", op: "")
+
+        let encodeStart: UInt64 = debugOn ? DispatchTime.now().uptimeNanoseconds : 0
+        var reqDict: [String: Any] = [
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "auth.hello",
+            "params": ["ipc_boot_token": bootToken],
+        ]
+        if let resolvedTraceID {
+            reqDict["trace_id"] = resolvedTraceID
+        }
+        let reqBytes = try JSONSerialization.data(withJSONObject: reqDict)
+        // Clear sensitive value as soon as serialization completed.
+        reqDict.removeAll()
+        let frame = try IPCFraming.encodeFrame(reqBytes)
+        let encodeMs: Double = debugOn
+            ? Diagnostics.roundMS(nanoseconds: DispatchTime.now().uptimeNanoseconds &- encodeStart)
+            : 0
+
+        let rttStart: UInt64 = debugOn ? DispatchTime.now().uptimeNanoseconds : 0
+        let respBytes: Data
+        do {
+            try frame.withUnsafeBytes { rawBuf in
+                guard let base = rawBuf.baseAddress else { return }
+                var sent = 0
+                while sent < frame.count {
+                    let n = Darwin.write(fd, base.advanced(by: sent), frame.count - sent)
+                    if n < 0 {
+                        if errno == EINTR { continue }
+                        throw IPCError.syscallFailed("write", errno)
+                    }
+                    if n == 0 { throw IPCError.eof }
+                    sent += n
+                }
+            }
+            respBytes = try Self.readFrameBlocking(fd: fd)
+        } catch {
+            if debugOn {
+                let rttMs = Diagnostics.roundMS(nanoseconds: DispatchTime.now().uptimeNanoseconds &- rttStart)
+                span.end(bytesIn: 0, bytesOut: frame.count, errCode: "ERR_UDS_AUTH", extra: ["encode_ms": encodeMs, "uds_rtt_ms": rttMs])
+            }
+            throw error
+        }
+        let rttMs: Double = debugOn
+            ? Diagnostics.roundMS(nanoseconds: DispatchTime.now().uptimeNanoseconds &- rttStart)
+            : 0
+
+        let decodeStart: UInt64 = debugOn ? DispatchTime.now().uptimeNanoseconds : 0
+        guard
+            let envelope = try JSONSerialization.jsonObject(with: respBytes) as? [String: Any],
+            let result = envelope["result"] as? [String: Any],
+            let auth = result["authenticated"] as? Bool,
+            auth
+        else {
+            if let errObj = (try? JSONSerialization.jsonObject(with: respBytes)) as? [String: Any],
+               let e = errObj["error"] as? [String: Any]
+            {
+                let code = e["code"] as? Int ?? -32603
+                let errCode = e["error_code"] as? String
+                let msg = e["message"] as? String ?? "auth.hello failed"
+                if debugOn {
+                    let decodeMs = Diagnostics.roundMS(nanoseconds: DispatchTime.now().uptimeNanoseconds &- decodeStart)
+                    span.end(
+                        bytesIn: respBytes.count,
+                        bytesOut: frame.count,
+                        errCode: errCode ?? "ERR_RPC_\(code)",
+                        extra: ["encode_ms": encodeMs, "uds_rtt_ms": rttMs, "decode_ms": decodeMs]
+                    )
+                }
+                throw IPCError.rpcError(code: code, errorCode: errCode, message: msg)
+            }
+            if debugOn {
+                let decodeMs = Diagnostics.roundMS(nanoseconds: DispatchTime.now().uptimeNanoseconds &- decodeStart)
+                span.end(
+                    bytesIn: respBytes.count,
+                    bytesOut: frame.count,
+                    errCode: "ERR_INVALID_RESPONSE",
+                    extra: ["encode_ms": encodeMs, "uds_rtt_ms": rttMs, "decode_ms": decodeMs]
+                )
+            }
+            throw IPCError.invalidResponse("auth.hello did not return authenticated=true")
+        }
+        if debugOn {
+            let decodeMs = Diagnostics.roundMS(nanoseconds: DispatchTime.now().uptimeNanoseconds &- decodeStart)
+            span.end(
+                bytesIn: respBytes.count,
+                bytesOut: frame.count,
+                extra: ["encode_ms": encodeMs, "uds_rtt_ms": rttMs, "decode_ms": decodeMs]
+            )
+        }
+    }
+
+    private func markClosedWithoutFD() {
+        stateLock.lock()
+        closed = true
+        stateLock.unlock()
+    }
+
     public func close() {
-        lock.lock()
-        defer { lock.unlock() }
-        if !closed {
-            closed = true
-            Darwin.close(fd)
+        stateLock.lock()
+        if closed {
+            stateLock.unlock()
+            return
+        }
+        closed = true
+        let pendingSnapshot = pending
+        pending.removeAll()
+        let continuationSnapshot = eventContinuations
+        eventContinuations.removeAll()
+        stateLock.unlock()
+
+        _ = Darwin.shutdown(fd, SHUT_RDWR)
+        Darwin.close(fd)
+
+        for (_, call) in pendingSnapshot {
+            finishSpanWithError(call, error: IPCError.eof, bytesIn: 0)
+            complete(call, result: .failure(IPCError.eof))
+        }
+        for (_, continuation) in continuationSnapshot {
+            continuation.finish()
         }
     }
 
@@ -318,6 +643,170 @@ public final class UDSIPCClient: @unchecked Sendable {
         )
     }
 
+    // MARK: - Workspace / Thread / Turn / Diff RPCs
+
+    public func listWorkspaces() async throws -> [WorkspaceInfo] {
+        struct Resp: Decodable, Sendable {
+            let workspaces: [WorkspaceInfo]?
+        }
+        let resp = try await call(method: "workspace.list", as: Resp.self)
+        return resp.workspaces ?? []
+    }
+
+    public func addWorkspace(name: String, rootPath: String) async throws -> WorkspaceInfo {
+        struct Params: Encodable {
+            let name: String
+            let root_path: String
+        }
+        return try await call(
+            method: "workspace.add",
+            params: Params(name: name, root_path: rootPath),
+            as: WorkspaceInfo.self
+        )
+    }
+
+    public func listThreads(projectID: String = "", includeArchived: Bool = false) async throws -> [ThreadInfo] {
+        struct Params: Encodable {
+            let project_id: String
+            let include_archived: Bool
+        }
+        struct Resp: Decodable, Sendable {
+            let threads: [ThreadInfo]?
+        }
+        let resp = try await call(
+            method: "thread.list",
+            params: Params(project_id: projectID, include_archived: includeArchived),
+            as: Resp.self
+        )
+        return resp.threads ?? []
+    }
+
+    public func createThread(
+        projectID: String,
+        title: String,
+        driverID: String,
+        workspacePath: String = "",
+        worktreeEnabled: Bool = false,
+        branch: String = ""
+    ) async throws -> ThreadInfo {
+        struct Params: Encodable {
+            let project_id: String
+            let title: String
+            let driver_id: String
+            let workspace_path: String
+            let worktree_enabled: Bool
+            let branch: String
+        }
+        return try await call(
+            method: "thread.create",
+            params: Params(
+                project_id: projectID,
+                title: title,
+                driver_id: driverID,
+                workspace_path: workspacePath,
+                worktree_enabled: worktreeEnabled,
+                branch: branch
+            ),
+            as: ThreadInfo.self
+        )
+    }
+
+    public func archiveThread(threadID: String) async throws -> ThreadInfo {
+        struct Params: Encodable {
+            let thread_id: String
+        }
+        return try await call(
+            method: "thread.archive",
+            params: Params(thread_id: threadID),
+            as: ThreadInfo.self
+        )
+    }
+
+    public func startTurn(threadID: String, prompt: String, driverID: String = "") async throws -> StartTurnResult {
+        struct Params: Encodable {
+            let thread_id: String
+            let prompt: String
+            let driver_id: String
+        }
+        return try await call(
+            method: "turn.start",
+            params: Params(thread_id: threadID, prompt: prompt, driver_id: driverID),
+            as: StartTurnResult.self
+        )
+    }
+
+    @discardableResult
+    public func cancelTurn(threadID: String) async throws -> Bool {
+        struct Params: Encodable {
+            let thread_id: String
+        }
+        struct Resp: Decodable, Sendable {
+            let cancelled: Bool
+        }
+        let resp = try await call(
+            method: "turn.cancel",
+            params: Params(thread_id: threadID),
+            as: Resp.self
+        )
+        return resp.cancelled
+    }
+
+    public func gitDiff(threadID: String) async throws -> GitDiffResult {
+        struct Params: Encodable {
+            let thread_id: String
+        }
+        return try await call(
+            method: "git.diff",
+            params: Params(thread_id: threadID),
+            as: GitDiffResult.self
+        )
+    }
+
+    /// Replays one page of persisted NDJSON events for a thread via `events.replay`.
+    public func replayEventsPage(threadID: String, afterSeq: UInt64 = 0, limit: Int = 500) async throws -> EventReplayPage {
+        struct Params: Encodable {
+            let thread_id: String
+            let after_seq: UInt64
+            let limit: Int
+        }
+        let paramsData = try Self.encodeParams(Params(thread_id: threadID, after_seq: afterSeq, limit: limit))
+        let raw = try await callRaw(method: "events.replay", paramsData: paramsData)
+        guard
+            let obj = try JSONSerialization.jsonObject(with: raw) as? [String: Any]
+        else {
+            return EventReplayPage(events: [], hasMore: false)
+        }
+        let arr = obj["events"] as? [[String: Any]] ?? []
+        let hasMore = obj["has_more"] as? Bool ?? false
+        let events: [DaemonEvent] = arr.compactMap { rec in
+            guard let kind = rec["kind"] as? String else { return nil }
+            var data: Data?
+            var payloadThreadID: String?
+            if let payload = rec["payload"], !(payload is NSNull) {
+                data = try? JSONSerialization.data(withJSONObject: payload, options: [.fragmentsAllowed])
+                if let dict = payload as? [String: Any] {
+                    payloadThreadID = dict["thread_id"] as? String
+                }
+            }
+            let tsMs = (rec["ts_ms"] as? NSNumber)?.int64Value ?? 0
+            let seq = (rec["seq"] as? NSNumber)?.uint64Value
+            return DaemonEvent(
+                event: kind,
+                threadID: payloadThreadID ?? threadID,
+                traceID: nil,
+                tsMs: tsMs,
+                seq: seq,
+                data: data
+            )
+        }
+        return EventReplayPage(events: events, hasMore: hasMore)
+    }
+
+    /// Replays persisted NDJSON events for a thread via `events.replay`, returning them as `DaemonEvent`s.
+    public func replayEvents(threadID: String, afterSeq: UInt64 = 0, limit: Int = 500) async throws -> [DaemonEvent] {
+        try await replayEventsPage(threadID: threadID, afterSeq: afterSeq, limit: limit).events
+    }
+
     public func issueToken(threadID: String, scope: String = "read", ttlSeconds: Int = 900) async throws -> LeaseToken {
         struct Params: Encodable {
             let thread_id: String
@@ -374,6 +863,61 @@ public final class UDSIPCClient: @unchecked Sendable {
         _ = try await call(method: "daemon.shutdown", as: Resp.self)
     }
 
+    // MARK: - Server Push Subscriptions
+
+    /// Subscribes to daemon push events (`events.subscribe`) and returns a typed `AsyncStream<DaemonEvent>`.
+    /// The stream terminates when the connection closes or the subscription is released.
+    public func subscribe(topics: [String]? = nil, threadID: String? = nil) async throws -> AsyncStream<DaemonEvent> {
+        let token = UUID()
+        let stream = AsyncStream<DaemonEvent>(bufferingPolicy: .bufferingNewest(1024)) { continuation in
+            self.addEventContinuation(token, continuation: continuation)
+            continuation.onTermination = { [weak self] _ in
+                self?.removeEventContinuation(token)
+            }
+        }
+        var params: [String: Any] = [:]
+        if let threadID, !threadID.isEmpty {
+            params["thread_id"] = threadID
+        }
+        if let topics, !topics.isEmpty {
+            params["topics"] = topics
+        }
+        do {
+            let paramsData = try JSONSerialization.data(withJSONObject: params)
+            _ = try await callRaw(method: "events.subscribe", paramsData: paramsData)
+            return stream
+        } catch {
+            removeEventContinuation(token)
+            throw error
+        }
+    }
+
+    private func addEventContinuation(_ token: UUID, continuation: AsyncStream<DaemonEvent>.Continuation) {
+        stateLock.lock()
+        if closed {
+            stateLock.unlock()
+            continuation.finish()
+            return
+        }
+        eventContinuations[token] = continuation
+        stateLock.unlock()
+    }
+
+    private func removeEventContinuation(_ token: UUID) {
+        stateLock.lock()
+        eventContinuations.removeValue(forKey: token)
+        stateLock.unlock()
+    }
+
+    private func broadcastEvent(_ event: DaemonEvent) {
+        stateLock.lock()
+        let continuations = Array(eventContinuations.values)
+        stateLock.unlock()
+        for continuation in continuations {
+            continuation.yield(event)
+        }
+    }
+
     // MARK: - Generic RPC Dispatch
 
     public func call<T: Decodable & Sendable>(
@@ -402,31 +946,62 @@ public final class UDSIPCClient: @unchecked Sendable {
         traceID: String? = nil
     ) async throws -> Data {
         try await withCheckedThrowingContinuation { continuation in
-            ioQueue.async {
-                do {
-                    let result = try self.callRawSync(method: method, paramsData: paramsData, traceID: traceID)
-                    continuation.resume(returning: result)
-                } catch {
-                    continuation.resume(throwing: error)
-                }
+            do {
+                try enqueueRequest(
+                    method: method,
+                    paramsData: paramsData,
+                    traceID: traceID,
+                    continuation: continuation,
+                    syncWait: nil
+                )
+            } catch {
+                continuation.resume(throwing: error)
             }
         }
     }
 
+    /// Synchronous RPC variant used by launcher lifecycle probes. Safe from non-async call sites;
+    /// responses are delivered by the background reader loop while this call waits on a semaphore.
     public func callRawSync(
         method: String,
         paramsData: Data? = nil,
         traceID: String? = nil
     ) throws -> Data {
-        lock.lock()
-        defer { lock.unlock() }
-        if closed {
+        let wait = SyncWait()
+        let (key, call) = try enqueueRequest(
+            method: method,
+            paramsData: paramsData,
+            traceID: traceID,
+            continuation: nil,
+            syncWait: wait
+        )
+        if wait.semaphore.wait(timeout: .now() + .seconds(30)) == .timedOut {
+            stateLock.lock()
+            let removed = pending.removeValue(forKey: key)
+            stateLock.unlock()
+            if removed != nil {
+                finishSpanWithError(
+                    call,
+                    error: IPCError.rpcError(code: -32000, errorCode: "ERR_TIMEOUT", message: "IPC call timed out: \(method)"),
+                    bytesIn: 0
+                )
+            }
+            throw IPCError.rpcError(code: -32000, errorCode: "ERR_TIMEOUT", message: "IPC call timed out: \(method)")
+        }
+        guard let result = wait.result else {
             throw IPCError.eof
         }
+        return try result.get()
+    }
 
-        let id = nextID
-        nextID += 1
-
+    @discardableResult
+    private func enqueueRequest(
+        method: String,
+        paramsData: Data?,
+        traceID: String?,
+        continuation: CheckedContinuation<Data, Error>?,
+        syncWait: SyncWait?
+    ) throws -> (key: String, call: PendingCall) {
         let debugOn = Diagnostics.isEnabled
         let resolvedTraceID: String? = (traceID?.isEmpty == false)
             ? traceID
@@ -436,6 +1011,16 @@ public final class UDSIPCClient: @unchecked Sendable {
             : Diagnostics.beginSpan(layer: "", op: "")
 
         let encodeStart: UInt64 = debugOn ? DispatchTime.now().uptimeNanoseconds : 0
+        stateLock.lock()
+        if closed {
+            stateLock.unlock()
+            span.end(bytesIn: 0, bytesOut: 0, errCode: "ERR_UDS_CLOSED")
+            throw IPCError.eof
+        }
+        let id = nextID
+        nextID += 1
+        stateLock.unlock()
+
         var reqDict: [String: Any] = [
             "jsonrpc": "2.0",
             "id": id,
@@ -454,92 +1039,228 @@ public final class UDSIPCClient: @unchecked Sendable {
             ? Diagnostics.roundMS(nanoseconds: DispatchTime.now().uptimeNanoseconds &- encodeStart)
             : 0
 
-        let rttStart: UInt64 = debugOn ? DispatchTime.now().uptimeNanoseconds : 0
-        let respBytes: Data
+        let call = PendingCall(
+            debugOn: debugOn,
+            span: span,
+            encodeMs: encodeMs,
+            frameBytes: frame.count,
+            sentNanos: DispatchTime.now().uptimeNanoseconds,
+            continuation: continuation,
+            syncWait: syncWait
+        )
+        let key = "n:\(id)"
+        stateLock.lock()
+        if closed {
+            stateLock.unlock()
+            span.end(bytesIn: 0, bytesOut: 0, errCode: "ERR_UDS_CLOSED")
+            throw IPCError.eof
+        }
+        pending[key] = call
+        stateLock.unlock()
+
         do {
-            try writeAll(frame)
-            respBytes = try readFrame()
+            try writeFrameBlocking(frame)
         } catch {
-            if debugOn {
-                let rttMs = Diagnostics.roundMS(nanoseconds: DispatchTime.now().uptimeNanoseconds &- rttStart)
-                span.end(
-                    bytesIn: 0,
-                    bytesOut: frame.count,
-                    errCode: "ERR_UDS_IO",
-                    extra: ["encode_ms": encodeMs, "uds_rtt_ms": rttMs]
-                )
-            }
+            stateLock.lock()
+            pending.removeValue(forKey: key)
+            stateLock.unlock()
+            finishSpanWithError(call, error: error, bytesIn: 0)
             throw error
         }
-        let rttMs: Double = debugOn
-            ? Diagnostics.roundMS(nanoseconds: DispatchTime.now().uptimeNanoseconds &- rttStart)
-            : 0
-
-        let decodeStart: UInt64 = debugOn ? DispatchTime.now().uptimeNanoseconds : 0
-        guard let envelope = try JSONSerialization.jsonObject(with: respBytes) as? [String: Any] else {
-            if debugOn {
-                let decodeMs = Diagnostics.roundMS(nanoseconds: DispatchTime.now().uptimeNanoseconds &- decodeStart)
-                span.end(
-                    bytesIn: respBytes.count,
-                    bytesOut: frame.count,
-                    errCode: "ERR_INVALID_RESPONSE",
-                    extra: ["encode_ms": encodeMs, "uds_rtt_ms": rttMs, "decode_ms": decodeMs]
-                )
-            }
-            throw IPCError.invalidResponse("response is not JSON object")
-        }
-        if let errObj = envelope["error"] as? [String: Any] {
-            let code = errObj["code"] as? Int ?? -32603
-            let errCode = errObj["error_code"] as? String
-            let msg = errObj["message"] as? String ?? "unknown rpc error"
-            if debugOn {
-                let decodeMs = Diagnostics.roundMS(nanoseconds: DispatchTime.now().uptimeNanoseconds &- decodeStart)
-                span.end(
-                    bytesIn: respBytes.count,
-                    bytesOut: frame.count,
-                    errCode: errCode ?? "ERR_RPC_\(code)",
-                    extra: ["encode_ms": encodeMs, "uds_rtt_ms": rttMs, "decode_ms": decodeMs]
-                )
-            }
-            throw IPCError.rpcError(code: code, errorCode: errCode, message: msg)
-        }
-        let resultData: Data
-        if let result = envelope["result"] {
-            resultData = try JSONSerialization.data(withJSONObject: result)
-        } else {
-            resultData = Data("{}".utf8)
-        }
-        if debugOn {
-            let decodeMs = Diagnostics.roundMS(nanoseconds: DispatchTime.now().uptimeNanoseconds &- decodeStart)
-            span.end(
-                bytesIn: respBytes.count,
-                bytesOut: frame.count,
-                extra: [
-                    "encode_ms": encodeMs,
-                    "uds_rtt_ms": rttMs,
-                    "decode_ms": decodeMs,
-                ]
-            )
-        }
-        return resultData
+        return (key, call)
     }
 
     private static func encodeParams<P: Encodable>(_ params: P) throws -> Data {
         try JSONEncoder().encode(params)
     }
 
-    private func readFrame() throws -> Data {
-        let hdr = try readExact(4)
-        let length = try IPCFraming.decodeFrameLength(hdr)
-        return try readExact(Int(length))
+    // MARK: - Reader Loop & Pending Dispatch
+
+    private func readerLoop() {
+        while true {
+            let frame: Data
+            do {
+                frame = try Self.readFrameBlocking(fd: fd)
+            } catch {
+                failConnection(error)
+                return
+            }
+            handleIncomingFrame(frame)
+        }
     }
 
-    private func writeAll(_ data: Data) throws {
-        try data.withUnsafeBytes { rawBuf in
+    private func handleIncomingFrame(_ frame: Data) {
+        guard let obj = try? JSONSerialization.jsonObject(with: frame) as? [String: Any] else {
+            return
+        }
+        // Server-initiated notification (no id / null id).
+        if let method = obj["method"] as? String, obj["id"] == nil || obj["id"] is NSNull {
+            if method == "events.push", let params = obj["params"] as? [String: Any] {
+                let event = Self.parseEvent(params)
+                if Diagnostics.isEnabled {
+                    Diagnostics.recordEvent(
+                        layer: "macos.uds",
+                        op: "events.push",
+                        traceID: event.traceID,
+                        bytesIn: frame.count,
+                        extra: ["event": event.event, "thread_id": event.threadID ?? ""]
+                    )
+                }
+                broadcastEvent(event)
+            }
+            return
+        }
+        guard let idVal = obj["id"] else { return }
+        let key = Self.pendingKey(forID: idVal)
+        stateLock.lock()
+        let call = pending.removeValue(forKey: key)
+        stateLock.unlock()
+        guard let call else { return }
+
+        let rttStart = call.sentNanos
+        let debugOn = call.debugOn
+        let rttMs: Double = debugOn
+            ? Diagnostics.roundMS(nanoseconds: DispatchTime.now().uptimeNanoseconds &- rttStart)
+            : 0
+        let decodeStart: UInt64 = debugOn ? DispatchTime.now().uptimeNanoseconds : 0
+
+        if let errObj = obj["error"] as? [String: Any] {
+            let code = errObj["code"] as? Int ?? -32603
+            let errCode = errObj["error_code"] as? String
+            let msg = errObj["message"] as? String ?? "unknown rpc error"
+            if debugOn {
+                let decodeMs = Diagnostics.roundMS(nanoseconds: DispatchTime.now().uptimeNanoseconds &- decodeStart)
+                call.span.end(
+                    bytesIn: frame.count,
+                    bytesOut: call.frameBytes,
+                    errCode: errCode ?? "ERR_RPC_\(code)",
+                    extra: ["encode_ms": call.encodeMs, "uds_rtt_ms": rttMs, "decode_ms": decodeMs]
+                )
+            }
+            complete(call, result: .failure(IPCError.rpcError(code: code, errorCode: errCode, message: msg)))
+            return
+        }
+
+        let resultData: Data
+        if let result = obj["result"] {
+            do {
+                resultData = try JSONSerialization.data(withJSONObject: result, options: [.fragmentsAllowed])
+            } catch {
+                if debugOn {
+                    let decodeMs = Diagnostics.roundMS(nanoseconds: DispatchTime.now().uptimeNanoseconds &- decodeStart)
+                    call.span.end(
+                        bytesIn: frame.count,
+                        bytesOut: call.frameBytes,
+                        errCode: "ERR_INVALID_RESPONSE",
+                        extra: ["encode_ms": call.encodeMs, "uds_rtt_ms": rttMs, "decode_ms": decodeMs]
+                    )
+                }
+                complete(call, result: .failure(IPCError.invalidResponse("failed to re-encode result")))
+                return
+            }
+        } else {
+            resultData = Data("{}".utf8)
+        }
+        if debugOn {
+            let decodeMs = Diagnostics.roundMS(nanoseconds: DispatchTime.now().uptimeNanoseconds &- decodeStart)
+            call.span.end(
+                bytesIn: frame.count,
+                bytesOut: call.frameBytes,
+                extra: [
+                    "encode_ms": call.encodeMs,
+                    "uds_rtt_ms": rttMs,
+                    "decode_ms": decodeMs,
+                ]
+            )
+        }
+        complete(call, result: .success(resultData))
+    }
+
+    private func complete(_ call: PendingCall, result: Result<Data, Error>) {
+        if let continuation = call.continuation {
+            continuation.resume(with: result)
+        } else if let syncWait = call.syncWait {
+            syncWait.result = result
+            syncWait.semaphore.signal()
+        }
+    }
+
+    private func finishSpanWithError(_ call: PendingCall, error: Error, bytesIn: Int) {
+        guard call.debugOn else { return }
+        let rttMs = Diagnostics.roundMS(nanoseconds: DispatchTime.now().uptimeNanoseconds &- call.sentNanos)
+        call.span.end(
+            bytesIn: bytesIn,
+            bytesOut: call.frameBytes,
+            errCode: "ERR_UDS_IO",
+            extra: ["encode_ms": call.encodeMs, "uds_rtt_ms": rttMs]
+        )
+    }
+
+    private func failConnection(_ error: Error) {
+        stateLock.lock()
+        if closed {
+            stateLock.unlock()
+            return
+        }
+        closed = true
+        let pendingSnapshot = pending
+        pending.removeAll()
+        let continuationSnapshot = eventContinuations
+        eventContinuations.removeAll()
+        stateLock.unlock()
+
+        _ = Darwin.shutdown(fd, SHUT_RDWR)
+        Darwin.close(fd)
+
+        for (_, call) in pendingSnapshot {
+            finishSpanWithError(call, error: error, bytesIn: 0)
+            complete(call, result: .failure(IPCError.eof))
+        }
+        for (_, continuation) in continuationSnapshot {
+            continuation.finish()
+        }
+    }
+
+    private static func pendingKey(forID idVal: Any) -> String {
+        if let n = idVal as? NSNumber {
+            return "n:\(n.int64Value)"
+        }
+        if let s = idVal as? String {
+            if let n = Int64(s) {
+                return "n:\(n)"
+            }
+            return "s:\(s)"
+        }
+        return "s:\(String(describing: idVal))"
+    }
+
+    private static func parseEvent(_ params: [String: Any]) -> DaemonEvent {
+        let event = params["event"] as? String ?? ""
+        let threadID = params["thread_id"] as? String
+        let traceID = params["trace_id"] as? String
+        let tsMs: Int64 = (params["ts_ms"] as? NSNumber)?.int64Value ?? 0
+        let seq = (params["seq"] as? NSNumber)?.uint64Value
+        var dataBytes: Data?
+        if let d = params["data"], !(d is NSNull) {
+            dataBytes = try? JSONSerialization.data(withJSONObject: d, options: [.fragmentsAllowed])
+        }
+        return DaemonEvent(event: event, threadID: threadID, traceID: traceID, tsMs: tsMs, seq: seq, data: dataBytes)
+    }
+
+    private static func readFrameBlocking(fd: Int32) throws -> Data {
+        let hdr = try readExact(fd: fd, count: 4)
+        let length = try IPCFraming.decodeFrameLength(hdr)
+        return try readExact(fd: fd, count: Int(length))
+    }
+
+    private func writeFrameBlocking(_ frame: Data) throws {
+        writerLock.lock()
+        defer { writerLock.unlock() }
+        try frame.withUnsafeBytes { rawBuf in
             guard let base = rawBuf.baseAddress else { return }
             var sent = 0
-            while sent < data.count {
-                let n = Darwin.write(fd, base.advanced(by: sent), data.count - sent)
+            while sent < frame.count {
+                let n = Darwin.write(fd, base.advanced(by: sent), frame.count - sent)
                 if n < 0 {
                     if errno == EINTR { continue }
                     throw IPCError.syscallFailed("write", errno)
@@ -552,7 +1273,7 @@ public final class UDSIPCClient: @unchecked Sendable {
         }
     }
 
-    private func readExact(_ count: Int) throws -> Data {
+    private static func readExact(fd: Int32, count: Int) throws -> Data {
         var buf = Data(count: count)
         try buf.withUnsafeMutableBytes { rawBuf in
             guard let base = rawBuf.baseAddress else { return }
@@ -570,6 +1291,39 @@ public final class UDSIPCClient: @unchecked Sendable {
             }
         }
         return buf
+    }
+}
+
+private final class SyncWait: @unchecked Sendable {
+    let semaphore = DispatchSemaphore(value: 0)
+    var result: Result<Data, Error>?
+}
+
+private final class PendingCall: @unchecked Sendable {
+    let debugOn: Bool
+    let span: Diagnostics.SpanHandle
+    let encodeMs: Double
+    let frameBytes: Int
+    let sentNanos: UInt64
+    let continuation: CheckedContinuation<Data, Error>?
+    let syncWait: SyncWait?
+
+    init(
+        debugOn: Bool,
+        span: Diagnostics.SpanHandle,
+        encodeMs: Double,
+        frameBytes: Int,
+        sentNanos: UInt64,
+        continuation: CheckedContinuation<Data, Error>?,
+        syncWait: SyncWait?
+    ) {
+        self.debugOn = debugOn
+        self.span = span
+        self.encodeMs = encodeMs
+        self.frameBytes = frameBytes
+        self.sentNanos = sentNanos
+        self.continuation = continuation
+        self.syncWait = syncWait
     }
 }
 

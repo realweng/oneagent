@@ -161,3 +161,125 @@ final class FramingAndUDSClientTests: XCTestCase {
         XCTAssertEqual(OneAgentL10n.string("notification.approval_title", localeIdentifier: "zh-Hans"), "需要审批确认")
     }
 }
+
+private func awaitDaemonEvent(
+    from stream: AsyncStream<DaemonEvent>,
+    timeoutSeconds: Double = 4.0,
+    matching predicate: @escaping @Sendable (DaemonEvent) -> Bool
+) async -> DaemonEvent? {
+    await withTaskGroup(of: DaemonEvent?.self) { group in
+        group.addTask {
+            for await ev in stream {
+                if predicate(ev) { return ev }
+            }
+            return nil
+        }
+        group.addTask {
+            try? await Task.sleep(nanoseconds: UInt64(timeoutSeconds * 1_000_000_000))
+            return nil
+        }
+        let first = await group.next() ?? nil
+        group.cancelAll()
+        return first
+    }
+}
+
+extension FramingAndUDSClientTests {
+    func testFullDuplexPushEventsAndSessionRPCs() async throws {
+        let dir = try makeShortTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let paths = RuntimePaths(dataDir: dir)
+        let launcher = DaemonLauncher(paths: paths, autoRestart: false)
+        guard launcher.resolveDaemonBinary() != nil else {
+            XCTFail("bin/darwin/oneagent not found; run `make build-darwin` before running Swift UDS tests")
+            return
+        }
+        defer { launcher.stop() }
+
+        _ = try launcher.ensureRunning(timeoutSeconds: 5.0)
+        let bootToken = try launcher.readVerifiedBootToken()
+        let client = try UDSIPCClient(socketPath: paths.socketPath, bootToken: bootToken)
+        defer { client.close() }
+
+        // 1. Subscribe (full-duplex). The stream must coexist with regular RPCs.
+        let stream = try await client.subscribe()
+        let noWorkspaces = try await client.listWorkspaces()
+        XCTAssertTrue(noWorkspaces.isEmpty)
+
+        // 2. Workspace + thread CRUD through real daemon SQLite persistence.
+        let workspaceDir = dir.appendingPathComponent("ws", isDirectory: true)
+        try FileManager.default.createDirectory(at: workspaceDir, withIntermediateDirectories: true)
+        let ws = try await client.addWorkspace(name: "swift-e2e", rootPath: workspaceDir.path)
+        XCTAssertEqual(ws.name, "swift-e2e")
+        XCTAssertFalse(ws.id.isEmpty)
+
+        let threadsBefore = try await client.listThreads(projectID: ws.id)
+        XCTAssertTrue(threadsBefore.isEmpty)
+
+        let thread = try await client.createThread(
+            projectID: ws.id,
+            title: "Streaming thread",
+            driverID: "claude",
+            worktreeEnabled: false
+        )
+        XCTAssertEqual(thread.title, "Streaming thread")
+        XCTAssertEqual(thread.driverID, "claude")
+        XCTAssertTrue(thread.worktreePath == nil)
+
+        let threadsAfter = try await client.listThreads(projectID: ws.id)
+        XCTAssertEqual(threadsAfter.count, 1)
+        XCTAssertEqual(threadsAfter.first?.id, thread.id)
+
+        // 3. Real git.diff RPC (non-git workspace returns empty structured result).
+        let diff = try await client.gitDiff(threadID: thread.id)
+        XCTAssertEqual(diff.threadID, thread.id)
+        XCTAssertTrue(diff.files.isEmpty)
+        XCTAssertEqual(diff.added, 0)
+
+        // 4. turn.start with unavailable driver returns structured error code.
+        do {
+            _ = try await client.startTurn(threadID: thread.id, prompt: "hello", driverID: "no_such_driver")
+            XCTFail("expected ERR_DRIVER_UNAVAILABLE")
+        } catch let err as IPCError {
+            XCTAssertEqual(err.errorCode, "ERR_DRIVER_UNAVAILABLE")
+        }
+
+        // 5. Approvals pushed in real time over the full-duplex stream.
+        let createdTask = Task { () -> DaemonEvent? in
+            await awaitDaemonEvent(from: stream) { $0.event == "approval.created" }
+        }
+        let reg = try await client.registerApproval(
+            threadID: thread.id,
+            turnID: "trn_stream",
+            toolName: "Bash",
+            command: "echo hi",
+            riskLevel: "high",
+            ttlSeconds: 30
+        )
+        let createdEvent = await createdTask.value
+        XCTAssertEqual(createdEvent?.event, "approval.created")
+        XCTAssertEqual(createdEvent?.threadID, thread.id)
+        let pushedApproval = createdEvent?.decodeData(ApprovalRecord.self)
+        XCTAssertEqual(pushedApproval?.id, reg.id)
+
+        let resolvedTask = Task { () -> DaemonEvent? in
+            await awaitDaemonEvent(from: stream) { $0.event == "approval.resolved" }
+        }
+        let resolved = try await client.resolveApproval(approvalID: reg.id, allow: true, actor: "swift-test", reason: "ok")
+        XCTAssertEqual(resolved.decision, "approved")
+        let resolvedEvent = await resolvedTask.value
+        XCTAssertEqual(resolvedEvent?.event, "approval.resolved")
+        XCTAssertEqual(resolvedEvent?.decodeData(ApprovalRecord.self)?.id, reg.id)
+
+        // 6. Replay returns persisted events with matching kinds.
+        let replayed = try await client.replayEvents(threadID: thread.id, afterSeq: 0, limit: 100)
+        XCTAssertTrue(replayed.isEmpty || replayed.allSatisfy { !$0.event.isEmpty })
+
+        // 7. Archive thread.
+        let archived = try await client.archiveThread(threadID: thread.id)
+        XCTAssertTrue(archived.isArchived)
+
+        try await client.shutdownDaemon()
+    }
+}

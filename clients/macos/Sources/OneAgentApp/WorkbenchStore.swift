@@ -20,12 +20,22 @@ enum ThreadState: String, Sendable {
     case approvalPending = "approval_pending"
     case idle
     case completed
+
+    init(daemonStatus: String) {
+        switch daemonStatus {
+        case "running": self = .running
+        case "approval_pending": self = .approvalPending
+        case "completed": self = .completed
+        default: self = .idle
+        }
+    }
 }
 
 struct WorkspaceProject: Identifiable, Hashable, Sendable {
     let id: String
     var name: String
     var rootPath: String
+    var isGitRepo: Bool = false
 }
 
 struct AgentThread: Identifiable, Hashable, Sendable {
@@ -37,13 +47,62 @@ struct AgentThread: Identifiable, Hashable, Sendable {
     var worktreeEnabled: Bool
     var worktreeBranch: String?
     var enforcedByOneAgent: Bool
+    var workspacePath: String = ""
+    var worktreePath: String? = nil
+
+    init(
+        id: String,
+        projectID: String,
+        title: String,
+        driver: CLIDriver,
+        status: ThreadState,
+        worktreeEnabled: Bool,
+        worktreeBranch: String?,
+        enforcedByOneAgent: Bool,
+        workspacePath: String = "",
+        worktreePath: String? = nil
+    ) {
+        self.id = id
+        self.projectID = projectID
+        self.title = title
+        self.driver = driver
+        self.status = status
+        self.worktreeEnabled = worktreeEnabled
+        self.worktreeBranch = worktreeBranch
+        self.enforcedByOneAgent = enforcedByOneAgent
+        self.workspacePath = workspacePath
+        self.worktreePath = worktreePath
+    }
+
+    init(info: ThreadInfo, fallbackProjectID: String = "") {
+        let driver = CLIDriver(rawValue: info.driverID) ?? .claude
+        let resolvedProject = (info.projectID?.isEmpty == false) ? info.projectID! : fallbackProjectID
+        let hasWorktree = !(info.worktreePath ?? "").isEmpty || !(info.worktreeBranch ?? "").isEmpty
+        self.id = info.id
+        self.projectID = resolvedProject
+        self.title = info.title.isEmpty ? info.driverID : info.title
+        self.driver = driver
+        self.status = ThreadState(daemonStatus: info.status)
+        self.worktreeEnabled = hasWorktree
+        self.worktreeBranch = (info.worktreeBranch?.isEmpty == false) ? info.worktreeBranch : nil
+        self.enforcedByOneAgent = driver.enforcedByOneAgent
+        self.workspacePath = info.workspacePath
+        self.worktreePath = (info.worktreePath?.isEmpty == false) ? info.worktreePath : nil
+    }
 }
 
 struct ToolStepItem: Identifiable, Hashable, Sendable {
-    let id = UUID()
+    let id: String
     let name: String
     let detail: String
     let durationMs: Int
+
+    init(id: String = UUID().uuidString, name: String, detail: String, durationMs: Int) {
+        self.id = id
+        self.name = name
+        self.detail = detail
+        self.durationMs = durationMs
+    }
 }
 
 struct ConversationMessage: Identifiable, Sendable {
@@ -55,8 +114,8 @@ struct ConversationMessage: Identifiable, Sendable {
 
     let id: String
     let role: Role
-    let text: String
-    let toolSteps: [ToolStepItem]
+    var text: String
+    var toolSteps: [ToolStepItem]
     let codeFilename: String?
     let codeLanguage: String?
     let codeBody: String?
@@ -89,6 +148,7 @@ struct ThreadDiffSnapshot: Sendable {
     let removed: Int
     let lines: [DiffLineItem]
     var comments: [InlineReviewComment]
+    var hunkHeader: String = ""
 }
 
 @MainActor
@@ -130,6 +190,16 @@ final class WorkbenchStore {
     private var ttlTimer: Timer?
     private var memoryTimer: Timer?
     private var daemonClient: UDSIPCClient?
+    private var eventTask: Task<Void, Never>?
+    private var activeTurnIDs: [String: String] = [:]
+    private var completedTurnIDs: Set<String> = []
+    private var lastAppliedSeq: [String: UInt64] = [:]
+    private var historyReplayInProgress = false
+    private var bufferedLiveEvents: [DaemonEvent] = []
+    private var pendingLocalUserMessageIDs: [String: String] = [:]
+    private var expiryRefreshRequested: Set<String> = []
+    private var reconnectScheduled = false
+    private var isStopping = false
 
     var onAppearanceChanged: ((AppThemeMode) -> Void)?
     var onLocaleChanged: ((AppLocaleMode) -> Void)?
@@ -150,16 +220,33 @@ final class WorkbenchStore {
         self.themeMode = initialTheme
         self.localeMode = initialLocale
 
+        self.projects = []
+        self.activeProjectID = ""
+        self.threads = []
+        self.activeThreadID = ""
+        self.messagesByThread = [:]
+        self.diffsByThread = [:]
+        self.approvals = []
+
+        if isScreenshotMode {
+            loadDeterministicDemoData()
+        }
+    }
+
+    /// Deterministic mock data used exclusively for `--screenshot` visual regression captures.
+    private func loadDeterministicDemoData() {
         self.projects = [
             WorkspaceProject(
                 id: "prj_oneagent",
                 name: "oneagent",
-                rootPath: FileManager.default.currentDirectoryPath
+                rootPath: FileManager.default.currentDirectoryPath,
+                isGitRepo: true
             ),
             WorkspaceProject(
                 id: "prj_demo_app",
                 name: "demo-app",
-                rootPath: "/workspace/demo-app"
+                rootPath: "/workspace/demo-app",
+                isGitRepo: true
             ),
         ]
         self.activeProjectID = "prj_oneagent"
@@ -289,7 +376,8 @@ final class WorkbenchStore {
                         lineNumber: 199,
                         body: "Component-wise Lstat eliminates symlink TOCTOU even when creating a new file."
                     ),
-                ]
+                ],
+                hunkHeader: "@@ -194,6 +194,10 @@"
             ),
         ]
 
@@ -331,24 +419,55 @@ final class WorkbenchStore {
     // MARK: - Computed Selections
 
     var activeThread: AgentThread? {
-        threads.first(where: { $0.id == activeThreadID }) ?? threads.first
+        threads.first(where: { $0.id == activeThreadID }) ?? activeProjectThreads.first
     }
 
     var activeProjectThreads: [AgentThread] {
         threads.filter { $0.projectID == activeProjectID }
     }
 
+    var activeProject: WorkspaceProject? {
+        projects.first(where: { $0.id == activeProjectID })
+    }
+
     var pendingApprovals: [ApprovalRecord] {
-        approvals.filter { $0.decision == "pending" }
+        approvals.filter { record in
+            guard record.decision == "pending" else { return false }
+            guard record.expiresAt != nil else { return true }
+            return remainingTTLSeconds(for: record) > 0
+        }
+    }
+
+    /// Working directory used by the embedded native PTY terminal: active worktree first, then workspace.
+    var activeTerminalDirectory: String {
+        if let thread = activeThread {
+            if let wt = thread.worktreePath, !wt.isEmpty {
+                return wt
+            }
+            if !thread.workspacePath.isEmpty {
+                return thread.workspacePath
+            }
+        }
+        if let project = activeProject, !project.rootPath.isEmpty {
+            return project.rootPath
+        }
+        return FileManager.default.homeDirectoryForCurrentUser.path
+    }
+
+    func isTurnRunning(threadID: String) -> Bool {
+        activeTurnIDs[threadID] != nil
     }
 
     // MARK: - Lifecycle & UDS Daemon Sync
 
     func start() {
+        isStopping = false
         ttlTimer?.invalidate()
         ttlTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
             Task { @MainActor in
-                self?.nowTick = Date()
+                guard let self else { return }
+                self.nowTick = Date()
+                self.expireStaleApprovalsIfNeeded()
             }
         }
         memoryTimer?.invalidate()
@@ -366,12 +485,27 @@ final class WorkbenchStore {
     }
 
     func stop() {
+        isStopping = true
         ttlTimer?.invalidate()
         ttlTimer = nil
         memoryTimer?.invalidate()
         memoryTimer = nil
+        eventTask?.cancel()
+        eventTask = nil
         daemonClient?.close()
         daemonClient = nil
+        connectionState = .offline
+    }
+
+    private func expireStaleApprovalsIfNeeded() {
+        guard !isScreenshotMode else { return }
+        for record in approvals where record.decision == "pending" && record.expiresAt != nil {
+            if remainingTTLSeconds(for: record) == 0 && !expiryRefreshRequested.contains(record.id) {
+                expiryRefreshRequested.insert(record.id)
+                Task { await refreshApprovals() }
+                break
+            }
+        }
     }
 
     func connectDaemon() async {
@@ -390,20 +524,80 @@ final class WorkbenchStore {
                 Diagnostics.recordMemorySample(daemonPID: self.launcher.daemonPID)
             }
 
-            if !isScreenshotMode {
-                _ = await notifier.requestAuthorizationIfNeeded()
-                if let savedLocale = try? await client.getSetting(key: "locale", as: String.self) {
-                    let mode = AppLocaleMode.fromDaemonValue(savedLocale)
-                    if self.localeMode == .system && mode != .system {
-                        self.localeMode = mode
-                        self.onLocaleChanged?(mode)
-                    }
+            if isScreenshotMode {
+                await refreshApprovals(preserveDemoIfEmpty: true)
+                return
+            }
+
+            _ = await notifier.requestAuthorizationIfNeeded()
+            if let savedLocale = try? await client.getSetting(key: "locale", as: String.self) {
+                let mode = AppLocaleMode.fromDaemonValue(savedLocale)
+                if self.localeMode == .system && mode != .system {
+                    self.localeMode = mode
+                    self.onLocaleChanged?(mode)
                 }
             }
-            await refreshApprovals(preserveDemoIfEmpty: true)
+
+            // Buffer live pushes from the moment we subscribe until initial history replay has
+            // been applied, so seq-ordered dedupe never drops pre-subscription history.
+            historyReplayInProgress = true
+            await subscribeToEvents(client)
+            await reloadWorkspaces()
+            await reloadThreads()
+            await refreshApprovals()
+            if let tid = activeThread?.id {
+                await loadThreadHistory(threadID: tid)
+                await refreshDiff(threadID: tid)
+            }
+            // Flush any live events received while initial history replay was in progress.
+            let pending = bufferedLiveEvents
+            bufferedLiveEvents.removeAll()
+            historyReplayInProgress = false
+            for ev in pending {
+                applyEvent(ev, live: true)
+            }
         } catch {
+            historyReplayInProgress = false
+            bufferedLiveEvents.removeAll()
             self.connectionState = .offline
             reportError(error)
+        }
+    }
+
+    private func subscribeToEvents(_ client: UDSIPCClient) async {
+        do {
+            let stream = try await client.subscribe()
+            eventTask?.cancel()
+            eventTask = Task { @MainActor [weak self] in
+                for await ev in stream {
+                    guard let self else { break }
+                    if self.historyReplayInProgress {
+                        self.bufferedLiveEvents.append(ev)
+                    } else {
+                        self.applyEvent(ev, live: true)
+                    }
+                }
+                guard let self, !Task.isCancelled, !self.isStopping else { return }
+                self.handleEventStreamTerminated()
+            }
+        } catch {
+            reportError(error)
+        }
+    }
+
+    private func handleEventStreamTerminated() {
+        connectionState = .offline
+        daemonClient?.close()
+        daemonClient = nil
+        guard !reconnectScheduled else { return }
+        reconnectScheduled = true
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            guard let self else { return }
+            self.reconnectScheduled = false
+            if !self.isStopping && self.connectionState == .offline {
+                await self.connectDaemon()
+            }
         }
     }
 
@@ -419,10 +613,505 @@ final class WorkbenchStore {
         }
     }
 
+    // MARK: - Workspaces & Threads (Real Daemon State)
+
+    func reloadWorkspaces() async {
+        guard let client = daemonClient, !isScreenshotMode else { return }
+        do {
+            let list = try await client.listWorkspaces()
+            self.projects = list.map {
+                WorkspaceProject(id: $0.id, name: $0.name, rootPath: $0.rootPath, isGitRepo: $0.isGitRepo)
+            }
+            if !projects.contains(where: { $0.id == activeProjectID }) {
+                activeProjectID = projects.first?.id ?? ""
+            }
+        } catch {
+            reportError(error)
+        }
+    }
+
+    func reloadThreads() async {
+        guard let client = daemonClient, !isScreenshotMode else { return }
+        do {
+            let list = try await client.listThreads()
+            let mapped = list.map { AgentThread(info: $0) }
+            self.threads = mapped
+            if !threads.contains(where: { $0.id == activeThreadID }) {
+                activeThreadID = activeProjectThreads.first?.id ?? threads.first?.id ?? ""
+            }
+            if let active = threads.first(where: { $0.id == activeThreadID }),
+               !projects.contains(where: { $0.id == active.projectID })
+            {
+                activeProjectID = active.projectID
+            }
+            if activeProjectID.isEmpty {
+                activeProjectID = projects.first?.id ?? ""
+            }
+        } catch {
+            reportError(error)
+        }
+    }
+
+    func chooseWorkspaceDirectory() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.prompt = L("sidebar.add_workspace")
+        if panel.runModal() == .OK, let url = panel.url {
+            addWorkspace(rootPath: url.path)
+        }
+    }
+
+    func addWorkspace(rootPath: String, name: String = "") {
+        guard let client = daemonClient, !isScreenshotMode else { return }
+        let trimmedPath = rootPath.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedPath.isEmpty else { return }
+        let resolvedName = name.isEmpty ? URL(fileURLWithPath: trimmedPath).lastPathComponent : name
+        Task {
+            do {
+                let ws = try await client.addWorkspace(name: resolvedName, rootPath: trimmedPath)
+                let proj = WorkspaceProject(
+                    id: ws.id,
+                    name: ws.name,
+                    rootPath: ws.rootPath,
+                    isGitRepo: ws.isGitRepo
+                )
+                if let idx = projects.firstIndex(where: { $0.id == proj.id }) {
+                    projects[idx] = proj
+                } else {
+                    projects.append(proj)
+                }
+                activeProjectID = proj.id
+                await reloadThreads()
+                if let first = activeProjectThreads.first {
+                    selectThread(first.id)
+                }
+            } catch {
+                reportError(error)
+            }
+        }
+    }
+
+    func selectProject(_ projectID: String) {
+        activeProjectID = projectID
+        if let first = activeProjectThreads.first {
+            selectThread(first.id)
+        } else {
+            activeThreadID = ""
+        }
+    }
+
+    func selectThread(_ threadID: String) {
+        activeThreadID = threadID
+        if let thread = threads.first(where: { $0.id == threadID }) {
+            activeProjectID = thread.projectID
+        }
+        guard !isScreenshotMode else { return }
+        Task {
+            if (messagesByThread[threadID]?.isEmpty ?? true) {
+                await loadThreadHistory(threadID: threadID)
+            }
+            await refreshDiff(threadID: threadID)
+        }
+    }
+
+    func loadThreadHistory(threadID: String) async {
+        guard let client = daemonClient, !isScreenshotMode else { return }
+        let alreadyBuffering = historyReplayInProgress
+        if !alreadyBuffering {
+            historyReplayInProgress = true
+        }
+        defer {
+            if !alreadyBuffering {
+                historyReplayInProgress = false
+                let pending = bufferedLiveEvents
+                bufferedLiveEvents.removeAll()
+                for ev in pending {
+                    applyEvent(ev, live: true)
+                }
+            }
+        }
+        do {
+            var afterSeq: UInt64 = 0
+            var pageCount = 0
+            while pageCount < 200 {
+                let page = try await client.replayEventsPage(threadID: threadID, afterSeq: afterSeq, limit: 2000)
+                for ev in page.events {
+                    applyEvent(ev, live: false)
+                }
+                pageCount += 1
+                let maxSeq = page.events.compactMap { $0.seq }.max() ?? afterSeq
+                if !page.hasMore || page.events.isEmpty || maxSeq <= afterSeq {
+                    break
+                }
+                afterSeq = maxSeq
+            }
+        } catch {
+            // History replay is best-effort; live session continues to work without it.
+            if Diagnostics.isEnabled {
+                Diagnostics.recordEvent(
+                    layer: "macos.ui",
+                    op: "thread.history_error",
+                    traceID: nil,
+                    errCode: (error as? IPCError)?.errorCode,
+                    extra: ["message": error.localizedDescription]
+                )
+            }
+        }
+    }
+
+    // MARK: - Git Diff (Real Daemon Data)
+
+    func refreshDiff(threadID: String) async {
+        guard !isScreenshotMode, let client = daemonClient else { return }
+        do {
+            let result = try await client.gitDiff(threadID: threadID)
+            applyGitDiff(result, threadID: threadID)
+        } catch {
+            reportError(error)
+        }
+    }
+
+    private func applyGitDiff(_ result: GitDiffResult, threadID: String) {
+        let existingComments = diffsByThread[threadID]?.comments ?? []
+        let traceID = Diagnostics.isEnabled ? Diagnostics.newTraceID() : nil
+        let span = Diagnostics.beginSpan(layer: "macos.ui", op: "ui.diff_apply", traceID: traceID)
+        guard let file = result.files.first else {
+            diffsByThread.removeValue(forKey: threadID)
+            span.end(bytesIn: 0, extra: ["files": 0])
+            return
+        }
+        var lines: [DiffLineItem] = []
+        for hunk in file.hunks {
+            for line in hunk.lines {
+                let kind: DiffLineItem.Kind
+                switch line.kind {
+                case "add": kind = .addition
+                case "del": kind = .deletion
+                default: kind = .context
+                }
+                let number = kind == .deletion ? (line.oldLine ?? 0) : (line.newLine ?? line.oldLine ?? 0)
+                lines.append(DiffLineItem(lineNumber: number, kind: kind, content: line.content))
+            }
+        }
+        // The inspector currently renders one file at a time; display that file's own totals so
+        // they stay consistent with the rendered hunks (multi-file selector lands with Worktrees).
+        let snapshot = ThreadDiffSnapshot(
+            filePath: file.path,
+            added: file.added,
+            removed: file.removed,
+            lines: lines,
+            comments: existingComments,
+            hunkHeader: file.hunks.first?.header ?? ""
+        )
+        diffsByThread[threadID] = snapshot
+        if span.active {
+            span.end(bytesIn: result.patch.utf8.count, extra: ["files": result.files.count, "lines": lines.count])
+        }
+    }
+
+    // MARK: - Server Push Event Handling
+
+    private struct TurnStartedPayload: Decodable, Sendable {
+        let turnID: String?
+        let threadID: String?
+        let driverID: String?
+        let state: String?
+
+        enum CodingKeys: String, CodingKey {
+            case turnID = "turn_id"
+            case threadID = "thread_id"
+            case driverID = "driver_id"
+            case state
+        }
+    }
+
+    private struct TurnDeltaPayload: Decodable, Sendable {
+        let threadID: String?
+        let turnID: String?
+        let text: String?
+        let thought: Bool?
+
+        enum CodingKeys: String, CodingKey {
+            case threadID = "thread_id"
+            case turnID = "turn_id"
+            case text
+            case thought
+        }
+    }
+
+    private struct ToolUpdatePayload: Decodable, Sendable {
+        let threadID: String?
+        let turnID: String?
+        let toolCallID: String?
+        let title: String?
+        let kind: String?
+        let status: String?
+
+        enum CodingKeys: String, CodingKey {
+            case threadID = "thread_id"
+            case turnID = "turn_id"
+            case toolCallID = "tool_call_id"
+            case title
+            case kind
+            case status
+        }
+    }
+
+    private struct TurnCompletedPayload: Decodable, Sendable {
+        let turnID: String?
+        let threadID: String?
+        let state: String?
+        let stopReason: String?
+        let errorCode: String?
+        let error: String?
+
+        enum CodingKeys: String, CodingKey {
+            case turnID = "turn_id"
+            case threadID = "thread_id"
+            case state
+            case stopReason = "stop_reason"
+            case errorCode = "error_code"
+            case error
+        }
+    }
+
+    private struct UserMessagePayload: Decodable, Sendable {
+        let threadID: String?
+        let turnID: String?
+        let text: String?
+        let role: String?
+
+        enum CodingKeys: String, CodingKey {
+            case threadID = "thread_id"
+            case turnID = "turn_id"
+            case text
+            case role
+        }
+    }
+
+    private struct ApprovalResolvedPayload: Decodable, Sendable {
+        let approvalID: String?
+        let id: String?
+        let state: String?
+        let decision: String?
+        let actor: String?
+        let reason: String?
+
+        enum CodingKeys: String, CodingKey {
+            case approvalID = "approval_id"
+            case id
+            case state
+            case decision
+            case actor
+            case reason
+        }
+    }
+
+    func applyEvent(_ ev: DaemonEvent, live: Bool) {
+        guard !isScreenshotMode else { return }
+        if let seq = ev.seq, seq > 0, let tid = ev.threadID, !tid.isEmpty {
+            if let last = lastAppliedSeq[tid], seq <= last {
+                return
+            }
+            lastAppliedSeq[tid] = seq
+        }
+        switch ev.event {
+        case "user_message":
+            guard let d = ev.decodeData(UserMessagePayload.self), let text = d.text, !text.isEmpty else { return }
+            let tid = d.threadID ?? ev.threadID ?? ""
+            guard !tid.isEmpty else { return }
+            let msgID = "user_\(d.turnID ?? UUID().uuidString)"
+            var list = messagesByThread[tid] ?? []
+            if let localID = pendingLocalUserMessageIDs[tid] {
+                list.removeAll { $0.id == localID }
+                pendingLocalUserMessageIDs.removeValue(forKey: tid)
+            }
+            if !list.contains(where: { $0.id == msgID }) {
+                list.append(
+                    ConversationMessage(
+                        id: msgID,
+                        role: .user,
+                        text: text,
+                        toolSteps: [],
+                        codeFilename: nil,
+                        codeLanguage: nil,
+                        codeBody: nil,
+                        timestamp: currentTimeString()
+                    )
+                )
+            }
+            messagesByThread[tid] = list
+
+        case "turn.started":
+            guard let d = ev.decodeData(TurnStartedPayload.self) else { return }
+            guard live else { return }
+            let tid = d.threadID ?? ev.threadID ?? ""
+            if let turnID = d.turnID { activeTurnIDs[tid] = turnID }
+            if let idx = threads.firstIndex(where: { $0.id == tid }) {
+                threads[idx].status = .running
+            }
+
+        case "turn.delta":
+            guard let d = ev.decodeData(TurnDeltaPayload.self) else { return }
+            let tid = d.threadID ?? ev.threadID ?? ""
+            guard !tid.isEmpty else { return }
+            let turnID = d.turnID ?? activeTurnIDs[tid] ?? "turn"
+            appendDelta(threadID: tid, turnID: turnID, text: d.text ?? "", thought: d.thought ?? false, traceID: ev.traceID, live: live)
+
+        case "tool.update":
+            guard let d = ev.decodeData(ToolUpdatePayload.self) else { return }
+            let tid = d.threadID ?? ev.threadID ?? ""
+            guard !tid.isEmpty else { return }
+            let turnID = d.turnID ?? activeTurnIDs[tid] ?? "turn"
+            applyToolUpdate(
+                threadID: tid,
+                turnID: turnID,
+                toolCallID: d.toolCallID ?? UUID().uuidString,
+                title: d.title ?? "",
+                kind: d.kind ?? "",
+                status: d.status ?? ""
+            )
+            if live {
+                Task { await refreshDiff(threadID: tid) }
+            }
+
+        case "approval.created":
+            // approval.list is authoritative on connect/reconnect; never resurrect historical
+            // approval gates from NDJSON replay.
+            guard live else { return }
+            guard let rec = ev.decodeData(ApprovalRecord.self) else { return }
+            if let idx = approvals.firstIndex(where: { $0.id == rec.id }) {
+                approvals[idx] = rec
+            } else {
+                approvals.insert(rec, at: 0)
+            }
+            if let tIdx = threads.firstIndex(where: { $0.id == rec.threadID }) {
+                threads[tIdx].status = .approvalPending
+            }
+            let locale = effectiveLocale
+            Task { try? await notifier.notifyApprovalArrival(rec, localeIdentifier: locale) }
+
+        case "approval.resolved":
+            guard live else { return }
+            if let rec = ev.decodeData(ApprovalRecord.self) {
+                applyResolvedApproval(rec)
+            } else if let p = ev.decodeData(ApprovalResolvedPayload.self) {
+                let id = p.approvalID ?? p.id ?? ""
+                guard !id.isEmpty else { return }
+                applyResolvedApprovalFields(
+                    id: id,
+                    state: p.state,
+                    decision: p.decision,
+                    actor: p.actor,
+                    reason: p.reason
+                )
+            }
+
+        case "turn.completed":
+            guard let d = ev.decodeData(TurnCompletedPayload.self) else { return }
+            guard live else { return }
+            let tid = d.threadID ?? ev.threadID ?? ""
+            if let activeTurn = activeTurnIDs[tid], let completedTurn = d.turnID, !completedTurn.isEmpty, activeTurn != completedTurn {
+                return
+            }
+            if let completedTurn = d.turnID, !completedTurn.isEmpty {
+                completedTurnIDs.insert(completedTurn)
+            }
+            activeTurnIDs.removeValue(forKey: tid)
+            if let idx = threads.firstIndex(where: { $0.id == tid }) {
+                threads[idx].status = d.state == "completed" ? .completed : .idle
+            }
+            if let state = d.state, state != "completed", state != "cancelled_by_user" {
+                let code = d.errorCode ?? "ERR_TURN"
+                let msg = d.error ?? state
+                errorBanner = "\(code): \(msg)"
+            }
+            Task { await refreshDiff(threadID: tid) }
+            Task { await refreshApprovals() }
+
+        case "thread.updated":
+            if live {
+                Task { await reloadThreads() }
+            }
+
+        default:
+            break
+        }
+    }
+
+    private func appendDelta(threadID: String, turnID: String, text: String, thought: Bool, traceID: String?, live: Bool) {
+        let msgID = "stream_\(turnID)"
+        var list = messagesByThread[threadID] ?? []
+        if let idx = list.firstIndex(where: { $0.id == msgID }) {
+            if thought {
+                let stepID = "thought_\(turnID)"
+                if let sIdx = list[idx].toolSteps.firstIndex(where: { $0.id == stepID }) {
+                    let old = list[idx].toolSteps[sIdx]
+                    list[idx].toolSteps[sIdx] = ToolStepItem(id: stepID, name: old.name, detail: old.detail + text, durationMs: old.durationMs)
+                } else {
+                    list[idx].toolSteps.append(ToolStepItem(id: stepID, name: "thinking", detail: text, durationMs: 0))
+                }
+            } else {
+                list[idx].text += text
+            }
+        } else {
+            let message = ConversationMessage(
+                id: msgID,
+                role: .assistant,
+                text: thought ? "" : text,
+                toolSteps: thought ? [ToolStepItem(id: "thought_\(turnID)", name: "thinking", detail: text, durationMs: 0)] : [],
+                codeFilename: nil,
+                codeLanguage: nil,
+                codeBody: nil,
+                timestamp: currentTimeString()
+            )
+            list.append(message)
+        }
+        messagesByThread[threadID] = list
+        if live, let idx = threads.firstIndex(where: { $0.id == threadID }), threads[idx].status != .approvalPending {
+            threads[idx].status = .running
+        }
+        _ = traceID
+    }
+
+    private func applyToolUpdate(threadID: String, turnID: String, toolCallID: String, title: String, kind: String, status: String) {
+        let msgID = "stream_\(turnID)"
+        var list = messagesByThread[threadID] ?? []
+        if !list.contains(where: { $0.id == msgID }) {
+            list.append(
+                ConversationMessage(
+                    id: msgID,
+                    role: .assistant,
+                    text: "",
+                    toolSteps: [],
+                    codeFilename: nil,
+                    codeLanguage: nil,
+                    codeBody: nil,
+                    timestamp: currentTimeString()
+                )
+            )
+        }
+        guard let idx = list.firstIndex(where: { $0.id == msgID }) else { return }
+        let stepID = "tool_\(toolCallID)"
+        let detail = status.isEmpty ? kind : status
+        let name = title.isEmpty ? (kind.isEmpty ? "tool" : kind) : title
+        if let sIdx = list[idx].toolSteps.firstIndex(where: { $0.id == stepID }) {
+            let old = list[idx].toolSteps[sIdx]
+            list[idx].toolSteps[sIdx] = ToolStepItem(id: stepID, name: name, detail: detail, durationMs: old.durationMs)
+        } else {
+            list[idx].toolSteps.append(ToolStepItem(id: stepID, name: name, detail: detail, durationMs: 0))
+        }
+        messagesByThread[threadID] = list
+    }
+
+    // MARK: - Approvals
+
     func simulateApproval() {
         let iso = ISO8601DateFormatter()
-        let tid = activeThread?.id ?? "thr_01_auth"
-        if let client = daemonClient {
+        let tid = activeThread?.id ?? (isScreenshotMode ? "thr_01_auth" : (threads.first?.id ?? ""))
+        if let client = daemonClient, !isScreenshotMode {
             Task {
                 do {
                     let reg = try await client.registerApproval(
@@ -434,7 +1123,11 @@ final class WorkbenchStore {
                         riskLevel: "high",
                         ttlSeconds: 45
                     )
-                    self.approvals.insert(reg, at: 0)
+                    if let idx = self.approvals.firstIndex(where: { $0.id == reg.id }) {
+                        self.approvals[idx] = reg
+                    } else {
+                        self.approvals.insert(reg, at: 0)
+                    }
                     try? await self.notifier.notifyApprovalArrival(reg, localeIdentifier: self.effectiveLocale)
                 } catch {
                     self.reportError(error)
@@ -461,7 +1154,7 @@ final class WorkbenchStore {
 
     func resolveApproval(_ record: ApprovalRecord, allow: Bool) {
         Task {
-            if let client = daemonClient, !record.id.hasPrefix("apr_demo_") {
+            if let client = daemonClient, !isScreenshotMode, !record.id.hasPrefix("apr_demo_") {
                 do {
                     let resolved: ApprovalRecord
                     if allow && touchIDForHighRisk && record.riskLevel.lowercased() == "high" {
@@ -504,15 +1197,70 @@ final class WorkbenchStore {
         }
     }
 
-    private func applyResolvedApproval(_ resolved: ApprovalRecord) {
-        if let idx = approvals.firstIndex(where: { $0.id == resolved.id }) {
-            approvals[idx] = resolved
+    private func normalizedResolvedDecision(state: String?, decision: String?) -> String {
+        let raw = (state?.isEmpty == false ? state : decision) ?? ""
+        switch raw {
+        case "approved": return "approved"
+        case "expired": return "denied_timeout"
+        case "denied": return "denied_by_user"
+        case "denied_by_user", "denied_timeout", "cancelled_by_user": return raw
+        default: return raw.isEmpty ? "denied_by_user" : raw
         }
-        if let tIdx = threads.firstIndex(where: { $0.id == resolved.threadID }),
+    }
+
+    private func rebuildApproval(_ old: ApprovalRecord, decision: String?, actor: String?, reason: String?) -> ApprovalRecord {
+        ApprovalRecord(
+            id: old.id,
+            threadID: old.threadID,
+            turnID: old.turnID,
+            toolName: old.toolName,
+            targetPath: old.targetPath,
+            command: old.command,
+            riskLevel: old.riskLevel,
+            decision: decision ?? old.decision,
+            actor: actor ?? old.actor,
+            reason: reason ?? old.reason,
+            createdAt: old.createdAt,
+            expiresAt: old.expiresAt
+        )
+    }
+
+    private func applyResolvedApproval(_ resolved: ApprovalRecord) {
+        let normalized = rebuildApproval(
+            resolved,
+            decision: normalizedResolvedDecision(state: nil, decision: resolved.decision),
+            actor: resolved.actor,
+            reason: resolved.reason
+        )
+        if let idx = approvals.firstIndex(where: { $0.id == normalized.id }) {
+            approvals[idx] = normalized
+        } else {
+            approvals.append(normalized)
+        }
+        if let tIdx = threads.firstIndex(where: { $0.id == normalized.threadID }),
            threads[tIdx].status == .approvalPending
         {
-            threads[tIdx].status = resolved.decision == "approved" ? .running : .idle
+            threads[tIdx].status = normalized.decision == "approved" ? .running : .idle
         }
+        if !isScreenshotMode, let tid = activeThread?.id, tid == normalized.threadID {
+            Task { await refreshDiff(threadID: tid) }
+        }
+    }
+
+    private func applyResolvedApprovalFields(id: String, state: String?, decision: String?, actor: String?, reason: String?) {
+        guard let idx = approvals.firstIndex(where: { $0.id == id }) else {
+            if !isScreenshotMode {
+                Task { await refreshApprovals() }
+            }
+            return
+        }
+        let updated = rebuildApproval(
+            approvals[idx],
+            decision: normalizedResolvedDecision(state: state, decision: decision),
+            actor: actor,
+            reason: reason
+        )
+        applyResolvedApproval(updated)
     }
 
     func remainingTTLSeconds(for record: ApprovalRecord) -> Int {
@@ -525,44 +1273,108 @@ final class WorkbenchStore {
         return max(0, Int(ceil(expDate.timeIntervalSince(nowTick))))
     }
 
+    // MARK: - Threads & Turns
+
     func createThread(title: String, driver: CLIDriver, worktreeEnabled: Bool, branch: String) {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        let tid = "thr_\(UUID().uuidString.prefix(8).lowercased())"
-        let wtBranch = worktreeEnabled ? (branch.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "wt/\(tid)" : branch) : nil
-        let thread = AgentThread(
-            id: tid,
-            projectID: activeProjectID,
-            title: trimmed,
-            driver: driver,
-            status: .idle,
-            worktreeEnabled: worktreeEnabled,
-            worktreeBranch: wtBranch,
-            enforcedByOneAgent: driver.enforcedByOneAgent
-        )
-        threads.insert(thread, at: 0)
-        messagesByThread[tid] = [
-            ConversationMessage(
-                id: "msg_\(UUID().uuidString.prefix(6))",
-                role: .system,
-                text: "driver=\(driver.rawValue)\(wtBranch.map { " · worktree=\($0)" } ?? "")",
-                toolSteps: [],
-                codeFilename: nil,
-                codeLanguage: nil,
-                codeBody: nil,
-                timestamp: currentTimeString()
-            ),
-        ]
-        activeThreadID = tid
-        showNewThreadSheet = false
+        let branchTrimmed = branch.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        if isScreenshotMode {
+            let tid = "thr_\(UUID().uuidString.prefix(8).lowercased())"
+            let wtBranch = worktreeEnabled ? (branchTrimmed.isEmpty ? "wt/\(tid)" : branchTrimmed) : nil
+            let thread = AgentThread(
+                id: tid,
+                projectID: activeProjectID,
+                title: trimmed,
+                driver: driver,
+                status: .idle,
+                worktreeEnabled: worktreeEnabled,
+                worktreeBranch: wtBranch,
+                enforcedByOneAgent: driver.enforcedByOneAgent
+            )
+            threads.insert(thread, at: 0)
+            messagesByThread[tid] = [
+                ConversationMessage(
+                    id: "msg_\(UUID().uuidString.prefix(6))",
+                    role: .system,
+                    text: "driver=\(driver.rawValue)\(wtBranch.map { " · worktree=\($0)" } ?? "")",
+                    toolSteps: [],
+                    codeFilename: nil,
+                    codeLanguage: nil,
+                    codeBody: nil,
+                    timestamp: currentTimeString()
+                ),
+            ]
+            activeThreadID = tid
+            showNewThreadSheet = false
+            return
+        }
+
+        guard let client = daemonClient else {
+            reportError(IPCError.eof)
+            return
+        }
+        let projectID = activeProjectID
+        Task {
+            do {
+                let info = try await client.createThread(
+                    projectID: projectID,
+                    title: trimmed,
+                    driverID: driver.rawValue,
+                    worktreeEnabled: worktreeEnabled,
+                    branch: branchTrimmed
+                )
+                let thread = AgentThread(info: info, fallbackProjectID: projectID)
+                if let idx = self.threads.firstIndex(where: { $0.id == thread.id }) {
+                    self.threads[idx] = thread
+                } else {
+                    self.threads.insert(thread, at: 0)
+                }
+                self.activeProjectID = thread.projectID
+                self.activeThreadID = thread.id
+                self.showNewThreadSheet = false
+                self.messagesByThread[thread.id] = []
+                await self.refreshDiff(threadID: thread.id)
+            } catch {
+                self.reportError(error)
+            }
+        }
     }
 
     func sendPrompt() {
         let text = draftPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, let tid = activeThread?.id else { return }
-        flushMessagesBatch(threadID: tid, newMessages: [
+        guard !text.isEmpty, let thread = activeThread else { return }
+        let tid = thread.id
+
+        if isScreenshotMode {
+            flushMessagesBatch(threadID: tid, newMessages: [
+                ConversationMessage(
+                    id: "msg_\(UUID().uuidString.prefix(6))",
+                    role: .user,
+                    text: text,
+                    toolSteps: [],
+                    codeFilename: nil,
+                    codeLanguage: nil,
+                    codeBody: nil,
+                    timestamp: currentTimeString()
+                ),
+            ])
+            draftPrompt = ""
+            return
+        }
+
+        guard let client = daemonClient else {
+            reportError(IPCError.eof)
+            return
+        }
+        draftPrompt = ""
+        let localID = "local_user_\(UUID().uuidString.prefix(8))"
+        let previousStatus = threads.first(where: { $0.id == tid })?.status
+        pendingLocalUserMessageIDs[tid] = localID
+        messagesByThread[tid, default: []].append(
             ConversationMessage(
-                id: "msg_\(UUID().uuidString.prefix(6))",
+                id: localID,
                 role: .user,
                 text: text,
                 toolSteps: [],
@@ -570,9 +1382,49 @@ final class WorkbenchStore {
                 codeLanguage: nil,
                 codeBody: nil,
                 timestamp: currentTimeString()
-            ),
-        ])
-        draftPrompt = ""
+            )
+        )
+        if let idx = threads.firstIndex(where: { $0.id == tid }) {
+            threads[idx].status = .running
+        }
+        let driverID = thread.driver.rawValue
+        Task {
+            do {
+                let res = try await client.startTurn(threadID: tid, prompt: text, driverID: driverID)
+                // A very fast turn may complete before this response continuation runs; do not
+                // resurrect the Stop button for an already-completed turn.
+                if self.activeTurnIDs[tid] == nil && !self.completedTurnIDs.contains(res.turnID) {
+                    self.activeTurnIDs[tid] = res.turnID
+                }
+            } catch {
+                if self.pendingLocalUserMessageIDs[tid] == localID {
+                    self.pendingLocalUserMessageIDs.removeValue(forKey: tid)
+                    self.messagesByThread[tid]?.removeAll { $0.id == localID }
+                }
+                if let idx = self.threads.firstIndex(where: { $0.id == tid }), self.threads[idx].status == .running {
+                    self.threads[idx].status = previousStatus ?? .idle
+                }
+                self.reportError(error)
+            }
+        }
+    }
+
+    func cancelActiveTurn() {
+        guard let tid = activeThread?.id else { return }
+        if isScreenshotMode {
+            if let idx = threads.firstIndex(where: { $0.id == tid }) {
+                threads[idx].status = .idle
+            }
+            return
+        }
+        guard let client = daemonClient else { return }
+        Task {
+            do {
+                _ = try await client.cancelTurn(threadID: tid)
+            } catch {
+                self.reportError(error)
+            }
+        }
     }
 
     /// Applies a batch of streaming or user messages to the active thread while timing UI flush overhead in Debug mode.
@@ -631,9 +1483,10 @@ final class WorkbenchStore {
     }
 
     func revealPath(_ relativePath: String) {
-        let basePath = projects.first(where: { $0.id == activeProjectID })?.rootPath ?? FileManager.default.currentDirectoryPath
+        let basePath = activeThread?.worktreePath
+            ?? (activeProject?.rootPath ?? FileManager.default.currentDirectoryPath)
         let fullURL = URL(fileURLWithPath: basePath).appendingPathComponent(relativePath)
-        if let client = daemonClient {
+        if let client = daemonClient, !isScreenshotMode {
             Task {
                 do {
                     let safePath = try await client.validateOpenPath(rootDir: basePath, targetPath: fullURL.path)

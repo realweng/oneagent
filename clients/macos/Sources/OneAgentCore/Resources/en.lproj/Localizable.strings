@@ -117,3 +117,25 @@
 "error.ERR_METHOD_NOT_FOUND" = "Unsupported daemon RPC method.";
 "error.ERR_INTERNAL" = "Internal daemon error occurred.";
 "error.unknown" = "Operation failed: %@";
+
+"sidebar.add_workspace" = "Add Workspace";
+"chat.cancel" = "Stop";
+"approvals.empty" = "No approval requests";
+"approval.decision.approved" = "Approved";
+"approval.decision.denied_by_user" = "Denied";
+"approval.decision.denied_timeout" = "Expired";
+"approval.decision.cancelled_by_user" = "Cancelled";
+"worktrees.empty" = "No worktrees yet";
+"error.ERR_DRIVER_UNAVAILABLE" = "The selected agent driver is not available on this machine.";
+"error.ERR_TURN_RUNNING" = "A turn is already running for this thread.";
+"error.ERR_NOT_FOUND" = "The requested resource was not found.";
+"error.ERR_CONFLICT" = "The operation conflicts with the current state.";
+"error.ERR_WORKTREE_CONFLICT" = "Worktree merge conflict detected; the merge was aborted safely.";
+"error.ERR_WORKTREE_GIT" = "Git worktree operation failed.";
+"error.ERR_ADAPTER_CHECKSUM_MISMATCH" = "Hot-patch adapter checksum mismatch; fell back to built-in driver.";
+"error.ERR_SKILL_HASH_MISMATCH" = "Skill lock hash mismatch; drifted skill files were blocked.";
+"approval.decision.denied" = "Denied";
+"approval.decision.expired" = "Expired";
+"error.ERR_CANCELLED" = "The request was cancelled.";
+"error.ERR_TIMEOUT" = "The request timed out.";
+"error.ERR_CONNECTION_CLOSED" = "The daemon connection was closed.";
