@@ -1,0 +1,122 @@
+package storage
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sync"
+
+	_ "modernc.org/sqlite"
+)
+
+// Store manages the hybrid persistence layer: small WAL SQLite control.db + per-Thread NDJSON logs.
+type Store struct {
+	dataDir string
+	dbPath  string
+	writer  *sql.DB
+	reader  *sql.DB
+	writeMu sync.Mutex
+	events  *EventLogStore
+}
+
+// Open initializes control.db with v3.0 WAL PRAGMAs and prepares the events/ directory.
+func Open(ctx context.Context, dataDir string) (*Store, error) {
+	if err := os.MkdirAll(dataDir, 0o700); err != nil {
+		return nil, fmt.Errorf("mkdir data dir: %w", err)
+	}
+	eventsDir := filepath.Join(dataDir, "events")
+	if err := os.MkdirAll(eventsDir, 0o700); err != nil {
+		return nil, fmt.Errorf("mkdir events dir: %w", err)
+	}
+	dbPath := filepath.Join(dataDir, "control.db")
+
+	writer, err := openPool(ctx, dbPath, 1)
+	if err != nil {
+		return nil, fmt.Errorf("open writer pool: %w", err)
+	}
+	if err := migrate(ctx, writer, dbPath); err != nil {
+		_ = writer.Close()
+		return nil, err
+	}
+	reader, err := openPool(ctx, dbPath, 2)
+	if err != nil {
+		_ = writer.Close()
+		return nil, fmt.Errorf("open reader pool: %w", err)
+	}
+
+	return &Store{
+		dataDir: dataDir,
+		dbPath:  dbPath,
+		writer:  writer,
+		reader:  reader,
+		events:  NewEventLogStore(eventsDir),
+	}, nil
+}
+
+func openPool(ctx context.Context, dbPath string, maxOpen int) (*sql.DB, error) {
+	dsn := fmt.Sprintf("file:%s?_pragma=busy_timeout(5000)&_pragma=foreign_keys(ON)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)&_pragma=cache_size(-1000)&_pragma=wal_autocheckpoint(1000)", filepath.ToSlash(dbPath))
+	db, err := sql.Open("sqlite", dsn)
+	if err != nil {
+		return nil, err
+	}
+	db.SetMaxOpenConns(maxOpen)
+	db.SetMaxIdleConns(maxOpen)
+	if err := db.PingContext(ctx); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
+	return db, nil
+}
+
+// Close closes both writer and reader SQLite pools.
+func (s *Store) Close() error {
+	var err1, err2 error
+	if s.reader != nil {
+		err1 = s.reader.Close()
+	}
+	if s.writer != nil {
+		err2 = s.writer.Close()
+	}
+	if err1 != nil {
+		return err1
+	}
+	return err2
+}
+
+// Writer returns the single-writer database handle (serialize calls with WithWriteTx).
+func (s *Store) Writer() *sql.DB { return s.writer }
+
+// Reader returns the read-only connection pool.
+func (s *Store) Reader() *sql.DB { return s.reader }
+
+// Events returns the per-Thread append-only NDJSON event log store.
+func (s *Store) Events() *EventLogStore { return s.events }
+
+// DBPath returns the path to control.db.
+func (s *Store) DBPath() string { return s.dbPath }
+
+// WithWriteTx runs fn inside an explicit BEGIN IMMEDIATE transaction on the single writer connection.
+func (s *Store) WithWriteTx(ctx context.Context, fn func(conn *sql.Conn) error) error {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+
+	conn, err := s.writer.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+
+	if _, err := conn.ExecContext(ctx, `BEGIN IMMEDIATE;`); err != nil {
+		return fmt.Errorf("begin immediate: %w", err)
+	}
+	if err := fn(conn); err != nil {
+		_, _ = conn.ExecContext(context.Background(), `ROLLBACK;`)
+		return err
+	}
+	if _, err := conn.ExecContext(ctx, `COMMIT;`); err != nil {
+		return fmt.Errorf("commit: %w", err)
+	}
+	return nil
+}
