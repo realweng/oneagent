@@ -1,0 +1,107 @@
+syntax = "proto3";
+
+package oneagent.v1;
+
+option go_package = "oneagent/internal/proto/v1;oneagentv1";
+
+message DriverInfo {
+  string driver_id = 1;
+  string display_name = 2;
+  string mode = 3; // "native_acp" | "internal_adapter" | "hotpatch_adapter" | "custom_acp"
+  string executable_path = 4;
+  repeated string arguments = 5;
+  string cli_version = 6;
+  bool enabled = 7;
+  bool ready = 8;
+  bool supports_permission_interception = 9;
+  bool supports_mcp_injection = 10;
+  string diagnostic_message = 11;
+  int64 checked_at_ms = 12;
+}
+
+message McpServerConfig {
+  string id = 1;
+  string name = 2;
+  string transport = 3; // "stdio"
+  string command = 4;
+  repeated string args = 5;
+  map<string, string> env = 6;
+  bool enabled = 7;
+}
+
+message McpTokenSummary {
+  string id = 1;
+  string name = 2;
+  repeated string allowed_repo_paths = 3;
+  uint32 max_depth = 4;
+  uint32 max_turns = 5;
+  uint32 run_ttl_sec = 6;
+  uint32 approval_ttl_sec = 7;
+  bool read_only = 8;
+  int64 revoked_at_ms = 9;
+  int64 expires_at_ms = 10;
+  int64 created_at_ms = 11;
+}
+
+message ListDriversRequest {}
+message ListDriversResponse { repeated DriverInfo drivers = 1; }
+
+message SaveCustomDriverRequest { DriverInfo driver = 1; }
+message SaveCustomDriverResponse { DriverInfo driver = 1; }
+
+message RunDriverDoctorRequest {
+  string driver_id = 1; // empty = all drivers
+}
+message RunDriverDoctorResponse { repeated DriverInfo drivers = 1; }
+
+message ListMcpServersRequest {}
+message ListMcpServersResponse { repeated McpServerConfig servers = 1; }
+
+message SaveMcpServerRequest { McpServerConfig server = 1; }
+message SaveMcpServerResponse { McpServerConfig server = 1; }
+
+message DeleteMcpServerRequest { string id = 1; }
+message DeleteMcpServerResponse { bool ok = 1; }
+
+message IssueMcpTokenRequest {
+  string name = 1;
+  repeated string allowed_repo_paths = 2;
+  uint32 max_depth = 3;
+  uint32 max_turns = 4;
+  uint32 run_ttl_sec = 5;
+  uint32 approval_ttl_sec = 6;
+  bool read_only = 7;
+  int64 expires_at_ms = 8;
+}
+message IssueMcpTokenResponse {
+  McpTokenSummary token = 1;
+  string plaintext_token = 2; // returned once at issuance
+}
+
+message RevokeMcpTokenRequest { string token_id = 1; }
+message RevokeMcpTokenResponse { bool ok = 1; }
+
+message GetSettingsRequest {}
+message GetSettingsResponse { map<string, string> values_json = 1; }
+
+message UpdateSettingsRequest { map<string, string> values_json = 1; }
+message UpdateSettingsResponse { map<string, string> values_json = 1; }
+
+message GetDiagnosticsRequest {}
+message GetDiagnosticsResponse {
+  string daemon_version = 1;
+  uint32 active_turns = 2;
+  uint32 pending_approvals = 3;
+  uint64 control_db_bytes = 4;
+  uint64 event_logs_bytes = 5;
+}
+
+message SubscribeInspectRequest { string filter = 1; }
+message SubscribeInspectResponse { bool subscribed = 1; }
+
+message ImportLegacyStateRequest { string legacy_state_json = 1; }
+message ImportLegacyStateResponse {
+  uint32 imported_threads = 1;
+  uint32 imported_servers = 2;
+  uint32 imported_settings = 3;
+}

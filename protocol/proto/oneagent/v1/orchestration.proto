@@ -1,0 +1,99 @@
+syntax = "proto3";
+
+package oneagent.v1;
+
+option go_package = "oneagent/internal/proto/v1;oneagentv1";
+
+message DiffFile {
+  string path = 1;
+  string status = 2;
+  int32 additions = 3;
+  int32 deletions = 4;
+  string unified_diff = 5;
+  bool truncated = 6;
+}
+
+message ApprovalRequest {
+  string id = 1;
+  string turn_id = 2;
+  string thread_id = 3;
+  string driver_id = 4;
+  string tool_name = 5;
+  string action_summary = 6;
+  string target_path = 7;
+  string raw_payload_json = 8;
+  string state = 9;
+  int64 expires_at_ms = 10;
+  string resolved_by = 11;
+  int64 created_at_ms = 12;
+  int64 resolved_at_ms = 13;
+}
+
+message GetThreadDiffRequest {
+  string thread_id = 1;
+  string file_path = 2;
+}
+message GetThreadDiffResponse {
+  repeated DiffFile files = 1;
+  bool lazy_paginated = 2;
+}
+
+message AddInlineCommentRequest {
+  string thread_id = 1;
+  string file_path = 2;
+  uint32 line = 3;
+  string body = 4;
+}
+message AddInlineCommentResponse { string comment_id = 1; }
+
+message MergeWorktreeRequest {
+  string thread_id = 1;
+  string target_branch = 2;
+}
+message MergeWorktreeResponse {
+  bool merged = 1;
+  repeated string conflict_files = 2;
+  bool base_head_drifted = 3;
+}
+
+message CleanupWorktreeRequest {
+  string thread_id = 1;
+  bool force_dirty = 2;
+}
+message CleanupWorktreeResponse { bool ok = 1; }
+
+message ListApprovalsRequest {
+  string state_filter = 1;
+}
+message ListApprovalsResponse { repeated ApprovalRequest approvals = 1; }
+
+message ResolveApprovalRequest {
+  string approval_id = 1;
+  string decision = 2; // "approved" | "denied_by_user"
+  string resolved_by = 3;
+}
+message ResolveApprovalResponse { ApprovalRequest approval = 1; }
+
+message DispatchTaskRequest {
+  string driver_id = 1;
+  string workspace_path = 2;
+  string prompt = 3;
+  bool create_worktree = 4;
+  bool read_only = 5;
+}
+message DispatchTaskResponse {
+  string run_id = 1;
+  string thread_id = 2;
+  string turn_id = 3;
+  string trace_id = 4;
+}
+
+message GetTaskStatusRequest { string run_id = 1; }
+message GetTaskStatusResponse {
+  string run_id = 1;
+  string thread_id = 2;
+  string turn_id = 3;
+  string state = 4;
+  string pending_approval_id = 5;
+  string summary = 6;
+}

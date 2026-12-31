@@ -1,0 +1,138 @@
+syntax = "proto3";
+
+package oneagent.v1;
+
+option go_package = "oneagent/internal/proto/v1;oneagentv1";
+
+import "oneagent/v1/session.proto";
+import "oneagent/v1/orchestration.proto";
+import "oneagent/v1/registry.proto";
+
+enum ErrorCode {
+  ERROR_CODE_UNSPECIFIED = 0;
+  ERROR_CODE_UNAUTHENTICATED = 1;
+  ERROR_CODE_PERMISSION_DENIED = 2;
+  ERROR_CODE_NOT_FOUND = 3;
+  ERROR_CODE_INVALID_ARGUMENT = 4;
+  ERROR_CODE_RESOURCE_EXHAUSTED = 5;
+  ERROR_CODE_CONFLICT = 6;
+  ERROR_CODE_PRECONDITION_FAILED = 7;
+  ERROR_CODE_INTERNAL = 8;
+}
+
+message RpcError {
+  ErrorCode code = 1;
+  string message = 2;
+  map<string, string> details = 3;
+}
+
+message WsAuthRequest {
+  string ws_token = 1;
+  string client_instance_id = 2;
+}
+
+message WsAuthResponse {
+  bool authenticated = 1;
+  string daemon_version = 2;
+  int64 server_time_ms = 3;
+}
+
+message EventStreamDelta {
+  string thread_id = 1;
+  string turn_id = 2;
+  uint64 seq = 3;
+  string kind = 4;
+  int64 ts_ms = 5;
+  string payload_json = 6;
+}
+
+message ApprovalEvent {
+  ApprovalRequest approval = 1;
+}
+
+message TurnStateEvent {
+  string thread_id = 1;
+  string turn_id = 2;
+  string state = 3;
+  int64 ts_ms = 4;
+  string reason = 5;
+}
+
+message Envelope {
+  uint64 request_id = 1;
+  string trace_id = 2;
+  oneof body {
+    WsAuthRequest ws_auth_request = 10;
+    WsAuthResponse ws_auth_response = 11;
+    RpcError rpc_error = 12;
+    EventStreamDelta event_stream_delta = 13;
+    ApprovalEvent approval_event = 14;
+    TurnStateEvent turn_state_event = 15;
+
+    // Session & Project RPCs (9)
+    ListProjectsRequest list_projects_request = 20;
+    ListProjectsResponse list_projects_response = 21;
+    RegisterProjectRequest register_project_request = 22;
+    RegisterProjectResponse register_project_response = 23;
+    ListThreadsRequest list_threads_request = 24;
+    ListThreadsResponse list_threads_response = 25;
+    CreateThreadRequest create_thread_request = 26;
+    CreateThreadResponse create_thread_response = 27;
+    ArchiveThreadRequest archive_thread_request = 28;
+    ArchiveThreadResponse archive_thread_response = 29;
+    RestoreThreadRequest restore_thread_request = 30;
+    RestoreThreadResponse restore_thread_response = 31;
+    SendPromptRequest send_prompt_request = 32;
+    SendPromptResponse send_prompt_response = 33;
+    CancelTurnRequest cancel_turn_request = 34;
+    CancelTurnResponse cancel_turn_response = 35;
+    GetThreadEventsRequest get_thread_events_request = 36;
+    GetThreadEventsResponse get_thread_events_response = 37;
+
+    // Diff, Worktree, Approval & Dispatch RPCs (8)
+    GetThreadDiffRequest get_thread_diff_request = 40;
+    GetThreadDiffResponse get_thread_diff_response = 41;
+    AddInlineCommentRequest add_inline_comment_request = 42;
+    AddInlineCommentResponse add_inline_comment_response = 43;
+    MergeWorktreeRequest merge_worktree_request = 44;
+    MergeWorktreeResponse merge_worktree_response = 45;
+    CleanupWorktreeRequest cleanup_worktree_request = 46;
+    CleanupWorktreeResponse cleanup_worktree_response = 47;
+    ListApprovalsRequest list_approvals_request = 48;
+    ListApprovalsResponse list_approvals_response = 49;
+    ResolveApprovalRequest resolve_approval_request = 50;
+    ResolveApprovalResponse resolve_approval_response = 51;
+    DispatchTaskRequest dispatch_task_request = 52;
+    DispatchTaskResponse dispatch_task_response = 53;
+    GetTaskStatusRequest get_task_status_request = 54;
+    GetTaskStatusResponse get_task_status_response = 55;
+
+    // Drivers, MCP, Tokens, Settings & Diagnostics RPCs (13)
+    ListDriversRequest list_drivers_request = 60;
+    ListDriversResponse list_drivers_response = 61;
+    SaveCustomDriverRequest save_custom_driver_request = 62;
+    SaveCustomDriverResponse save_custom_driver_response = 63;
+    RunDriverDoctorRequest run_driver_doctor_request = 64;
+    RunDriverDoctorResponse run_driver_doctor_response = 65;
+    ListMcpServersRequest list_mcp_servers_request = 66;
+    ListMcpServersResponse list_mcp_servers_response = 67;
+    SaveMcpServerRequest save_mcp_server_request = 68;
+    SaveMcpServerResponse save_mcp_server_response = 69;
+    DeleteMcpServerRequest delete_mcp_server_request = 70;
+    DeleteMcpServerResponse delete_mcp_server_response = 71;
+    IssueMcpTokenRequest issue_mcp_token_request = 72;
+    IssueMcpTokenResponse issue_mcp_token_response = 73;
+    RevokeMcpTokenRequest revoke_mcp_token_request = 74;
+    RevokeMcpTokenResponse revoke_mcp_token_response = 75;
+    GetSettingsRequest get_settings_request = 76;
+    GetSettingsResponse get_settings_response = 77;
+    UpdateSettingsRequest update_settings_request = 78;
+    UpdateSettingsResponse update_settings_response = 79;
+    GetDiagnosticsRequest get_diagnostics_request = 80;
+    GetDiagnosticsResponse get_diagnostics_response = 81;
+    SubscribeInspectRequest subscribe_inspect_request = 82;
+    SubscribeInspectResponse subscribe_inspect_response = 83;
+    ImportLegacyStateRequest import_legacy_state_request = 84;
+    ImportLegacyStateResponse import_legacy_state_response = 85;
+  }
+}
