@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net"
+	"os"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -85,5 +86,112 @@ func TestIPCServerAuthAndConcurrency(t *testing.T) {
 	cancel()
 	if err := <-done; err != nil {
 		t.Fatalf("Serve exit error: %v", err)
+	}
+}
+
+func TestEventsSubscribePushFilterAndFullDuplex(t *testing.T) {
+	dir, err := os.MkdirTemp("/tmp", "oa-push-")
+	if err != nil {
+		t.Fatalf("MkdirTemp: %v", err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	tok := "push-test-token"
+	srv := NewIPCServer(tok)
+	srv.Handle("trace.echo", func(ctx context.Context, params json.RawMessage) (any, *RPCErrorObj) {
+		return map[string]any{"ok": true}, nil
+	})
+	srv.Handle("events.subscribe", func(ctx context.Context, params json.RawMessage) (any, *RPCErrorObj) {
+		sub, ok := SubscriptionFromContext(ctx)
+		if !ok {
+			return nil, &RPCErrorObj{Code: CodeInternalError, ErrorCode: ErrCodeInternal, Message: "no sub"}
+		}
+		var p struct {
+			ThreadID string   `json:"thread_id"`
+			Topics   []string `json:"topics"`
+		}
+		_ = json.Unmarshal(params, &p)
+		sub.SetFilter(p.ThreadID, p.Topics)
+		return map[string]any{"subscribed": true}, nil
+	})
+	sockPath := filepath.Join(dir, "push.sock")
+	ln, err := ListenUnix(sockPath)
+	if err != nil {
+		t.Fatalf("ListenUnix: %v", err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() { _ = srv.Serve(ctx, ln) }()
+
+	cliA, err := DialUnix(sockPath, tok)
+	if err != nil {
+		t.Fatalf("DialUnix A: %v", err)
+	}
+	defer cliA.Close()
+	cliB, err := DialUnix(sockPath, tok)
+	if err != nil {
+		t.Fatalf("DialUnix B: %v", err)
+	}
+	defer cliB.Close()
+
+	evA, err := cliA.Subscribe(ctx, nil, "thr_a")
+	if err != nil {
+		t.Fatalf("Subscribe A: %v", err)
+	}
+	evB, err := cliB.Subscribe(ctx, []string{"approval.created"}, "thr_b")
+	if err != nil {
+		t.Fatalf("Subscribe B: %v", err)
+	}
+
+	srv.Publish(PushEvent{Event: "turn.delta", ThreadID: "thr_a", TraceID: "trace_a", Data: map[string]any{"text": "hi"}})
+	srv.Publish(PushEvent{Event: "turn.delta", ThreadID: "thr_b", TraceID: "trace_b"}) // filtered out for B (topic)
+	srv.Publish(PushEvent{Event: "approval.created", ThreadID: "thr_b", TraceID: "trace_b", Data: map[string]any{"id": "apr_1"}})
+	srv.Publish(PushEvent{Event: "turn.delta", ThreadID: "thr_c"}) // filtered out for both
+
+	gotA := make([]PushEvent, 0, 2)
+	deadline := time.After(3 * time.Second)
+	for len(gotA) < 1 {
+		select {
+		case ev := <-evA:
+			gotA = append(gotA, ev)
+		case <-deadline:
+			t.Fatalf("timed out waiting for client A event")
+		}
+	}
+	if gotA[0].Event != "turn.delta" || gotA[0].ThreadID != "thr_a" || gotA[0].TraceID != "trace_a" {
+		t.Fatalf("unexpected event A: %+v", gotA[0])
+	}
+	if data, ok := gotA[0].Data.(map[string]any); !ok || data["text"] != "hi" {
+		t.Fatalf("unexpected event A data: %#v", gotA[0].Data)
+	}
+
+	deadline = time.After(3 * time.Second)
+	var gotB PushEvent
+	for {
+		select {
+		case ev := <-evB:
+			gotB = ev
+			goto haveB
+		case <-deadline:
+			t.Fatalf("timed out waiting for client B event")
+		}
+	}
+haveB:
+	if gotB.Event != "approval.created" || gotB.ThreadID != "thr_b" {
+		t.Fatalf("unexpected event B: %+v", gotB)
+	}
+	// Ensure no stray events were delivered to A within a short window.
+	select {
+	case stray := <-evA:
+		t.Fatalf("client A received unexpected extra event: %+v", stray)
+	case <-time.After(100 * time.Millisecond):
+	}
+
+	// Full-duplex: a normal RPC call must succeed while push writer is active.
+	var out map[string]any
+	if err := cliA.Call("trace.echo", map[string]any{"x": 1}, &out); err != nil {
+		t.Fatalf("Call while subscribed: %v", err)
+	}
+	if out["ok"] != true {
+		t.Fatalf("unexpected echo: %+v", out)
 	}
 }

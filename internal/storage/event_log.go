@@ -128,6 +128,45 @@ func (e *EventLogStore) emitAppendDiag(ctx context.Context, start time.Time, byt
 	diag.RecordEvent(ctx, "storage", "event_log.append", attrs...)
 }
 
+// LastSeq returns the highest event seq persisted in the thread's NDJSON log (0 if none).
+func (e *EventLogStore) LastSeq(threadID string) (uint64, error) {
+	p, err := e.filePath(threadID)
+	if err != nil {
+		return 0, err
+	}
+	l := e.threadLock(threadID)
+	l.Lock()
+	defer l.Unlock()
+	f, err := os.Open(p)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return 0, nil
+		}
+		return 0, err
+	}
+	defer f.Close()
+	var maxSeq uint64
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 64*1024), MaxEventPayloadBytes+64*1024)
+	for sc.Scan() {
+		raw := sc.Bytes()
+		if len(raw) == 0 {
+			continue
+		}
+		var rec EventRecord
+		if err := json.Unmarshal(raw, &rec); err != nil {
+			continue
+		}
+		if rec.Seq > maxSeq {
+			maxSeq = rec.Seq
+		}
+	}
+	if err := sc.Err(); err != nil {
+		return 0, err
+	}
+	return maxSeq, nil
+}
+
 // ReadAfter returns up to limit events with seq > afterSeq and whether more exist.
 func (e *EventLogStore) ReadAfter(threadID string, afterSeq uint64, limit int) ([]EventRecord, bool, error) {
 	p, err := e.filePath(threadID)

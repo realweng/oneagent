@@ -49,20 +49,40 @@ type ApprovalRecord struct {
 }
 
 type pendingEntry struct {
-	rec ApprovalRecord
-	ch  chan ApprovalRecord
+	rec       ApprovalRecord
+	ch        chan ApprovalRecord
+	ephemeral bool
 }
 
 // ApprovalEngine enforces Fail-Closed human approval with bounded TTLs.
 type ApprovalEngine struct {
-	mu      sync.Mutex
-	entries map[string]*pendingEntry
+	mu       sync.Mutex
+	entries  map[string]*pendingEntry
+	resolved map[string]ApprovalRecord // bounded tombstones so repeat resolves report ERR_APPROVAL_FINALIZED
 }
+
+const maxResolvedTombstones = 1024
 
 func NewApprovalEngine() *ApprovalEngine {
 	return &ApprovalEngine{
-		entries: make(map[string]*pendingEntry),
+		entries:  make(map[string]*pendingEntry),
+		resolved: make(map[string]ApprovalRecord),
 	}
+}
+
+func (e *ApprovalEngine) rememberResolvedLocked(rec ApprovalRecord) {
+	if e.resolved == nil {
+		e.resolved = make(map[string]ApprovalRecord)
+	}
+	if len(e.resolved) >= maxResolvedTombstones {
+		for id := range e.resolved {
+			delete(e.resolved, id)
+			if len(e.resolved) < maxResolvedTombstones/2 {
+				break
+			}
+		}
+	}
+	e.resolved[rec.ID] = rec
 }
 
 // Register creates a pending approval without blocking (used by daemon RPC / async gates).
@@ -72,6 +92,16 @@ func (e *ApprovalEngine) Register(rec ApprovalRecord, ttl time.Duration) Approva
 
 // RegisterContext creates a pending approval and records diagnostic timing under ctx's trace_id.
 func (e *ApprovalEngine) RegisterContext(ctx context.Context, rec ApprovalRecord, ttl time.Duration) ApprovalRecord {
+	return e.registerInternal(ctx, rec, ttl, false)
+}
+
+// RegisterEphemeralContext registers an approval that has no Wait consumer (daemon RPC gates).
+// Its entry is dropped from the in-memory table as soon as it is resolved or expires.
+func (e *ApprovalEngine) RegisterEphemeralContext(ctx context.Context, rec ApprovalRecord, ttl time.Duration) ApprovalRecord {
+	return e.registerInternal(ctx, rec, ttl, true)
+}
+
+func (e *ApprovalEngine) registerInternal(ctx context.Context, rec ApprovalRecord, ttl time.Duration, ephemeral bool) ApprovalRecord {
 	end := diag.StartSpan(ctx, "orchestrator", "approval.register")
 	if rec.ID == "" {
 		rec.ID = id.New(id.PrefixApproval)
@@ -89,8 +119,9 @@ func (e *ApprovalEngine) RegisterContext(ctx context.Context, rec ApprovalRecord
 
 	e.mu.Lock()
 	e.entries[rec.ID] = &pendingEntry{
-		rec: rec,
-		ch:  make(chan ApprovalRecord, 1),
+		rec:       rec,
+		ch:        make(chan ApprovalRecord, 1),
+		ephemeral: ephemeral,
 	}
 	e.mu.Unlock()
 	end(
@@ -103,12 +134,38 @@ func (e *ApprovalEngine) RegisterContext(ctx context.Context, rec ApprovalRecord
 // Request blocks until the approval is resolved or ttl/ctx expires.
 // Fail-Closed: timeout or cancellation always returns DecisionExpired/DecisionDenied.
 func (e *ApprovalEngine) Request(ctx context.Context, rec ApprovalRecord, ttl time.Duration) ApprovalRecord {
-	end := diag.StartSpan(ctx, "orchestrator", "approval.wait")
 	reg := e.RegisterContext(ctx, rec, ttl)
+	return e.Wait(ctx, reg.ID)
+}
+
+// Wait blocks until a previously-registered approval is resolved, expires, or ctx is canceled.
+// Fail-Closed: timeout or cancellation always converges to DecisionExpired.
+func (e *ApprovalEngine) Wait(ctx context.Context, approvalID string) ApprovalRecord {
+	end := diag.StartSpan(ctx, "orchestrator", "approval.wait")
 
 	e.mu.Lock()
-	ent := e.entries[reg.ID]
+	ent, ok := e.entries[approvalID]
+	var reg ApprovalRecord
+	if ok {
+		reg = ent.rec
+	}
 	e.mu.Unlock()
+	if !ok {
+		end(slog.String("approval_id", approvalID), slog.String("err_code", "ERR_APPROVAL_NOT_FOUND"))
+		return ApprovalRecord{ID: approvalID, Decision: DecisionExpired, Reason: "approval not found (fail-closed)"}
+	}
+	if reg.Decision != DecisionPending {
+		e.mu.Lock()
+		e.rememberResolvedLocked(reg)
+		delete(e.entries, approvalID)
+		e.mu.Unlock()
+		end(
+			slog.String("approval_id", reg.ID),
+			slog.String("decision", string(reg.Decision)),
+			slog.String("risk_level", reg.RiskLevel),
+		)
+		return reg
+	}
 
 	timer := time.NewTimer(time.Until(reg.ExpiresAt))
 	defer timer.Stop()
@@ -122,6 +179,10 @@ func (e *ApprovalEngine) Request(ctx context.Context, rec ApprovalRecord, ttl ti
 	case <-ctx.Done():
 		final = e.expire(reg.ID, "approval canceled (fail-closed)")
 	}
+	e.mu.Lock()
+	e.rememberResolvedLocked(final)
+	delete(e.entries, approvalID)
+	e.mu.Unlock()
 	if diag.Enabled() {
 		attrs := []slog.Attr{
 			slog.String("approval_id", final.ID),
@@ -161,7 +222,12 @@ func (e *ApprovalEngine) ResolveContext(ctx context.Context, approvalID string, 
 	e.mu.Lock()
 	ent, ok := e.entries[approvalID]
 	if !ok {
+		tomb, known := e.resolved[approvalID]
 		e.mu.Unlock()
+		if known {
+			end(slog.String("approval_id", approvalID), slog.String("err_code", "ERR_APPROVAL_FINALIZED"))
+			return tomb, fmt.Errorf("%w: %q (%s)", ErrApprovalFinalized, approvalID, tomb.Decision)
+		}
 		end(slog.String("approval_id", approvalID), slog.String("err_code", "ERR_APPROVAL_NOT_FOUND"))
 		return ApprovalRecord{}, fmt.Errorf("%w: %q", ErrApprovalNotFound, approvalID)
 	}
@@ -176,6 +242,10 @@ func (e *ApprovalEngine) ResolveContext(ctx context.Context, approvalID string, 
 		ent.rec.Decision = DecisionExpired
 		ent.rec.Reason = ErrApprovalExpired.Error()
 		rec := ent.rec
+		if ent.ephemeral {
+			e.rememberResolvedLocked(rec)
+			delete(e.entries, approvalID)
+		}
 		e.mu.Unlock()
 		end(slog.String("approval_id", approvalID), slog.String("err_code", "ERR_APPROVAL_EXPIRED"))
 		return rec, ErrApprovalExpired
@@ -191,6 +261,12 @@ func (e *ApprovalEngine) ResolveContext(ctx context.Context, approvalID string, 
 	select {
 	case ent.ch <- rec:
 	default:
+	}
+	if ent.ephemeral {
+		// RPC gate registrations have no Wait consumer: drop once resolved to bound memory,
+		// retaining a tombstone so repeat resolves still report ERR_APPROVAL_FINALIZED.
+		e.rememberResolvedLocked(rec)
+		delete(e.entries, approvalID)
 	}
 	e.mu.Unlock()
 	if diag.Enabled() {
@@ -210,14 +286,21 @@ func (e *ApprovalEngine) ListPending() []ApprovalRecord {
 	defer e.mu.Unlock()
 	now := time.Now().UTC()
 	var out []ApprovalRecord
-	for _, ent := range e.entries {
+	for id, ent := range e.entries {
 		if ent.rec.Decision == DecisionPending {
 			if now.After(ent.rec.ExpiresAt) {
 				ent.rec.Decision = DecisionExpired
 				ent.rec.Reason = "approval timed out (fail-closed)"
+				if ent.ephemeral {
+					e.rememberResolvedLocked(ent.rec)
+					delete(e.entries, id)
+				}
 				continue
 			}
 			out = append(out, ent.rec)
+		} else if ent.ephemeral {
+			e.rememberResolvedLocked(ent.rec)
+			delete(e.entries, id)
 		}
 	}
 	return out

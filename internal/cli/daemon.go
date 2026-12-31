@@ -18,6 +18,14 @@ import (
 	"oneagent/internal/transport"
 )
 
+func invalidParams(msg string) *transport.RPCErrorObj {
+	return &transport.RPCErrorObj{Code: transport.CodeInvalidParams, ErrorCode: transport.ErrCodeInvalidParams, Message: msg}
+}
+
+func internalError(err error) *transport.RPCErrorObj {
+	return &transport.RPCErrorObj{Code: transport.CodeInternalError, ErrorCode: transport.ErrCodeInternal, Message: err.Error()}
+}
+
 func runDaemon(args []string, stdout, stderr io.Writer) int {
 	debugFlag := false
 	for _, a := range args {
@@ -67,7 +75,31 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 	approvals := orchestrator.NewApprovalEngine()
 	leases := orchestrator.NewLeaseStore()
 
+	selfExe, _ := os.Executable()
+	sessions := orchestrator.NewSessionManager(store, approvals, orchestrator.SessionManagerOptions{
+		DataDir:        paths.DataDir,
+		SelfExecutable: selfExe,
+		OnEvent: func(ev orchestrator.OutboundEvent) {
+			srv.Publish(transport.PushEvent{
+				Event:    ev.Event,
+				ThreadID: ev.ThreadID,
+				TraceID:  ev.TraceID,
+				Seq:      ev.Seq,
+				Data:     ev.Data,
+			})
+		},
+	})
+	defer sessions.Close()
+
 	srv.Handle("daemon.status", func(ctx context.Context, params json.RawMessage) (any, *transport.RPCErrorObj) {
+		activeTurns := 0
+		if threads, lerr := sessions.ListThreads(ctx, "", true); lerr == nil {
+			for _, t := range threads {
+				if t.Status == "running" || t.Status == "approval_pending" {
+					activeTurns++
+				}
+			}
+		}
 		return map[string]any{
 			"version":            Version,
 			"data_dir":           paths.DataDir,
@@ -75,9 +107,167 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 			"interrupted_turns":  rec.InterruptedTurns,
 			"cancelled_approval": rec.CancelledApproval,
 			"pending_approvals":  len(approvals.ListPending()),
+			"active_turns":       activeTurns,
 			"debug":              diag.Enabled(),
+			"capabilities":       []string{"events.push", "events.replay", "sessions", "git.diff", "worktrees"},
 		}, nil
 	})
+
+	// ---- Event subscription ----
+
+	srv.Handle("events.subscribe", func(ctx context.Context, params json.RawMessage) (any, *transport.RPCErrorObj) {
+		sub, ok := transport.SubscriptionFromContext(ctx)
+		if !ok {
+			return nil, &transport.RPCErrorObj{Code: transport.CodeInternalError, ErrorCode: transport.ErrCodeInternal, Message: "connection subscription unavailable"}
+		}
+		var p struct {
+			ThreadID string   `json:"thread_id"`
+			Topics   []string `json:"topics"`
+		}
+		if len(params) > 0 {
+			_ = json.Unmarshal(params, &p)
+		}
+		sub.SetFilter(p.ThreadID, p.Topics)
+		if p.Topics == nil {
+			p.Topics = []string{}
+		}
+		return map[string]any{
+			"subscribed": true,
+			"thread_id":  p.ThreadID,
+			"topics":     p.Topics,
+		}, nil
+	})
+
+	srv.Handle("events.replay", func(ctx context.Context, params json.RawMessage) (any, *transport.RPCErrorObj) {
+		var p struct {
+			ThreadID string `json:"thread_id"`
+			AfterSeq uint64 `json:"after_seq"`
+			Limit    int    `json:"limit"`
+		}
+		if err := json.Unmarshal(params, &p); err != nil || p.ThreadID == "" {
+			return nil, invalidParams("thread_id is required")
+		}
+		if p.Limit <= 0 || p.Limit > 2000 {
+			p.Limit = 500
+		}
+		recs, hasMore, err := store.Events().ReadAfter(p.ThreadID, p.AfterSeq, p.Limit)
+		if err != nil {
+			return nil, mapSessionError(err)
+		}
+		if recs == nil {
+			recs = []storage.EventRecord{}
+		}
+		return map[string]any{"events": recs, "has_more": hasMore}, nil
+	})
+
+	// ---- Workspaces / Threads / Turns ----
+
+	srv.Handle("workspace.list", func(ctx context.Context, params json.RawMessage) (any, *transport.RPCErrorObj) {
+		list, err := sessions.ListWorkspaces(ctx)
+		if err != nil {
+			return nil, internalError(err)
+		}
+		return map[string]any{"workspaces": list}, nil
+	})
+
+	srv.Handle("workspace.add", func(ctx context.Context, params json.RawMessage) (any, *transport.RPCErrorObj) {
+		var p struct {
+			Name     string `json:"name"`
+			RootPath string `json:"root_path"`
+		}
+		if err := json.Unmarshal(params, &p); err != nil || p.RootPath == "" {
+			return nil, invalidParams("root_path is required")
+		}
+		ws, err := sessions.AddWorkspace(ctx, p.Name, p.RootPath)
+		if err != nil {
+			return nil, mapSessionError(err)
+		}
+		return ws, nil
+	})
+
+	srv.Handle("thread.list", func(ctx context.Context, params json.RawMessage) (any, *transport.RPCErrorObj) {
+		var p struct {
+			ProjectID       string `json:"project_id"`
+			IncludeArchived bool   `json:"include_archived"`
+		}
+		if len(params) > 0 {
+			_ = json.Unmarshal(params, &p)
+		}
+		list, err := sessions.ListThreads(ctx, p.ProjectID, p.IncludeArchived)
+		if err != nil {
+			return nil, internalError(err)
+		}
+		return map[string]any{"threads": list}, nil
+	})
+
+	srv.Handle("thread.create", func(ctx context.Context, params json.RawMessage) (any, *transport.RPCErrorObj) {
+		var p orchestrator.CreateThreadRequest
+		if err := json.Unmarshal(params, &p); err != nil {
+			return nil, invalidParams(err.Error())
+		}
+		thr, err := sessions.CreateThread(ctx, p)
+		if err != nil {
+			return nil, mapSessionError(err)
+		}
+		return thr, nil
+	})
+
+	srv.Handle("thread.archive", func(ctx context.Context, params json.RawMessage) (any, *transport.RPCErrorObj) {
+		var p struct {
+			ThreadID string `json:"thread_id"`
+		}
+		if err := json.Unmarshal(params, &p); err != nil || p.ThreadID == "" {
+			return nil, invalidParams("thread_id is required")
+		}
+		thr, err := sessions.ArchiveThread(ctx, p.ThreadID)
+		if err != nil {
+			return nil, mapSessionError(err)
+		}
+		return thr, nil
+	})
+
+	srv.Handle("turn.start", func(ctx context.Context, params json.RawMessage) (any, *transport.RPCErrorObj) {
+		var p orchestrator.StartTurnRequest
+		if err := json.Unmarshal(params, &p); err != nil {
+			return nil, invalidParams(err.Error())
+		}
+		res, err := sessions.StartTurn(ctx, p)
+		if err != nil {
+			return nil, mapSessionError(err)
+		}
+		return res, nil
+	})
+
+	srv.Handle("turn.cancel", func(ctx context.Context, params json.RawMessage) (any, *transport.RPCErrorObj) {
+		var p struct {
+			ThreadID string `json:"thread_id"`
+			TurnID   string `json:"turn_id"`
+		}
+		if err := json.Unmarshal(params, &p); err != nil || (p.ThreadID == "" && p.TurnID == "") {
+			return nil, invalidParams("thread_id or turn_id is required")
+		}
+		turn, err := sessions.CancelTurn(ctx, p.ThreadID, p.TurnID)
+		if err != nil {
+			return nil, mapSessionError(err)
+		}
+		return map[string]any{"cancelled": true, "turn": turn}, nil
+	})
+
+	srv.Handle("git.diff", func(ctx context.Context, params json.RawMessage) (any, *transport.RPCErrorObj) {
+		var p struct {
+			ThreadID string `json:"thread_id"`
+		}
+		if err := json.Unmarshal(params, &p); err != nil || p.ThreadID == "" {
+			return nil, invalidParams("thread_id is required")
+		}
+		diff, err := sessions.GetGitDiff(ctx, p.ThreadID)
+		if err != nil {
+			return nil, mapSessionError(err)
+		}
+		return diff, nil
+	})
+
+	// ---- Approvals ----
 
 	srv.Handle("approval.register", func(ctx context.Context, params json.RawMessage) (any, *transport.RPCErrorObj) {
 		var p struct {
@@ -90,14 +280,10 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 			TTLSeconds int    `json:"ttl_seconds"`
 		}
 		if err := json.Unmarshal(params, &p); err != nil {
-			return nil, &transport.RPCErrorObj{
-				Code:      transport.CodeInvalidParams,
-				ErrorCode: transport.ErrCodeInvalidParams,
-				Message:   err.Error(),
-			}
+			return nil, invalidParams(err.Error())
 		}
 		ttl := time.Duration(p.TTLSeconds) * time.Second
-		reg := approvals.RegisterContext(ctx, orchestrator.ApprovalRecord{
+		reg := approvals.RegisterEphemeralContext(ctx, orchestrator.ApprovalRecord{
 			ThreadID:   p.ThreadID,
 			TurnID:     p.TurnID,
 			ToolName:   p.ToolName,
@@ -105,6 +291,12 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 			Command:    p.Command,
 			RiskLevel:  p.RiskLevel,
 		}, ttl)
+		srv.Publish(transport.PushEvent{
+			Event:    orchestrator.EventApprovalCreated,
+			ThreadID: reg.ThreadID,
+			TraceID:  diag.TraceIDFromContext(ctx),
+			Data:     reg,
+		})
 		return reg, nil
 	})
 
@@ -120,18 +312,23 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 			Reason     string `json:"reason"`
 		}
 		if err := json.Unmarshal(params, &p); err != nil || p.ApprovalID == "" {
-			return nil, &transport.RPCErrorObj{
-				Code:      transport.CodeInvalidParams,
-				ErrorCode: transport.ErrCodeInvalidParams,
-				Message:   "approval_id is required",
-			}
+			return nil, invalidParams("approval_id is required")
 		}
 		res, err := approvals.ResolveContext(ctx, p.ApprovalID, p.Allow, p.Actor, p.Reason)
 		if err != nil {
 			return nil, mapApprovalRPCError(err)
 		}
+		sessions.SyncApprovalResolution(ctx, res)
+		srv.Publish(transport.PushEvent{
+			Event:    orchestrator.EventApprovalResolved,
+			ThreadID: res.ThreadID,
+			TraceID:  diag.TraceIDFromContext(ctx),
+			Data:     res,
+		})
 		return res, nil
 	})
+
+	// ---- Capability leases & MCP ----
 
 	srv.Handle("token.issue", func(ctx context.Context, params json.RawMessage) (any, *transport.RPCErrorObj) {
 		var p struct {
@@ -142,11 +339,7 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 		_ = json.Unmarshal(params, &p)
 		l, err := leases.Issue(p.ThreadID, p.Scope, time.Duration(p.TTLSeconds)*time.Second)
 		if err != nil {
-			return nil, &transport.RPCErrorObj{
-				Code:      transport.CodeInternalError,
-				ErrorCode: transport.ErrCodeInternal,
-				Message:   err.Error(),
-			}
+			return nil, internalError(err)
 		}
 		return l, nil
 	})
@@ -178,11 +371,7 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 			Params     json.RawMessage `json:"params"`
 		}
 		if err := json.Unmarshal(params, &p); err != nil {
-			return nil, &transport.RPCErrorObj{
-				Code:      transport.CodeInvalidParams,
-				ErrorCode: transport.ErrCodeInvalidParams,
-				Message:   err.Error(),
-			}
+			return nil, invalidParams(err.Error())
 		}
 		lease, err := leases.Validate(p.LeaseToken)
 		if err != nil {
@@ -196,17 +385,15 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 		}, nil
 	})
 
+	// ---- Path / settings / lifecycle ----
+
 	srv.Handle("path.validate_open", func(ctx context.Context, params json.RawMessage) (any, *transport.RPCErrorObj) {
 		var p struct {
 			RootDir    string `json:"root_dir"`
 			TargetPath string `json:"target_path"`
 		}
 		if err := json.Unmarshal(params, &p); err != nil || p.RootDir == "" || p.TargetPath == "" {
-			return nil, &transport.RPCErrorObj{
-				Code:      transport.CodeInvalidParams,
-				ErrorCode: transport.ErrCodeInvalidParams,
-				Message:   "root_dir and target_path are required",
-			}
+			return nil, invalidParams("root_dir and target_path are required")
 		}
 		clean, err := orchestrator.ValidateSafePath(p.RootDir, p.TargetPath)
 		if err != nil {
@@ -228,19 +415,11 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 			Key string `json:"key"`
 		}
 		if err := json.Unmarshal(params, &p); err != nil || p.Key == "" {
-			return nil, &transport.RPCErrorObj{
-				Code:      transport.CodeInvalidParams,
-				ErrorCode: transport.ErrCodeInvalidParams,
-				Message:   "key is required",
-			}
+			return nil, invalidParams("key is required")
 		}
 		rawVal, found, err := store.GetSetting(ctx, p.Key)
 		if err != nil {
-			return nil, &transport.RPCErrorObj{
-				Code:      transport.CodeInternalError,
-				ErrorCode: transport.ErrCodeInternal,
-				Message:   err.Error(),
-			}
+			return nil, internalError(err)
 		}
 		if !found {
 			return map[string]any{"key": p.Key, "found": false, "value": nil}, nil
@@ -256,18 +435,10 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 			Value json.RawMessage `json:"value"`
 		}
 		if err := json.Unmarshal(params, &p); err != nil || p.Key == "" || len(p.Value) == 0 {
-			return nil, &transport.RPCErrorObj{
-				Code:      transport.CodeInvalidParams,
-				ErrorCode: transport.ErrCodeInvalidParams,
-				Message:   "key and value are required",
-			}
+			return nil, invalidParams("key and value are required")
 		}
 		if err := store.SetSetting(ctx, p.Key, string(p.Value)); err != nil {
-			return nil, &transport.RPCErrorObj{
-				Code:      transport.CodeInternalError,
-				ErrorCode: transport.ErrCodeInternal,
-				Message:   err.Error(),
-			}
+			return nil, internalError(err)
 		}
 		return map[string]any{"ok": true, "key": p.Key}, nil
 	})
@@ -293,6 +464,31 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+func mapSessionError(err error) *transport.RPCErrorObj {
+	switch {
+	case errors.Is(err, orchestrator.ErrThreadNotFound), errors.Is(err, orchestrator.ErrWorkspaceNotFound), errors.Is(err, orchestrator.ErrTurnNotFound):
+		return &transport.RPCErrorObj{Code: transport.CodeInvalidRequest, ErrorCode: transport.ErrCodeNotFound, Message: err.Error()}
+	case errors.Is(err, orchestrator.ErrTurnRunning):
+		return &transport.RPCErrorObj{Code: transport.CodeConflict, ErrorCode: transport.ErrCodeTurnRunning, Message: err.Error()}
+	case errors.Is(err, orchestrator.ErrConflict):
+		return &transport.RPCErrorObj{Code: transport.CodeConflict, ErrorCode: transport.ErrCodeConflict, Message: err.Error()}
+	case errors.Is(err, orchestrator.ErrDriverUnavailable):
+		return &transport.RPCErrorObj{Code: transport.CodeInvalidRequest, ErrorCode: transport.ErrCodeDriverUnavailable, Message: err.Error()}
+	case errors.Is(err, orchestrator.ErrWorktreeConflict):
+		return &transport.RPCErrorObj{Code: transport.CodeConflict, ErrorCode: transport.ErrCodeWorktreeConflict, Message: err.Error()}
+	case errors.Is(err, orchestrator.ErrWorktreeGit):
+		return &transport.RPCErrorObj{Code: transport.CodeInternalError, ErrorCode: transport.ErrCodeWorktreeGit, Message: err.Error()}
+	case errors.Is(err, orchestrator.ErrAdapterChecksumMismatch):
+		return &transport.RPCErrorObj{Code: transport.CodeInvalidRequest, ErrorCode: transport.ErrCodeAdapterChecksum, Message: err.Error()}
+	case errors.Is(err, orchestrator.ErrSkillHashMismatch):
+		return &transport.RPCErrorObj{Code: transport.CodeInvalidRequest, ErrorCode: transport.ErrCodeSkillHashMismatch, Message: err.Error()}
+	case errors.Is(err, orchestrator.ErrInvalidParams):
+		return invalidParams(err.Error())
+	default:
+		return &transport.RPCErrorObj{Code: transport.CodeInternalError, ErrorCode: transport.ErrCodeInternal, Message: err.Error()}
+	}
 }
 
 func mapApprovalRPCError(err error) *transport.RPCErrorObj {
