@@ -13,6 +13,7 @@ Local-first, cross-platform desktop Agent orchestration platform built on the **
 ### Design & Specification Assets
 
 - Architecture specification (v3.1 Pure-Native + Observability Contract): [docs/designs/oneagent-architecture.md](docs/designs/oneagent-architecture.md)
+- Cross-platform Native UI Design & Polish Guide (v3.1): [docs/designs/native-ui-design-guide.md](docs/designs/native-ui-design-guide.md)
 - Tier-1 CLI protocol spike notes: [docs/designs/driver-spike-notes.md](docs/designs/driver-spike-notes.md)
 - Brand identity (Keystone Monogram OA): [docs/designs/brand/brand-guidelines.md](docs/designs/brand/brand-guidelines.md)
 - Dual-theme visual prototypes (12 Light + Dark screens): [docs/designs/stitch/index.html](docs/designs/stitch/index.html)
