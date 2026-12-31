@@ -1,0 +1,186 @@
+#pragma once
+
+#include <QHash>
+#include <QJsonObject>
+#include <QJsonValue>
+#include <QObject>
+#include <QString>
+#include <QVariantList>
+#include <QVariantMap>
+
+class DaemonLauncher;
+class Diagnostics;
+class QTimer;
+class QTranslator;
+class ThemeTokens;
+class UdsIpcClient;
+struct IpcError;
+
+/// AppController is the QML-facing state machine for the Linux Qt 6 workbench.
+/// All daemon traffic goes through UdsIpcClient (local UDS, 4-byte length prefixed JSON-RPC).
+class AppController : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(bool connected READ connected NOTIFY connectedChanged)
+    Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
+    Q_PROPERTY(QVariantList workspaces READ workspaces NOTIFY workspacesChanged)
+    Q_PROPERTY(QVariantList threads READ threads NOTIFY threadsChanged)
+    Q_PROPERTY(QVariantList timeline READ timeline NOTIFY timelineChanged)
+    Q_PROPERTY(QVariantList approvals READ approvals NOTIFY approvalsChanged)
+    Q_PROPERTY(QVariantMap daemonInfo READ daemonInfo NOTIFY daemonInfoChanged)
+    Q_PROPERTY(QVariantMap skillStatus READ skillStatus NOTIFY skillStatusChanged)
+    Q_PROPERTY(QString activeThreadId READ activeThreadId WRITE setActiveThreadId NOTIFY activeThreadIdChanged)
+    Q_PROPERTY(QString activeThreadTitle READ activeThreadTitle NOTIFY activeThreadIdChanged)
+    Q_PROPERTY(QString activeWorkspaceId READ activeWorkspaceId NOTIFY activeWorkspaceChanged)
+    Q_PROPERTY(QString activeWorkspaceName READ activeWorkspaceName NOTIFY activeWorkspaceChanged)
+    Q_PROPERTY(QString activeWorkspacePath READ activeWorkspacePath NOTIFY activeWorkspaceChanged)
+    Q_PROPERTY(QString errorBanner READ errorBanner NOTIFY errorBannerChanged)
+    Q_PROPERTY(QString statusMessage READ statusMessage NOTIFY statusMessageChanged)
+    Q_PROPERTY(QString themeMode READ themeMode WRITE setThemeMode NOTIFY themeModeChanged)
+    Q_PROPERTY(QString language READ language WRITE setLanguage NOTIFY languageChanged)
+    Q_PROPERTY(bool debugEnabled READ debugEnabled WRITE setDebugEnabled NOTIFY debugEnabledChanged)
+    Q_PROPERTY(QString diffText READ diffText NOTIFY diffChanged)
+    Q_PROPERTY(QString diffSummary READ diffSummary NOTIFY diffChanged)
+    Q_PROPERTY(bool terminalVisible READ terminalVisible NOTIFY terminalVisibleChanged)
+    Q_PROPERTY(QString dataDir READ dataDir NOTIFY diagnosticsPathChanged)
+    Q_PROPERTY(QString diagnosticsLogPath READ diagnosticsLogPath NOTIFY diagnosticsPathChanged)
+    Q_PROPERTY(QString daemonSocketPath READ daemonSocketPath NOTIFY diagnosticsPathChanged)
+    Q_PROPERTY(int pendingApprovalCount READ pendingApprovalCount NOTIFY approvalsChanged)
+
+public:
+    explicit AppController(QObject *parent = nullptr);
+    ~AppController() override;
+
+    void setTheme(ThemeTokens *theme);
+    void initialize();
+
+    bool connected() const { return m_connected; }
+    bool busy() const { return m_busy; }
+    QVariantList workspaces() const { return m_workspaces; }
+    QVariantList threads() const { return m_threads; }
+    QVariantList timeline() const { return m_timelineByThread.value(m_activeThreadId); }
+    QVariantList approvals() const { return m_approvals; }
+    QVariantMap daemonInfo() const { return m_daemonInfo; }
+    QVariantMap skillStatus() const { return m_skillStatus; }
+    QString activeThreadId() const { return m_activeThreadId; }
+    QString activeThreadTitle() const;
+    QString activeWorkspaceId() const { return m_activeWorkspaceId; }
+    QString activeWorkspaceName() const;
+    QString activeWorkspacePath() const;
+    QString errorBanner() const { return m_errorBanner; }
+    QString statusMessage() const { return m_statusMessage; }
+    QString themeMode() const { return m_themeMode; }
+    QString language() const { return m_language; }
+    bool debugEnabled() const { return m_debugEnabled; }
+    QString diffText() const { return m_diffText; }
+    QString diffSummary() const { return m_diffSummary; }
+    bool terminalVisible() const { return m_terminalVisible; }
+    QString dataDir() const;
+    QString diagnosticsLogPath() const;
+    QString daemonSocketPath() const;
+    int pendingApprovalCount() const { return m_approvals.size(); }
+
+    Q_INVOKABLE void connectDaemon();
+    Q_INVOKABLE void refreshAll();
+    Q_INVOKABLE void selectThread(const QString &threadId);
+    Q_INVOKABLE void setActiveThreadId(const QString &threadId);
+    Q_INVOKABLE void createThread(const QString &title);
+    Q_INVOKABLE void addWorkspace(const QString &path);
+    Q_INVOKABLE void sendPrompt(const QString &prompt);
+    Q_INVOKABLE void cancelTurn();
+    Q_INVOKABLE void resolveApproval(const QString &approvalId, bool allow);
+    Q_INVOKABLE void refreshApprovals();
+    Q_INVOKABLE void refreshDiff();
+    Q_INVOKABLE void refreshSkillStatus();
+    Q_INVOKABLE void lockSkills();
+    Q_INVOKABLE void verifySkills();
+    Q_INVOKABLE void setThemeMode(const QString &mode);
+    Q_INVOKABLE void setLanguage(const QString &languageCode);
+    Q_INVOKABLE void setDebugEnabled(bool enabled);
+    Q_INVOKABLE void toggleTerminal();
+    Q_INVOKABLE void setTerminalVisible(bool visible);
+    Q_INVOKABLE void clearError();
+    Q_INVOKABLE QString terminalWorkingDirectory() const;
+
+Q_SIGNALS:
+    void connectedChanged();
+    void busyChanged();
+    void workspacesChanged();
+    void threadsChanged();
+    void timelineChanged();
+    void approvalsChanged();
+    void daemonInfoChanged();
+    void skillStatusChanged();
+    void activeThreadIdChanged();
+    void activeWorkspaceChanged();
+    void errorBannerChanged();
+    void statusMessageChanged();
+    void themeModeChanged();
+    void languageChanged();
+    void debugEnabledChanged();
+    void diffChanged();
+    void terminalVisibleChanged();
+    void diagnosticsPathChanged();
+    void terminalVisibilityRequested(bool visible);
+
+private:
+    void setBusy(bool busy);
+    void setErrorText(const QString &text);
+    void setError(const IpcError &error);
+    void setStatus(const QString &text);
+    void applyThemeMode();
+    void applyLanguage();
+    void scheduleReconnect(int delayMs);
+    void onConnectedChanged(bool connected);
+    void onProtocolError(const QString &errorCode, const QString &message);
+    void onEventReceived(const QJsonObject &event);
+    void refreshWorkspaces();
+    void refreshThreads();
+    void refreshDaemonStatus();
+    void refreshSubscription();
+    void replayThread(const QString &threadId);
+    void updateThreadStatus(const QString &threadId, const QString &status);
+    QString currentSkillWorkspacePath() const;
+    int findTimelineIndex(const QVariantList &list, const QString &id) const;
+    void appendDelta(const QString &threadId,
+                     const QString &turnId,
+                     const QString &text,
+                     bool thought);
+    void appendToolUpdate(const QString &threadId,
+                          const QString &turnId,
+                          const QString &toolCallId,
+                          const QString &title,
+                          const QString &kind,
+                          const QString &status);
+    static QVariantList jsonArrayToList(const QJsonValue &value);
+    static QString displayTimeNow();
+
+    DaemonLauncher *m_launcher = nullptr;
+    UdsIpcClient *m_client = nullptr;
+    ThemeTokens *m_theme = nullptr;
+    QTimer *m_reconnectTimer = nullptr;
+    QTimer *m_memoryTimer = nullptr;
+    QTimer *m_connectTimeout = nullptr;
+    QTranslator *m_translator = nullptr;
+
+    bool m_connected = false;
+    bool m_busy = false;
+    QVariantList m_workspaces;
+    QVariantList m_threads;
+    QVariantList m_approvals;
+    QVariantMap m_daemonInfo;
+    QVariantMap m_skillStatus;
+    QHash<QString, QVariantList> m_timelineByThread;
+    QHash<QString, QString> m_activeTurns;
+    QString m_activeThreadId;
+    QString m_activeWorkspaceId;
+    QString m_errorBanner;
+    QString m_statusMessage;
+    QString m_themeMode;
+    QString m_language;
+    bool m_debugEnabled = false;
+    QString m_diffText;
+    QString m_diffSummary;
+    bool m_terminalVisible = false;
+    bool m_initialized = false;
+    bool m_shuttingDown = false;
+};

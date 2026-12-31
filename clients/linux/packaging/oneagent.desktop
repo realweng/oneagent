@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=OneAgent
+Name[zh_CN]=OneAgent 工作台
+GenericName=Agent Workbench
+GenericName[zh_CN]=智能体工作台
+Comment=Native Qt 6 desktop workbench for local OneAgent orchestration
+Comment[zh_CN]=面向本地 OneAgent 编排的原生 Qt 6 桌面工作台
+Exec=oneagent-linux
+Icon=oneagent
+Terminal=false
+Categories=Development;Utility;
+StartupNotify=true
+StartupWMClass=oneagent-linux

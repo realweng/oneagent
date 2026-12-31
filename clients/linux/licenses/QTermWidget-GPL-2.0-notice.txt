@@ -1,0 +1,16 @@
+QTermWidget is licensed under the GNU General Public License version 2.0 or later
+(GPL-2.0-or-later).
+
+Upstream project:
+  https://github.com/lxqt/qtermwidget
+
+The OneAgent Linux client links dynamically against the QTermWidget shared library
+(libqtermwidget6). If you distribute binaries that include QTermWidget, you must comply
+with the GPL-2.0-or-later, including making the corresponding source code available and
+including the license text.
+
+License text:
+  https://www.gnu.org/licenses/old-licenses/gpl-2.0.txt
+
+A local copy may be available at:
+  /usr/share/common-licenses/GPL-2
