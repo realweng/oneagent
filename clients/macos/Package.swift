@@ -9,7 +9,6 @@ let package = Package(
     ],
     products: [
         .library(name: "OneAgentCore", targets: ["OneAgentCore"]),
-        .executable(name: "OneAgentApp", targets: ["OneAgentApp"]),
     ],
     targets: [
         .target(
@@ -21,12 +20,8 @@ let package = Package(
                 .linkedLibrary("sqlite3"),
             ]
         ),
-        .executableTarget(
-            name: "OneAgentApp",
-            dependencies: ["OneAgentCore"]
-        ),
         .testTarget(
-            name: "OneAgentTests",
+            name: "OneAgentCoreTests",
             dependencies: ["OneAgentCore"]
         ),
     ]
