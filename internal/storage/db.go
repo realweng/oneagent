@@ -4,12 +4,15 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sync"
 	"time"
 
 	_ "modernc.org/sqlite"
+
+	"oneagent/internal/diag"
 )
 
 // Store manages the hybrid persistence layer: small WAL SQLite control.db + per-Thread NDJSON logs.
@@ -100,26 +103,70 @@ func (s *Store) DBPath() string { return s.dbPath }
 
 // WithWriteTx runs fn inside an explicit BEGIN IMMEDIATE transaction on the single writer connection.
 func (s *Store) WithWriteTx(ctx context.Context, fn func(conn *sql.Conn) error) error {
+	var totalStart time.Time
+	debugOn := diag.Enabled()
+	if debugOn {
+		totalStart = time.Now()
+	}
 	s.writeMu.Lock()
+	var lockWait time.Duration
+	if debugOn {
+		lockWait = time.Since(totalStart)
+	}
 	defer s.writeMu.Unlock()
 
 	conn, err := s.writer.Conn(ctx)
 	if err != nil {
+		if debugOn {
+			s.emitWriteTxDiag(ctx, totalStart, lockWait, 0, err)
+		}
 		return err
 	}
 	defer conn.Close()
 
 	if _, err := conn.ExecContext(ctx, `BEGIN IMMEDIATE;`); err != nil {
+		if debugOn {
+			s.emitWriteTxDiag(ctx, totalStart, lockWait, 0, err)
+		}
 		return fmt.Errorf("begin immediate: %w", err)
 	}
 	if err := fn(conn); err != nil {
 		_, _ = conn.ExecContext(context.Background(), `ROLLBACK;`)
+		if debugOn {
+			s.emitWriteTxDiag(ctx, totalStart, lockWait, 0, err)
+		}
 		return err
 	}
+	var commitStart time.Time
+	if debugOn {
+		commitStart = time.Now()
+	}
 	if _, err := conn.ExecContext(ctx, `COMMIT;`); err != nil {
+		if debugOn {
+			s.emitWriteTxDiag(ctx, totalStart, lockWait, time.Since(commitStart), err)
+		}
 		return fmt.Errorf("commit: %w", err)
 	}
+	if debugOn {
+		s.emitWriteTxDiag(ctx, totalStart, lockWait, time.Since(commitStart), nil)
+	}
 	return nil
+}
+
+func (s *Store) emitWriteTxDiag(ctx context.Context, totalStart time.Time, lockWait, commitDur time.Duration, err error) {
+	durMs := diag.RoundMS(time.Since(totalStart))
+	attrs := []slog.Attr{
+		slog.Float64("dur_ms", durMs),
+		slog.Float64("lock_wait_ms", diag.RoundMS(lockWait)),
+		slog.Float64("commit_ms", diag.RoundMS(commitDur)),
+	}
+	if durMs > 20.0 {
+		attrs = append(attrs, slog.Bool("slow", true))
+	}
+	if err != nil {
+		attrs = append(attrs, slog.String("err_code", "ERR_SQLITE_TX"))
+	}
+	diag.RecordEvent(ctx, "storage", "sqlite.write_tx", attrs...)
 }
 
 // GetSetting reads a JSON-encoded value from the settings table.

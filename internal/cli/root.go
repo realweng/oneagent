@@ -12,6 +12,8 @@ import (
 	"syscall"
 
 	claudeadapter "oneagent/internal/adapters/claude"
+	"oneagent/internal/diag"
+	"oneagent/internal/platform"
 )
 
 // Version is overridden at build time via -ldflags.
@@ -24,6 +26,11 @@ func Execute(args []string, stdout, stderr io.Writer) int {
 
 // ExecuteWithIO dispatches the single-binary multi-subcommand CLI with explicit I/O streams.
 func ExecuteWithIO(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	debugGlobal := false
+	for len(args) > 0 && args[0] == "--debug" {
+		debugGlobal = true
+		args = args[1:]
+	}
 	if len(args) == 0 {
 		printUsage(stdout)
 		return 0
@@ -38,17 +45,27 @@ func ExecuteWithIO(args []string, stdin io.Reader, stdout, stderr io.Writer) int
 	case "doctor":
 		return runDoctor(stdout)
 	case "daemon":
-		return runDaemon(args[1:], stdout, stderr)
+		subArgs := args[1:]
+		if debugGlobal {
+			subArgs = append([]string{"--debug"}, subArgs...)
+		}
+		return runDaemon(subArgs, stdout, stderr)
 	case "approve":
 		return runApprove(args[1:], stdout, stderr)
 	case "token":
 		return runToken(args[1:], stdout, stderr)
 	case "inspect":
-		return runInspect(stdout, stderr)
+		return runInspect(args[1:], stdout, stderr)
 	case "mcp-stdio":
 		return runMCPStdio(args[1:], stdin, stdout, stderr)
 	case "internal":
 		if len(args) >= 3 && args[1] == "adapter" && args[2] == "claude" {
+			if debugGlobal || diag.EnvEnabled() {
+				if paths, err := platform.DefaultRuntimePaths(); err == nil {
+					_ = diag.Configure(diag.Config{Enabled: true, DataDir: paths.DataDir, Stderr: stderr})
+					defer diag.Close()
+				}
+			}
 			ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 			defer stop()
 			ad := &claudeadapter.Adapter{In: stdin, Out: stdout}
@@ -74,13 +91,13 @@ func ExecuteWithIO(args []string, stdin io.Reader, stdout, stderr io.Writer) int
 func printUsage(w io.Writer) {
 	fmt.Fprintln(w, "OneAgent — Local-first cross-platform Agent orchestration core")
 	fmt.Fprintln(w, "")
-	fmt.Fprintln(w, "Usage: oneagent <command> [flags]")
+	fmt.Fprintln(w, "Usage: oneagent [--debug] <command> [flags]")
 	fmt.Fprintln(w, "")
 	fmt.Fprintln(w, "Commands:")
-	fmt.Fprintln(w, "  daemon      Start the single-instance local orchestrator daemon")
+	fmt.Fprintln(w, "  daemon      Start the single-instance local orchestrator daemon [--debug]")
 	fmt.Fprintln(w, "  mcp-stdio   Bridge SSH remote MCP stdio calls into the local daemon")
 	fmt.Fprintln(w, "  approve     Approve or deny a pending permission request (TTY required)")
-	fmt.Fprintln(w, "  inspect     Stream live daemon/orchestrator trace events")
+	fmt.Fprintln(w, "  inspect     Inspect daemon status or tail debug traces [--trace --slow-ms 50]")
 	fmt.Fprintln(w, "  doctor      Probe installed Tier-1 CLIs (kimi, claude, codex)")
 	fmt.Fprintln(w, "  token       Issue or revoke scoped mcp_lease_token entries")
 	fmt.Fprintln(w, "  internal    Internal subprocess entrypoints (adapter, watchdog)")

@@ -6,9 +6,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"os/exec"
 	"sync"
 	"time"
+
+	"oneagent/internal/diag"
 )
 
 // Adapter bridges OneAgent's frozen ACP v1 stdio protocol to Claude Code's
@@ -50,7 +53,8 @@ func (a *Adapter) Run(ctx context.Context) error {
 		}
 		switch req.Method {
 		case "initialize":
-			_ = a.writeACP(map[string]any{
+			end := diag.StartSpan(ctx, "adapter.claude", "initialize")
+			n, _ := a.writeACPBytes(map[string]any{
 				"jsonrpc": "2.0",
 				"id":      req.ID,
 				"result": map[string]any{
@@ -61,21 +65,25 @@ func (a *Adapter) Run(ctx context.Context) error {
 					},
 				},
 			})
+			end(slog.Int("bytes_in", len(line)), slog.Int("bytes_out", n))
 		case "session/new":
+			end := diag.StartSpan(ctx, "adapter.claude", "session/new")
 			var p struct {
 				Cwd string `json:"cwd"`
 			}
 			_ = json.Unmarshal(req.Params, &p)
 			a.cwd = p.Cwd
 			// Defer actual claude process spawn until first prompt, or mint placeholder session_id on init.
-			_ = a.writeACP(map[string]any{
+			n, _ := a.writeACPBytes(map[string]any{
 				"jsonrpc": "2.0",
 				"id":      req.ID,
 				"result": map[string]any{
 					"sessionId": a.driverSessionID,
 				},
 			})
+			end(slog.Int("bytes_in", len(line)), slog.Int("bytes_out", n))
 		case "session/load":
+			end := diag.StartSpan(ctx, "adapter.claude", "session/load")
 			var p struct {
 				SessionID string `json:"sessionId"`
 				Cwd       string `json:"cwd"`
@@ -85,11 +93,12 @@ func (a *Adapter) Run(ctx context.Context) error {
 			if p.Cwd != "" {
 				a.cwd = p.Cwd
 			}
-			_ = a.writeACP(map[string]any{
+			n, _ := a.writeACPBytes(map[string]any{
 				"jsonrpc": "2.0",
 				"id":      req.ID,
 				"result":  map[string]any{"loaded": true},
 			})
+			end(slog.Int("bytes_in", len(line)), slog.Int("bytes_out", n))
 		case "session/prompt":
 			var p struct {
 				Prompt []struct {
@@ -138,6 +147,16 @@ func BuildArgs(resumeSessionID string) []string {
 }
 
 func (a *Adapter) runTurn(ctx context.Context, acpReqID json.RawMessage, promptText string) error {
+	debugOn := diag.Enabled()
+	end := diag.StartSpan(ctx, "adapter.claude", "session/prompt")
+	var turnStart time.Time
+	var ttfb time.Duration
+	hasTTFB := false
+	bytesOutTotal := 0
+	if debugOn {
+		turnStart = time.Now()
+	}
+
 	args := BuildArgs(a.driverSessionID)
 	cmd := exec.CommandContext(ctx, a.ClaudePath, args...)
 	if a.cwd != "" {
@@ -145,13 +164,16 @@ func (a *Adapter) runTurn(ctx context.Context, acpReqID json.RawMessage, promptT
 	}
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
+		end(slog.Int("bytes_in", len(promptText)), slog.String("err_code", "ERR_CLAUDE_PIPE"))
 		return err
 	}
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
+		end(slog.Int("bytes_in", len(promptText)), slog.String("err_code", "ERR_CLAUDE_PIPE"))
 		return err
 	}
 	if err := cmd.Start(); err != nil {
+		end(slog.Int("bytes_in", len(promptText)), slog.String("err_code", "ERR_CLAUDE_START"))
 		return fmt.Errorf("start claude: %w", err)
 	}
 	a.procMu.Lock()
@@ -176,14 +198,16 @@ func (a *Adapter) runTurn(ctx context.Context, acpReqID json.RawMessage, promptT
 	}
 	b, _ := json.Marshal(userMsg)
 	if _, err := stdin.Write(append(b, '\n')); err != nil {
+		end(slog.Int("bytes_in", len(b)), slog.String("err_code", "ERR_CLAUDE_WRITE"))
 		return err
 	}
 
 	sc := bufio.NewScanner(stdout)
 	sc.Buffer(make([]byte, 64*1024), 4*1024*1024)
 	for sc.Scan() {
+		rawLine := sc.Bytes()
 		var frame map[string]any
-		if err := json.Unmarshal(sc.Bytes(), &frame); err != nil {
+		if err := json.Unmarshal(rawLine, &frame); err != nil {
 			continue
 		}
 		if sid, ok := frame["session_id"].(string); ok && sid != "" {
@@ -192,8 +216,12 @@ func (a *Adapter) runTurn(ctx context.Context, acpReqID json.RawMessage, promptT
 		typ, _ := frame["type"].(string)
 		switch typ {
 		case "stream_event":
+			if debugOn && !hasTTFB {
+				ttfb = time.Since(turnStart)
+				hasTTFB = true
+			}
 			// Forward heartbeat/partial delta as ACP session/update so daemon refreshes active timer.
-			_ = a.writeACP(map[string]any{
+			n, _ := a.writeACPBytes(map[string]any{
 				"jsonrpc": "2.0",
 				"method":  "session/update",
 				"params": map[string]any{
@@ -201,8 +229,13 @@ func (a *Adapter) runTurn(ctx context.Context, acpReqID json.RawMessage, promptT
 					"update":    frame,
 				},
 			})
+			bytesOutTotal += n
 		case "assistant":
-			_ = a.writeACP(map[string]any{
+			if debugOn && !hasTTFB {
+				ttfb = time.Since(turnStart)
+				hasTTFB = true
+			}
+			n, _ := a.writeACPBytes(map[string]any{
 				"jsonrpc": "2.0",
 				"method":  "session/update",
 				"params": map[string]any{
@@ -210,8 +243,13 @@ func (a *Adapter) runTurn(ctx context.Context, acpReqID json.RawMessage, promptT
 					"update":    frame,
 				},
 			})
+			bytesOutTotal += n
 		case "result":
-			_ = a.writeACP(map[string]any{
+			if debugOn && !hasTTFB {
+				ttfb = time.Since(turnStart)
+				hasTTFB = true
+			}
+			n, _ := a.writeACPBytes(map[string]any{
 				"jsonrpc": "2.0",
 				"id":      acpReqID,
 				"result": map[string]any{
@@ -220,10 +258,32 @@ func (a *Adapter) runTurn(ctx context.Context, acpReqID json.RawMessage, promptT
 					"result":     frame["result"],
 				},
 			})
+			bytesOutTotal += n
+			if debugOn {
+				end(
+					slog.Int("bytes_in", len(b)),
+					slog.Int("bytes_out", bytesOutTotal),
+					slog.Float64("ttfb_ms", diag.RoundMS(ttfb)),
+				)
+			}
 			return nil
 		}
 	}
-	return sc.Err()
+	err = sc.Err()
+	if debugOn {
+		attrs := []slog.Attr{
+			slog.Int("bytes_in", len(b)),
+			slog.Int("bytes_out", bytesOutTotal),
+		}
+		if hasTTFB {
+			attrs = append(attrs, slog.Float64("ttfb_ms", diag.RoundMS(ttfb)))
+		}
+		if err != nil {
+			attrs = append(attrs, slog.String("err_code", "ERR_CLAUDE_STREAM"))
+		}
+		end(attrs...)
+	}
+	return err
 }
 
 func (a *Adapter) cancelActiveTurn() {
@@ -246,13 +306,18 @@ func (a *Adapter) cancelActiveTurn() {
 }
 
 func (a *Adapter) writeACP(v any) error {
+	_, err := a.writeACPBytes(v)
+	return err
+}
+
+func (a *Adapter) writeACPBytes(v any) (int, error) {
 	b, err := json.Marshal(v)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	b = append(b, '\n')
 	a.outMu.Lock()
 	defer a.outMu.Unlock()
 	_, err = a.Out.Write(b)
-	return err
+	return len(b), err
 }

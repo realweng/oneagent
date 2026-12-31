@@ -31,6 +31,7 @@ public struct RuntimePaths: Sendable, Equatable {
 public final class DaemonLauncher: @unchecked Sendable {
     public let paths: RuntimePaths
     public let autoRestart: Bool
+    public let debugEnabled: Bool
     private let explicitBinaryPath: String?
     private let lock = NSLock()
     private var childProcess: Process?
@@ -42,11 +43,21 @@ public final class DaemonLauncher: @unchecked Sendable {
     public init(
         paths: RuntimePaths = .defaultMacOSPaths(),
         daemonBinaryPath: String? = nil,
-        autoRestart: Bool = true
+        autoRestart: Bool = true,
+        debugEnabled: Bool = false
     ) {
         self.paths = paths
         self.explicitBinaryPath = daemonBinaryPath
         self.autoRestart = autoRestart
+        self.debugEnabled = debugEnabled
+    }
+
+    /// PID of the supervised child `oneagent daemon` process if currently running.
+    public var daemonPID: pid_t? {
+        lock.withLock {
+            guard let proc = childProcess, proc.isRunning else { return nil }
+            return proc.processIdentifier
+        }
     }
 
     deinit {
@@ -99,33 +110,42 @@ public final class DaemonLauncher: @unchecked Sendable {
     /// Connects to an existing daemon or launches a supervised `oneagent daemon`, verifying `0600` boot token
     /// and completing `auth.hello` + `daemon.status`.
     public func ensureRunning(timeoutSeconds: TimeInterval = 5.0) throws -> DaemonStatus {
+        let span = Diagnostics.beginSpan(layer: "macos.launcher", op: "daemon.ensure_running")
         lock.lock()
         stopping = false
         lock.unlock()
 
         if let existing = try? connectExisting() {
-            let raw = try existing.callRawSync(method: "daemon.status")
+            let raw = try existing.callRawSync(method: "daemon.status", traceID: span.active ? span.traceID : nil)
             let status = try JSONDecoder().decode(DaemonStatus.self, from: raw)
             lock.lock()
             self.activeClient = existing
             lock.unlock()
+            span.end(extra: ["reused": true])
             return status
         }
 
-        try spawnDaemonProcess()
+        do {
+            try spawnDaemonProcess()
+        } catch {
+            span.end(errCode: "ERR_DAEMON_SPAWN")
+            throw error
+        }
 
         let deadline = Date().addingTimeInterval(timeoutSeconds)
         while Date() < deadline {
             if let connected = try? connectExisting() {
-                let raw = try connected.callRawSync(method: "daemon.status")
+                let raw = try connected.callRawSync(method: "daemon.status", traceID: span.active ? span.traceID : nil)
                 let status = try JSONDecoder().decode(DaemonStatus.self, from: raw)
                 lock.lock()
                 self.activeClient = connected
                 lock.unlock()
+                span.end(extra: ["reused": false, "daemon_pid": Int(daemonPID ?? 0)])
                 return status
             }
             Thread.sleep(forTimeInterval: 0.05)
         }
+        span.end(errCode: "ERR_DAEMON_TIMEOUT")
         throw IPCError.daemonReadyTimeout(paths.socketPath)
     }
 
@@ -172,9 +192,13 @@ public final class DaemonLauncher: @unchecked Sendable {
 
         let proc = Process()
         proc.executableURL = binURL
-        proc.arguments = ["daemon"]
+        let forwardDebug = debugEnabled || Diagnostics.isEnabled || Diagnostics.envEnabled()
+        proc.arguments = forwardDebug ? ["daemon", "--debug"] : ["daemon"]
         var env = ProcessInfo.processInfo.environment
         env["ONEAGENT_DATA_DIR"] = paths.dataDir.path
+        if forwardDebug {
+            env["ONEAGENT_DEBUG"] = "1"
+        }
         proc.environment = env
         proc.standardOutput = FileHandle.nullDevice
         proc.standardError = FileHandle.nullDevice

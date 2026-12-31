@@ -7,10 +7,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os/exec"
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"oneagent/internal/diag"
 )
 
 // RPCMessage represents a single newline-delimited JSON-RPC 2.0 frame on ACP v1 stdio.
@@ -65,6 +68,14 @@ type Client struct {
 	onPerm    PermissionHandler
 	doneCh    chan struct{}
 	readErr   error
+
+	// Prompt TTFB tracking for active session/prompt calls (protected by promptMu).
+	promptMu          sync.Mutex
+	promptStart       time.Time
+	promptTTFB        time.Duration
+	promptHasTTFB     bool
+	promptActive      bool
+	promptUpdateBytes int
 }
 
 // ParseLine validates and parses one NDJSON ACP v1 frame (also used by FuzzParseAcpLine).
@@ -141,13 +152,19 @@ func (c *Client) readLoop(ctx context.Context) {
 		}
 		// Incoming server->client request (has method + id, e.g., session/request_permission)
 		if msg.Method != "" && len(msg.ID) > 0 {
-			go c.handleIncomingRequest(ctx, msg)
+			rawLen := len(line)
+			go c.handleIncomingRequest(ctx, msg, rawLen)
 			continue
 		}
 		// Incoming notification (has method, no id, e.g., session/update)
 		if msg.Method != "" {
-			if msg.Method == "session/update" && c.onUpdate != nil {
-				c.onUpdate(msg.Params)
+			if msg.Method == "session/update" {
+				if diag.Enabled() {
+					c.recordPromptUpdate(len(line))
+				}
+				if c.onUpdate != nil {
+					c.onUpdate(msg.Params)
+				}
 			}
 			continue
 		}
@@ -175,39 +192,96 @@ func (c *Client) readLoop(ctx context.Context) {
 	c.pendingMu.Unlock()
 }
 
-func (c *Client) handleIncomingRequest(ctx context.Context, msg RPCMessage) {
+func (c *Client) recordPromptUpdate(bytesIn int) {
+	c.promptMu.Lock()
+	defer c.promptMu.Unlock()
+	if !c.promptActive {
+		return
+	}
+	c.promptUpdateBytes += bytesIn
+	if !c.promptHasTTFB {
+		c.promptTTFB = time.Since(c.promptStart)
+		c.promptHasTTFB = true
+	}
+}
+
+func (c *Client) handleIncomingRequest(ctx context.Context, msg RPCMessage, bytesIn int) {
+	end := diag.StartSpan(ctx, "acp", msg.Method)
 	resp := map[string]any{
 		"jsonrpc": "2.0",
 		"id":      msg.ID,
 	}
+	var errCode string
 	if msg.Method == "session/request_permission" && c.onPerm != nil {
 		res, rpcErr := c.onPerm(ctx, msg.Params)
 		if rpcErr != nil {
 			resp["error"] = rpcErr
+			errCode = fmt.Sprintf("ACP_%d", rpcErr.Code)
 		} else {
 			resp["result"] = res
 		}
 	} else {
 		// Fail-closed default when no permission handler is registered.
 		resp["error"] = &RPCError{Code: -32601, Message: fmt.Sprintf("unhandled method %q", msg.Method)}
+		errCode = "ERR_METHOD_NOT_FOUND"
 	}
-	_ = c.writeJSON(resp)
+	bytesOut, writeErr := c.writeJSONBytes(resp)
+	if writeErr != nil && errCode == "" {
+		errCode = "ERR_ACP_WRITE"
+	}
+	if diag.Enabled() {
+		attrs := []slog.Attr{
+			slog.Int("bytes_in", bytesIn),
+			slog.Int("bytes_out", bytesOut),
+		}
+		if errCode != "" {
+			attrs = append(attrs, slog.String("err_code", errCode))
+		}
+		end(attrs...)
+	}
 }
 
 func (c *Client) writeJSON(v any) error {
+	_, err := c.writeJSONBytes(v)
+	return err
+}
+
+func (c *Client) writeJSONBytes(v any) (int, error) {
 	b, err := json.Marshal(v)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	b = append(b, '\n')
 	c.writeMu.Lock()
 	defer c.writeMu.Unlock()
 	_, err = c.stdin.Write(b)
-	return err
+	return len(b), err
 }
 
 // Call sends a JSON-RPC 2.0 request and awaits the matching response or ctx timeout.
 func (c *Client) Call(ctx context.Context, method string, params any, out any) error {
+	debugOn := diag.Enabled()
+	end := diag.StartSpan(ctx, "acp", method)
+	var callStart time.Time
+	isPrompt := method == "session/prompt"
+	if debugOn {
+		callStart = time.Now()
+		if isPrompt {
+			c.promptMu.Lock()
+			c.promptStart = callStart
+			c.promptTTFB = 0
+			c.promptHasTTFB = false
+			c.promptActive = true
+			c.promptUpdateBytes = 0
+			c.promptMu.Unlock()
+			defer func() {
+				c.promptMu.Lock()
+				c.promptActive = false
+				c.promptMu.Unlock()
+			}()
+		}
+	}
+
 	idNum := c.nextID.Add(1)
 	idKey := fmt.Sprintf("%d", idNum)
 	ch := make(chan RPCMessage, 1)
@@ -222,10 +296,12 @@ func (c *Client) Call(ctx context.Context, method string, params any, out any) e
 		"method":  method,
 		"params":  params,
 	}
-	if err := c.writeJSON(req); err != nil {
+	bytesOut, err := c.writeJSONBytes(req)
+	if err != nil {
 		c.pendingMu.Lock()
 		delete(c.pending, idKey)
 		c.pendingMu.Unlock()
+		end(slog.Int("bytes_out", bytesOut), slog.String("err_code", "ERR_ACP_WRITE"))
 		return err
 	}
 
@@ -234,13 +310,37 @@ func (c *Client) Call(ctx context.Context, method string, params any, out any) e
 		c.pendingMu.Lock()
 		delete(c.pending, idKey)
 		c.pendingMu.Unlock()
+		end(slog.Int("bytes_out", bytesOut), slog.String("err_code", "ERR_ACP_TIMEOUT"))
 		return ctx.Err()
 	case msg, ok := <-ch:
 		if !ok {
+			end(slog.Int("bytes_out", bytesOut), slog.String("err_code", "ERR_ACP_EOF"))
 			return errors.New("acp stream closed before response")
 		}
+		bytesIn := len(msg.Result)
 		if msg.Error != nil {
+			end(
+				slog.Int("bytes_out", bytesOut),
+				slog.Int("bytes_in", bytesIn),
+				slog.String("err_code", fmt.Sprintf("ACP_%d", msg.Error.Code)),
+			)
 			return msg.Error
+		}
+		if debugOn {
+			ttfb := time.Since(callStart)
+			if isPrompt {
+				c.promptMu.Lock()
+				if c.promptHasTTFB {
+					ttfb = c.promptTTFB
+				}
+				bytesIn += c.promptUpdateBytes
+				c.promptMu.Unlock()
+			}
+			end(
+				slog.Int("bytes_out", bytesOut),
+				slog.Int("bytes_in", bytesIn),
+				slog.Float64("ttfb_ms", diag.RoundMS(ttfb)),
+			)
 		}
 		if out != nil && len(msg.Result) > 0 {
 			return json.Unmarshal(msg.Result, out)

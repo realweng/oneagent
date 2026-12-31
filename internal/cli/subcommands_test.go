@@ -3,13 +3,16 @@ package cli_test
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"oneagent/internal/cli"
+	"oneagent/internal/diag"
 	"oneagent/internal/platform"
 	"oneagent/internal/transport"
 )
@@ -269,4 +272,128 @@ func TestMCPStdioBridgeValidInvalidAndRevokedTokens(t *testing.T) {
 			t.Fatalf("unexpected deny response: %q", out.String())
 		}
 	})
+}
+
+func TestInspectTraceMergesDualLogsAndHighlightsSlowSpans(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("ONEAGENT_DATA_DIR", dir)
+	logsDir := filepath.Join(dir, "logs")
+	if err := os.MkdirAll(logsDir, 0o700); err != nil {
+		t.Fatalf("MkdirAll: %v", err)
+	}
+
+	daemonLines := strings.Join([]string{
+		`{"ts_ms":1700000000200,"source":"go","layer":"ipc","trace_id":"trc_cross_001","op":"approval.resolve","dur_ms":68.42,"bytes_in":120,"bytes_out":240}`,
+		`{"ts_ms":1700000000150,"source":"go","layer":"storage","trace_id":"trc_cross_001","op":"sqlite.write_tx","dur_ms":3.10}`,
+	}, "\n") + "\n"
+	macosLines := strings.Join([]string{
+		`{"ts_ms":1700000000100,"source":"macos","layer":"macos.uds","trace_id":"trc_cross_001","op":"approval.resolve","dur_ms":72.50,"bytes_in":240,"bytes_out":120,"rss_mb":64.2}`,
+		`{"ts_ms":1700000000300,"source":"macos","layer":"macos.mem","op":"memory.sample","rss_mb":65.0,"daemon_rss_mb":14.5}`,
+	}, "\n") + "\n"
+
+	if err := os.WriteFile(filepath.Join(logsDir, "daemon-debug.jsonl"), []byte(daemonLines), 0o600); err != nil {
+		t.Fatalf("write daemon log: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(logsDir, "macos-debug.jsonl"), []byte(macosLines), 0o600); err != nil {
+		t.Fatalf("write macos log: %v", err)
+	}
+
+	var out, errBuf bytes.Buffer
+	code := cli.Execute([]string{"inspect", "--trace", "--slow-ms", "50", "--once"}, &out, &errBuf)
+	if code != 0 {
+		t.Fatalf("inspect --trace exit=%d stderr=%q", code, errBuf.String())
+	}
+	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+	if len(lines) != 4 {
+		t.Fatalf("expected 4 merged lines, got %d:\n%s", len(lines), out.String())
+	}
+	// Verify chronological ordering across macOS + Go logs.
+	if !strings.Contains(lines[0], "macos.uds") || !strings.Contains(lines[0], "[SLOW]") {
+		t.Fatalf("line[0] expected macos.uds [SLOW], got: %q", lines[0])
+	}
+	if !strings.Contains(lines[1], "storage") || strings.Contains(lines[1], "[SLOW]") {
+		t.Fatalf("line[1] expected fast storage span, got: %q", lines[1])
+	}
+	if !strings.Contains(lines[2], "ipc") || !strings.Contains(lines[2], "[SLOW]") {
+		t.Fatalf("line[2] expected slow ipc span, got: %q", lines[2])
+	}
+	if !strings.Contains(lines[3], "macos.mem") || !strings.Contains(lines[3], "daemon_rss=14.5MB") {
+		t.Fatalf("line[3] expected memory sample, got: %q", lines[3])
+	}
+}
+
+func TestDaemonDebugPropagatesTraceIDAcrossLayers(t *testing.T) {
+	dir, err := os.MkdirTemp("/tmp", "oa-dbg-*")
+	if err != nil {
+		t.Fatalf("MkdirTemp: %v", err)
+	}
+	t.Cleanup(func() {
+		diag.Close()
+		_ = os.RemoveAll(dir)
+	})
+	t.Setenv("ONEAGENT_DATA_DIR", dir)
+
+	paths, err := platform.DefaultRuntimePaths()
+	if err != nil {
+		t.Fatalf("DefaultRuntimePaths: %v", err)
+	}
+
+	var stdout, stderr syncBuffer
+	done := make(chan int, 1)
+	go func() {
+		done <- cli.Execute([]string{"daemon", "--debug"}, &stdout, &stderr)
+	}()
+
+	deadline := time.Now().Add(5 * time.Second)
+	var tokBytes []byte
+	for time.Now().Before(deadline) {
+		b, err := os.ReadFile(paths.BootTokenPath)
+		if err == nil && len(bytes.TrimSpace(b)) > 0 {
+			if _, serr := os.Stat(paths.SocketPath); serr == nil {
+				tokBytes = bytes.TrimSpace(b)
+				break
+			}
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	if len(tokBytes) == 0 {
+		t.Fatalf("debug daemon did not start; stderr=%q", stderr.String())
+	}
+
+	client, err := transport.DialUnix(paths.SocketPath, string(tokBytes))
+	if err != nil {
+		t.Fatalf("DialUnix: %v", err)
+	}
+	defer client.Close()
+
+	const fixedTrace = "trc_e2e_prop_01"
+	ctx := diag.ContextWithTraceID(context.Background(), fixedTrace)
+	if err := client.CallContext(ctx, "settings.set", map[string]any{"key": "trace_check", "value": "ok"}, nil); err != nil {
+		t.Fatalf("settings.set: %v", err)
+	}
+	var shut map[string]any
+	_ = client.CallContext(ctx, "daemon.shutdown", nil, &shut)
+	select {
+	case code := <-done:
+		if code != 0 {
+			t.Fatalf("daemon exit=%d stderr=%q", code, stderr.String())
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("daemon shutdown timed out")
+	}
+
+	rawLog, err := os.ReadFile(filepath.Join(dir, "logs", "daemon-debug.jsonl"))
+	if err != nil {
+		t.Fatalf("read daemon-debug.jsonl: %v", err)
+	}
+	logStr := string(rawLog)
+	if strings.Contains(logStr, string(tokBytes)) {
+		t.Fatalf("daemon-debug.jsonl leaked ipc_boot_token!")
+	}
+	if !strings.Contains(logStr, `"trace_id":"`+fixedTrace+`"`) {
+		t.Fatalf("expected trace_id %q in daemon-debug.jsonl:\n%s", fixedTrace, logStr)
+	}
+	if !strings.Contains(logStr, `"layer":"ipc"`) || !strings.Contains(logStr, `"layer":"storage"`) {
+		t.Fatalf("expected both ipc and storage spans in daemon-debug.jsonl:\n%s", logStr)
+	}
 }

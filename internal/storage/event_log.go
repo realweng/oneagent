@@ -2,13 +2,18 @@ package storage
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
+
+	"oneagent/internal/diag"
 )
 
 // MaxEventPayloadBytes enforces the 256 KiB per-EventItem ceiling.
@@ -57,6 +62,17 @@ func (e *EventLogStore) filePath(threadID string) (string, error) {
 
 // Append writes one event line to events/<thread_id>.ndjson, truncating oversized payloads cleanly.
 func (e *EventLogStore) Append(threadID string, rec EventRecord) error {
+	return e.AppendContext(context.Background(), threadID, rec)
+}
+
+// AppendContext writes one event line carrying ctx trace_id for diagnostic timing.
+func (e *EventLogStore) AppendContext(ctx context.Context, threadID string, rec EventRecord) error {
+	debugOn := diag.Enabled()
+	var start time.Time
+	if debugOn {
+		start = time.Now()
+	}
+
 	p, err := e.filePath(threadID)
 	if err != nil {
 		return err
@@ -84,11 +100,32 @@ func (e *EventLogStore) Append(threadID string, rec EventRecord) error {
 
 	f, err := os.OpenFile(p, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 	if err != nil {
+		if debugOn {
+			e.emitAppendDiag(ctx, start, len(line), err)
+		}
 		return err
 	}
 	defer f.Close()
 	_, err = f.Write(line)
+	if debugOn {
+		e.emitAppendDiag(ctx, start, len(line), err)
+	}
 	return err
+}
+
+func (e *EventLogStore) emitAppendDiag(ctx context.Context, start time.Time, bytesOut int, err error) {
+	durMs := diag.RoundMS(time.Since(start))
+	attrs := []slog.Attr{
+		slog.Float64("dur_ms", durMs),
+		slog.Int("bytes_out", bytesOut),
+	}
+	if durMs > 20.0 {
+		attrs = append(attrs, slog.Bool("slow", true))
+	}
+	if err != nil {
+		attrs = append(attrs, slog.String("err_code", "ERR_EVENT_LOG_APPEND"))
+	}
+	diag.RecordEvent(ctx, "storage", "event_log.append", attrs...)
 }
 
 // ReadAfter returns up to limit events with seq > afterSeq and whether more exist.

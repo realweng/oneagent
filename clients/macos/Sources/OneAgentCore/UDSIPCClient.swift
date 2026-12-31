@@ -376,26 +376,35 @@ public final class UDSIPCClient: @unchecked Sendable {
 
     // MARK: - Generic RPC Dispatch
 
-    public func call<T: Decodable & Sendable>(method: String, as type: T.Type = T.self) async throws -> T {
-        let data = try await callRaw(method: method, paramsData: nil)
+    public func call<T: Decodable & Sendable>(
+        method: String,
+        traceID: String? = nil,
+        as type: T.Type = T.self
+    ) async throws -> T {
+        let data = try await callRaw(method: method, paramsData: nil, traceID: traceID)
         return try JSONDecoder().decode(T.self, from: data)
     }
 
     public func call<P: Encodable, T: Decodable & Sendable>(
         method: String,
         params: P,
+        traceID: String? = nil,
         as type: T.Type = T.self
     ) async throws -> T {
         let encoded = try Self.encodeParams(params)
-        let data = try await callRaw(method: method, paramsData: encoded)
+        let data = try await callRaw(method: method, paramsData: encoded, traceID: traceID)
         return try JSONDecoder().decode(T.self, from: data)
     }
 
-    public func callRaw(method: String, paramsData: Data? = nil) async throws -> Data {
+    public func callRaw(
+        method: String,
+        paramsData: Data? = nil,
+        traceID: String? = nil
+    ) async throws -> Data {
         try await withCheckedThrowingContinuation { continuation in
             ioQueue.async {
                 do {
-                    let result = try self.callRawSync(method: method, paramsData: paramsData)
+                    let result = try self.callRawSync(method: method, paramsData: paramsData, traceID: traceID)
                     continuation.resume(returning: result)
                 } catch {
                     continuation.resume(throwing: error)
@@ -404,7 +413,11 @@ public final class UDSIPCClient: @unchecked Sendable {
         }
     }
 
-    public func callRawSync(method: String, paramsData: Data? = nil) throws -> Data {
+    public func callRawSync(
+        method: String,
+        paramsData: Data? = nil,
+        traceID: String? = nil
+    ) throws -> Data {
         lock.lock()
         defer { lock.unlock() }
         if closed {
@@ -414,33 +427,101 @@ public final class UDSIPCClient: @unchecked Sendable {
         let id = nextID
         nextID += 1
 
+        let debugOn = Diagnostics.isEnabled
+        let resolvedTraceID: String? = (traceID?.isEmpty == false)
+            ? traceID
+            : (debugOn ? Diagnostics.newTraceID() : nil)
+        let span = debugOn
+            ? Diagnostics.beginSpan(layer: "macos.uds", op: method, traceID: resolvedTraceID)
+            : Diagnostics.beginSpan(layer: "", op: "")
+
+        let encodeStart: UInt64 = debugOn ? DispatchTime.now().uptimeNanoseconds : 0
         var reqDict: [String: Any] = [
             "jsonrpc": "2.0",
             "id": id,
             "method": method,
         ]
+        if let resolvedTraceID {
+            reqDict["trace_id"] = resolvedTraceID
+        }
         if let paramsData {
             reqDict["params"] = try JSONSerialization.jsonObject(with: paramsData)
         }
 
         let reqBytes = try JSONSerialization.data(withJSONObject: reqDict)
         let frame = try IPCFraming.encodeFrame(reqBytes)
-        try writeAll(frame)
-        let respBytes = try readFrame()
+        let encodeMs: Double = debugOn
+            ? Diagnostics.roundMS(nanoseconds: DispatchTime.now().uptimeNanoseconds &- encodeStart)
+            : 0
 
+        let rttStart: UInt64 = debugOn ? DispatchTime.now().uptimeNanoseconds : 0
+        let respBytes: Data
+        do {
+            try writeAll(frame)
+            respBytes = try readFrame()
+        } catch {
+            if debugOn {
+                let rttMs = Diagnostics.roundMS(nanoseconds: DispatchTime.now().uptimeNanoseconds &- rttStart)
+                span.end(
+                    bytesIn: 0,
+                    bytesOut: frame.count,
+                    errCode: "ERR_UDS_IO",
+                    extra: ["encode_ms": encodeMs, "uds_rtt_ms": rttMs]
+                )
+            }
+            throw error
+        }
+        let rttMs: Double = debugOn
+            ? Diagnostics.roundMS(nanoseconds: DispatchTime.now().uptimeNanoseconds &- rttStart)
+            : 0
+
+        let decodeStart: UInt64 = debugOn ? DispatchTime.now().uptimeNanoseconds : 0
         guard let envelope = try JSONSerialization.jsonObject(with: respBytes) as? [String: Any] else {
+            if debugOn {
+                let decodeMs = Diagnostics.roundMS(nanoseconds: DispatchTime.now().uptimeNanoseconds &- decodeStart)
+                span.end(
+                    bytesIn: respBytes.count,
+                    bytesOut: frame.count,
+                    errCode: "ERR_INVALID_RESPONSE",
+                    extra: ["encode_ms": encodeMs, "uds_rtt_ms": rttMs, "decode_ms": decodeMs]
+                )
+            }
             throw IPCError.invalidResponse("response is not JSON object")
         }
         if let errObj = envelope["error"] as? [String: Any] {
             let code = errObj["code"] as? Int ?? -32603
             let errCode = errObj["error_code"] as? String
             let msg = errObj["message"] as? String ?? "unknown rpc error"
+            if debugOn {
+                let decodeMs = Diagnostics.roundMS(nanoseconds: DispatchTime.now().uptimeNanoseconds &- decodeStart)
+                span.end(
+                    bytesIn: respBytes.count,
+                    bytesOut: frame.count,
+                    errCode: errCode ?? "ERR_RPC_\(code)",
+                    extra: ["encode_ms": encodeMs, "uds_rtt_ms": rttMs, "decode_ms": decodeMs]
+                )
+            }
             throw IPCError.rpcError(code: code, errorCode: errCode, message: msg)
         }
-        guard let result = envelope["result"] else {
-            return Data("{}".utf8)
+        let resultData: Data
+        if let result = envelope["result"] {
+            resultData = try JSONSerialization.data(withJSONObject: result)
+        } else {
+            resultData = Data("{}".utf8)
         }
-        return try JSONSerialization.data(withJSONObject: result)
+        if debugOn {
+            let decodeMs = Diagnostics.roundMS(nanoseconds: DispatchTime.now().uptimeNanoseconds &- decodeStart)
+            span.end(
+                bytesIn: respBytes.count,
+                bytesOut: frame.count,
+                extra: [
+                    "encode_ms": encodeMs,
+                    "uds_rtt_ms": rttMs,
+                    "decode_ms": decodeMs,
+                ]
+            )
+        }
+        return resultData
     }
 
     private static func encodeParams<P: Encodable>(_ params: P) throws -> Data {

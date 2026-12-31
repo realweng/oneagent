@@ -9,12 +9,15 @@ struct AppLaunchOptions {
     var locale: AppLocaleMode = .system
     var daemonBinPath: String?
     var dataDirPath: String?
+    var debug: Bool = Diagnostics.envEnabled()
 
     static func parse(_ args: [String]) -> AppLaunchOptions {
         var opts = AppLaunchOptions()
         var i = 1
         while i < args.count {
             switch args[i] {
+            case "--debug":
+                opts.debug = true
             case "--screenshot":
                 if i + 1 < args.count {
                     opts.screenshotPath = args[i + 1]
@@ -53,13 +56,15 @@ struct AppLaunchOptions {
 @MainActor
 final class PureNativeAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private let options: AppLaunchOptions
+    private let launchStartNanos: UInt64
     private var launcher: DaemonLauncher!
     private var store: WorkbenchStore?
     private var mainWindow: NSWindow?
     private var statusItem: NSStatusItem?
 
-    init(options: AppLaunchOptions) {
+    init(options: AppLaunchOptions, launchStartNanos: UInt64) {
         self.options = options
+        self.launchStartNanos = launchStartNanos
         super.init()
     }
 
@@ -78,6 +83,8 @@ final class PureNativeAppDelegate: NSObject, NSApplicationDelegate, NSWindowDele
             dataDirURL = RuntimePaths.defaultMacOSPaths().dataDir
         }
 
+        Diagnostics.configure(enabled: options.debug, dataDir: dataDirURL)
+
         if options.screenshotPath == nil {
             let migrator = LegacyStateMigrator(defaults: .standard, dataDir: dataDirURL)
             _ = try? migrator.migrateIfNeeded()
@@ -86,7 +93,8 @@ final class PureNativeAppDelegate: NSObject, NSApplicationDelegate, NSWindowDele
         self.launcher = DaemonLauncher(
             paths: RuntimePaths(dataDir: dataDirURL),
             daemonBinaryPath: options.daemonBinPath,
-            autoRestart: options.screenshotPath == nil
+            autoRestart: options.screenshotPath == nil,
+            debugEnabled: options.debug
         )
 
         setupMainMenu(locale: options.locale == .system ? nil : options.locale.rawValue)
@@ -95,6 +103,20 @@ final class PureNativeAppDelegate: NSObject, NSApplicationDelegate, NSWindowDele
         }
 
         openOrFocusMainWindow()
+
+        if Diagnostics.isEnabled {
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                let startupMs = Diagnostics.roundMS(nanoseconds: DispatchTime.now().uptimeNanoseconds &- self.launchStartNanos)
+                Diagnostics.recordEvent(
+                    layer: "macos.ui",
+                    op: "app.first_frame",
+                    traceID: Diagnostics.newTraceID(),
+                    durMs: startupMs,
+                    rssMB: Diagnostics.currentProcessRSSMB()
+                )
+            }
+        }
 
         if let shotPath = options.screenshotPath {
             // Wait for daemon UDS handshake, SwiftUI layout, and SwiftTerm paint to stabilize.
@@ -107,6 +129,7 @@ final class PureNativeAppDelegate: NSObject, NSApplicationDelegate, NSWindowDele
     func applicationWillTerminate(_ notification: Notification) {
         store?.stop()
         launcher?.stop()
+        Diagnostics.close()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
@@ -338,10 +361,11 @@ final class PureNativeAppDelegate: NSObject, NSApplicationDelegate, NSWindowDele
 @main
 struct OneAgentNativeEntry {
     static func main() {
+        let launchStart = DispatchTime.now().uptimeNanoseconds
         let opts = AppLaunchOptions.parse(CommandLine.arguments)
         let app = NSApplication.shared
         app.setActivationPolicy(opts.screenshotPath != nil ? .accessory : .regular)
-        let delegate = PureNativeAppDelegate(options: opts)
+        let delegate = PureNativeAppDelegate(options: opts, launchStartNanos: launchStart)
         app.delegate = delegate
         app.run()
     }

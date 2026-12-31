@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"oneagent/internal/diag"
 	"oneagent/internal/orchestrator"
 	"oneagent/internal/platform"
 	"oneagent/internal/storage"
@@ -18,6 +19,13 @@ import (
 )
 
 func runDaemon(args []string, stdout, stderr io.Writer) int {
+	debugFlag := false
+	for _, a := range args {
+		if a == "--debug" || a == "-debug" {
+			debugFlag = true
+		}
+	}
+
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
@@ -26,6 +34,16 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "daemon paths error: %v\n", err)
 		return 1
 	}
+
+	if err := diag.Configure(diag.Config{
+		Enabled: debugFlag || diag.EnvEnabled(),
+		DataDir: paths.DataDir,
+		Stderr:  stderr,
+	}); err != nil {
+		fmt.Fprintf(stderr, "daemon diag init error: %v\n", err)
+		return 1
+	}
+	defer diag.Close()
 	store, err := storage.Open(ctx, paths.DataDir)
 	if err != nil {
 		fmt.Fprintf(stderr, "daemon storage open error: %v\n", err)
@@ -57,6 +75,7 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 			"interrupted_turns":  rec.InterruptedTurns,
 			"cancelled_approval": rec.CancelledApproval,
 			"pending_approvals":  len(approvals.ListPending()),
+			"debug":              diag.Enabled(),
 		}, nil
 	})
 
@@ -78,7 +97,7 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 			}
 		}
 		ttl := time.Duration(p.TTLSeconds) * time.Second
-		reg := approvals.Register(orchestrator.ApprovalRecord{
+		reg := approvals.RegisterContext(ctx, orchestrator.ApprovalRecord{
 			ThreadID:   p.ThreadID,
 			TurnID:     p.TurnID,
 			ToolName:   p.ToolName,
@@ -107,7 +126,7 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 				Message:   "approval_id is required",
 			}
 		}
-		res, err := approvals.Resolve(p.ApprovalID, p.Allow, p.Actor, p.Reason)
+		res, err := approvals.ResolveContext(ctx, p.ApprovalID, p.Allow, p.Actor, p.Reason)
 		if err != nil {
 			return nil, mapApprovalRPCError(err)
 		}

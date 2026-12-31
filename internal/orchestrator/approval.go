@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"time"
 
+	"oneagent/internal/diag"
 	"oneagent/internal/id"
 )
 
@@ -65,6 +67,12 @@ func NewApprovalEngine() *ApprovalEngine {
 
 // Register creates a pending approval without blocking (used by daemon RPC / async gates).
 func (e *ApprovalEngine) Register(rec ApprovalRecord, ttl time.Duration) ApprovalRecord {
+	return e.RegisterContext(context.Background(), rec, ttl)
+}
+
+// RegisterContext creates a pending approval and records diagnostic timing under ctx's trace_id.
+func (e *ApprovalEngine) RegisterContext(ctx context.Context, rec ApprovalRecord, ttl time.Duration) ApprovalRecord {
+	end := diag.StartSpan(ctx, "orchestrator", "approval.register")
 	if rec.ID == "" {
 		rec.ID = id.New(id.PrefixApproval)
 	}
@@ -85,13 +93,18 @@ func (e *ApprovalEngine) Register(rec ApprovalRecord, ttl time.Duration) Approva
 		ch:  make(chan ApprovalRecord, 1),
 	}
 	e.mu.Unlock()
+	end(
+		slog.String("approval_id", rec.ID),
+		slog.String("risk_level", rec.RiskLevel),
+	)
 	return rec
 }
 
 // Request blocks until the approval is resolved or ttl/ctx expires.
 // Fail-Closed: timeout or cancellation always returns DecisionExpired/DecisionDenied.
 func (e *ApprovalEngine) Request(ctx context.Context, rec ApprovalRecord, ttl time.Duration) ApprovalRecord {
-	reg := e.Register(rec, ttl)
+	end := diag.StartSpan(ctx, "orchestrator", "approval.wait")
+	reg := e.RegisterContext(ctx, rec, ttl)
 
 	e.mu.Lock()
 	ent := e.entries[reg.ID]
@@ -100,14 +113,27 @@ func (e *ApprovalEngine) Request(ctx context.Context, rec ApprovalRecord, ttl ti
 	timer := time.NewTimer(time.Until(reg.ExpiresAt))
 	defer timer.Stop()
 
+	var final ApprovalRecord
 	select {
 	case resolved := <-ent.ch:
-		return resolved
+		final = resolved
 	case <-timer.C:
-		return e.expire(reg.ID, "approval timed out (fail-closed)")
+		final = e.expire(reg.ID, "approval timed out (fail-closed)")
 	case <-ctx.Done():
-		return e.expire(reg.ID, "approval canceled (fail-closed)")
+		final = e.expire(reg.ID, "approval canceled (fail-closed)")
 	}
+	if diag.Enabled() {
+		attrs := []slog.Attr{
+			slog.String("approval_id", final.ID),
+			slog.String("decision", string(final.Decision)),
+			slog.String("risk_level", final.RiskLevel),
+		}
+		if final.Decision == DecisionExpired {
+			attrs = append(attrs, slog.String("err_code", "ERR_APPROVAL_EXPIRED"))
+		}
+		end(attrs...)
+	}
+	return final
 }
 
 func (e *ApprovalEngine) expire(approvalID, reason string) ApprovalRecord {
@@ -126,22 +152,32 @@ func (e *ApprovalEngine) expire(approvalID, reason string) ApprovalRecord {
 
 // Resolve records an explicit approve/deny decision and unblocks any waiting caller.
 func (e *ApprovalEngine) Resolve(approvalID string, allow bool, actor, reason string) (ApprovalRecord, error) {
+	return e.ResolveContext(context.Background(), approvalID, allow, actor, reason)
+}
+
+// ResolveContext records an explicit approve/deny decision and emits diagnostic resolution latency.
+func (e *ApprovalEngine) ResolveContext(ctx context.Context, approvalID string, allow bool, actor, reason string) (ApprovalRecord, error) {
+	end := diag.StartSpan(ctx, "orchestrator", "approval.resolve")
 	e.mu.Lock()
 	ent, ok := e.entries[approvalID]
 	if !ok {
 		e.mu.Unlock()
+		end(slog.String("approval_id", approvalID), slog.String("err_code", "ERR_APPROVAL_NOT_FOUND"))
 		return ApprovalRecord{}, fmt.Errorf("%w: %q", ErrApprovalNotFound, approvalID)
 	}
 	if ent.rec.Decision != DecisionPending {
 		rec := ent.rec
 		e.mu.Unlock()
+		end(slog.String("approval_id", approvalID), slog.String("err_code", "ERR_APPROVAL_FINALIZED"))
 		return rec, fmt.Errorf("%w: %q (%s)", ErrApprovalFinalized, approvalID, rec.Decision)
 	}
-	if time.Now().UTC().After(ent.rec.ExpiresAt) {
+	now := time.Now().UTC()
+	if now.After(ent.rec.ExpiresAt) {
 		ent.rec.Decision = DecisionExpired
 		ent.rec.Reason = ErrApprovalExpired.Error()
 		rec := ent.rec
 		e.mu.Unlock()
+		end(slog.String("approval_id", approvalID), slog.String("err_code", "ERR_APPROVAL_EXPIRED"))
 		return rec, ErrApprovalExpired
 	}
 	if allow {
@@ -157,6 +193,14 @@ func (e *ApprovalEngine) Resolve(approvalID string, allow bool, actor, reason st
 	default:
 	}
 	e.mu.Unlock()
+	if diag.Enabled() {
+		waitMs := diag.RoundMS(now.Sub(rec.CreatedAt))
+		end(
+			slog.String("approval_id", approvalID),
+			slog.String("decision", string(rec.Decision)),
+			slog.Float64("wait_ms", waitMs),
+		)
+	}
 	return rec, nil
 }
 

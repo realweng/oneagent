@@ -3,14 +3,19 @@ package transport
 import (
 	"context"
 	"crypto/subtle"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"log/slog"
 	"net"
 	"os"
 	"path/filepath"
 	"sync"
 	"time"
+
+	"oneagent/internal/diag"
 )
 
 // RPCRequest is a 4-byte length-prefixed JSON-RPC 2.0 request frame.
@@ -19,6 +24,7 @@ type RPCRequest struct {
 	ID      any             `json:"id,omitempty"`
 	Method  string          `json:"method"`
 	Params  json.RawMessage `json:"params,omitempty"`
+	TraceID string          `json:"trace_id,omitempty"`
 }
 
 // RPCErrorObj is a JSON-RPC 2.0 error object with a stable, locale-independent error_code.
@@ -41,6 +47,7 @@ type RPCResponse struct {
 	ID      any          `json:"id,omitempty"`
 	Result  any          `json:"result,omitempty"`
 	Error   *RPCErrorObj `json:"error,omitempty"`
+	TraceID string       `json:"trace_id,omitempty"`
 }
 
 const (
@@ -166,36 +173,80 @@ func (s *IPCServer) serveConn(ctx context.Context, conn net.Conn) {
 
 	// Enforce first-frame auth.hello within authTimeout.
 	_ = conn.SetReadDeadline(time.Now().Add(s.authTimeout))
-	raw, err := ReadFrame(conn)
+	raw, authReadDur, err := readFrameTimed(conn)
 	if err != nil {
 		return
 	}
+	authStart := time.Now()
 	var authReq RPCRequest
 	if err := json.Unmarshal(raw, &authReq); err != nil || authReq.Method != "auth.hello" {
-		_ = writeRPCResp(conn, RPCResponse{
+		authTraceID := authReq.TraceID
+		if authTraceID == "" && diag.Enabled() {
+			authTraceID = diag.NewTraceID()
+		}
+		bytesOut, writeDur, _ := writeRPCRespTimed(conn, RPCResponse{
 			JSONRPC: "2.0",
 			ID:      authReq.ID,
+			TraceID: authTraceID,
 			Error:   &RPCErrorObj{Code: CodeUnauthenticated, ErrorCode: ErrCodeUnauthenticated, Message: "first frame must be auth.hello"},
 		})
+		if diag.Enabled() {
+			diag.RecordEvent(diag.ContextWithTraceID(ctx, authTraceID), "ipc", "auth.hello",
+				slog.Float64("dur_ms", diag.RoundMS(time.Since(authStart)+authReadDur)),
+				slog.Float64("read_ms", diag.RoundMS(authReadDur)),
+				slog.Float64("write_ms", diag.RoundMS(writeDur)),
+				slog.Int("bytes_in", len(raw)),
+				slog.Int("bytes_out", bytesOut),
+				slog.String("err_code", ErrCodeUnauthenticated),
+			)
+		}
 		return
+	}
+	authTraceID := authReq.TraceID
+	if authTraceID == "" && diag.Enabled() {
+		authTraceID = diag.NewTraceID()
 	}
 	var hello struct {
 		Token string `json:"ipc_boot_token"`
 	}
 	if err := json.Unmarshal(authReq.Params, &hello); err != nil ||
 		subtle.ConstantTimeCompare([]byte(hello.Token), []byte(s.bootToken)) != 1 {
-		_ = writeRPCResp(conn, RPCResponse{
+		bytesOut, writeDur, _ := writeRPCRespTimed(conn, RPCResponse{
 			JSONRPC: "2.0",
 			ID:      authReq.ID,
+			TraceID: authTraceID,
 			Error:   &RPCErrorObj{Code: CodeUnauthenticated, ErrorCode: ErrCodeUnauthenticated, Message: "invalid ipc_boot_token"},
 		})
+		if diag.Enabled() {
+			diag.RecordEvent(diag.ContextWithTraceID(ctx, authTraceID), "ipc", "auth.hello",
+				slog.Float64("dur_ms", diag.RoundMS(time.Since(authStart)+authReadDur)),
+				slog.Float64("read_ms", diag.RoundMS(authReadDur)),
+				slog.Float64("write_ms", diag.RoundMS(writeDur)),
+				slog.Int("bytes_in", len(raw)),
+				slog.Int("bytes_out", bytesOut),
+				slog.Int("token_bytes", len(hello.Token)),
+				slog.String("err_code", ErrCodeUnauthenticated),
+			)
+		}
 		return
 	}
-	if err := writeRPCResp(conn, RPCResponse{
+	authBytesOut, authWriteDur, err := writeRPCRespTimed(conn, RPCResponse{
 		JSONRPC: "2.0",
 		ID:      authReq.ID,
+		TraceID: authTraceID,
 		Result:  map[string]any{"authenticated": true},
-	}); err != nil {
+	})
+	if diag.Enabled() {
+		diag.RecordEvent(diag.ContextWithTraceID(ctx, authTraceID), "ipc", "auth.hello",
+			slog.Float64("dur_ms", diag.RoundMS(time.Since(authStart)+authReadDur)),
+			slog.Float64("read_ms", diag.RoundMS(authReadDur)),
+			slog.Float64("write_ms", diag.RoundMS(authWriteDur)),
+			slog.Int("bytes_in", len(raw)),
+			slog.Int("bytes_out", authBytesOut),
+			slog.Int("token_bytes", len(hello.Token)),
+		)
+	}
+	if err != nil {
 		return
 	}
 	// Clear auth deadline for subsequent requests.
@@ -205,48 +256,143 @@ func (s *IPCServer) serveConn(ctx context.Context, conn net.Conn) {
 		if ctx.Err() != nil {
 			return
 		}
-		payload, err := ReadFrame(conn)
+		payload, readDur, err := readFrameTimed(conn)
 		if err != nil {
 			return
 		}
+		reqStart := time.Now()
 		var req RPCRequest
 		if err := json.Unmarshal(payload, &req); err != nil {
-			_ = writeRPCResp(conn, RPCResponse{
+			bytesOut, writeDur, _ := writeRPCRespTimed(conn, RPCResponse{
 				JSONRPC: "2.0",
 				Error:   &RPCErrorObj{Code: CodeInvalidRequest, ErrorCode: ErrCodeInvalidRequest, Message: "malformed json-rpc request"},
 			})
+			if diag.Enabled() {
+				diag.RecordEvent(ctx, "ipc", "invalid_request",
+					slog.Float64("dur_ms", diag.RoundMS(time.Since(reqStart)+readDur)),
+					slog.Float64("read_ms", diag.RoundMS(readDur)),
+					slog.Float64("write_ms", diag.RoundMS(writeDur)),
+					slog.Int("bytes_in", len(payload)),
+					slog.Int("bytes_out", bytesOut),
+					slog.String("err_code", ErrCodeInvalidRequest),
+				)
+			}
 			continue
 		}
+
+		traceID := req.TraceID
+		if traceID == "" && diag.Enabled() {
+			traceID = diag.NewTraceID()
+		}
+		reqCtx := ctx
+		if traceID != "" {
+			reqCtx = diag.ContextWithTraceID(ctx, traceID)
+		}
+
 		s.mu.RLock()
 		h, ok := s.handlers[req.Method]
 		s.mu.RUnlock()
 		if !ok {
-			_ = writeRPCResp(conn, RPCResponse{
+			bytesOut, writeDur, _ := writeRPCRespTimed(conn, RPCResponse{
 				JSONRPC: "2.0",
 				ID:      req.ID,
+				TraceID: traceID,
 				Error:   &RPCErrorObj{Code: CodeMethodNotFound, ErrorCode: ErrCodeMethodNotFound, Message: fmt.Sprintf("unknown method %q", req.Method)},
 			})
+			if diag.Enabled() {
+				diag.RecordEvent(reqCtx, "ipc", req.Method,
+					slog.Float64("dur_ms", diag.RoundMS(time.Since(reqStart)+readDur)),
+					slog.Float64("read_ms", diag.RoundMS(readDur)),
+					slog.Float64("write_ms", diag.RoundMS(writeDur)),
+					slog.Int("bytes_in", len(payload)),
+					slog.Int("bytes_out", bytesOut),
+					slog.String("err_code", ErrCodeMethodNotFound),
+				)
+			}
 			continue
 		}
-		res, rpcErr := h(ctx, req.Params)
-		resp := RPCResponse{JSONRPC: "2.0", ID: req.ID}
+
+		var dispatchStart time.Time
+		if diag.Enabled() {
+			dispatchStart = time.Now()
+		}
+		res, rpcErr := h(reqCtx, req.Params)
+		var dispatchDur time.Duration
+		if diag.Enabled() {
+			dispatchDur = time.Since(dispatchStart)
+		}
+
+		resp := RPCResponse{JSONRPC: "2.0", ID: req.ID, TraceID: traceID}
 		if rpcErr != nil {
 			resp.Error = rpcErr
 		} else {
 			resp.Result = res
 		}
-		if err := writeRPCResp(conn, resp); err != nil {
+		bytesOut, writeDur, writeErr := writeRPCRespTimed(conn, resp)
+		if diag.Enabled() {
+			attrs := []slog.Attr{
+				slog.Float64("dur_ms", diag.RoundMS(time.Since(reqStart)+readDur)),
+				slog.Float64("read_ms", diag.RoundMS(readDur)),
+				slog.Float64("dispatch_ms", diag.RoundMS(dispatchDur)),
+				slog.Float64("write_ms", diag.RoundMS(writeDur)),
+				slog.Int("bytes_in", len(payload)),
+				slog.Int("bytes_out", bytesOut),
+			}
+			if rpcErr != nil && rpcErr.ErrorCode != "" {
+				attrs = append(attrs, slog.String("err_code", rpcErr.ErrorCode))
+			} else if writeErr != nil {
+				attrs = append(attrs, slog.String("err_code", ErrCodeInternal))
+			}
+			diag.RecordEvent(reqCtx, "ipc", req.Method, attrs...)
+		}
+		if writeErr != nil {
 			return
 		}
 	}
 }
 
-func writeRPCResp(conn net.Conn, resp RPCResponse) error {
+func readFrameTimed(r io.Reader) ([]byte, time.Duration, error) {
+	var hdr [4]byte
+	if _, err := io.ReadFull(r, hdr[:]); err != nil {
+		return nil, 0, err
+	}
+	var start time.Time
+	if diag.Enabled() {
+		start = time.Now()
+	}
+	n := binary.BigEndian.Uint32(hdr[:])
+	if n == 0 {
+		return nil, 0, ErrEmptyFrame
+	}
+	if n > MaxFrameBytes {
+		return nil, 0, fmt.Errorf("%w: %d bytes", ErrFrameTooLarge, n)
+	}
+	buf := make([]byte, n)
+	if _, err := io.ReadFull(r, buf); err != nil {
+		return nil, 0, err
+	}
+	var dur time.Duration
+	if diag.Enabled() {
+		dur = time.Since(start)
+	}
+	return buf, dur, nil
+}
+
+func writeRPCRespTimed(conn net.Conn, resp RPCResponse) (int, time.Duration, error) {
+	var start time.Time
+	if diag.Enabled() {
+		start = time.Now()
+	}
 	b, err := json.Marshal(resp)
 	if err != nil {
-		return err
+		return 0, 0, err
 	}
-	return WriteFrame(conn, b)
+	err = WriteFrame(conn, b)
+	var dur time.Duration
+	if diag.Enabled() {
+		dur = time.Since(start)
+	}
+	return len(b), dur, err
 }
 
 // IPCClient is a lightweight length-prefixed JSON-RPC client for CLI subcommands and tests.
@@ -279,14 +425,23 @@ func DialUnix(socketPath, bootToken string) (*IPCClient, error) {
 
 // Call invokes a JSON-RPC method and unmarshals result into out (if non-nil).
 func (c *IPCClient) Call(method string, params any, out any) error {
+	return c.CallContext(context.Background(), method, params, out)
+}
+
+// CallContext invokes a JSON-RPC method carrying trace_id from ctx (if present or debug enabled).
+func (c *IPCClient) CallContext(ctx context.Context, method string, params any, out any) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+
+	ctx, traceID := diag.EnsureTraceID(ctx)
+	end := diag.StartSpan(ctx, "ipc.client", method)
 
 	c.nextID++
 	var rawParams json.RawMessage
 	if params != nil {
 		b, err := json.Marshal(params)
 		if err != nil {
+			end(slog.String("err_code", ErrCodeInvalidParams))
 			return err
 		}
 		rawParams = b
@@ -296,15 +451,19 @@ func (c *IPCClient) Call(method string, params any, out any) error {
 		ID:      c.nextID,
 		Method:  method,
 		Params:  rawParams,
+		TraceID: traceID,
 	})
 	if err != nil {
+		end(slog.String("err_code", ErrCodeInternal))
 		return err
 	}
 	if err := WriteFrame(c.conn, reqBytes); err != nil {
+		end(slog.Int("bytes_out", len(reqBytes)), slog.String("err_code", ErrCodeInternal))
 		return err
 	}
 	respBytes, err := ReadFrame(c.conn)
 	if err != nil {
+		end(slog.Int("bytes_out", len(reqBytes)), slog.String("err_code", ErrCodeInternal))
 		return err
 	}
 	var resp struct {
@@ -312,11 +471,14 @@ func (c *IPCClient) Call(method string, params any, out any) error {
 		Error  *RPCErrorObj    `json:"error"`
 	}
 	if err := json.Unmarshal(respBytes, &resp); err != nil {
+		end(slog.Int("bytes_out", len(reqBytes)), slog.Int("bytes_in", len(respBytes)), slog.String("err_code", ErrCodeInternal))
 		return err
 	}
 	if resp.Error != nil {
+		end(slog.Int("bytes_out", len(reqBytes)), slog.Int("bytes_in", len(respBytes)), slog.String("err_code", resp.Error.ErrorCode))
 		return resp.Error
 	}
+	end(slog.Int("bytes_out", len(reqBytes)), slog.Int("bytes_in", len(respBytes)))
 	if out != nil && len(resp.Result) > 0 {
 		return json.Unmarshal(resp.Result, out)
 	}

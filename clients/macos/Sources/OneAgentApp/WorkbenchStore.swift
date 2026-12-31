@@ -128,6 +128,7 @@ final class WorkbenchStore {
     private let gateCoordinator: ApprovalGateCoordinator
     private let notifier: MacOSNotificationDispatcher
     private var ttlTimer: Timer?
+    private var memoryTimer: Timer?
     private var daemonClient: UDSIPCClient?
 
     var onAppearanceChanged: ((AppThemeMode) -> Void)?
@@ -350,6 +351,15 @@ final class WorkbenchStore {
                 self?.nowTick = Date()
             }
         }
+        memoryTimer?.invalidate()
+        if Diagnostics.isEnabled {
+            memoryTimer = Timer.scheduledTimer(withTimeInterval: 30.0, repeats: true) { [weak self] _ in
+                Task { @MainActor in
+                    guard let self else { return }
+                    Diagnostics.recordMemorySample(daemonPID: self.launcher.daemonPID)
+                }
+            }
+        }
         Task {
             await connectDaemon()
         }
@@ -358,6 +368,8 @@ final class WorkbenchStore {
     func stop() {
         ttlTimer?.invalidate()
         ttlTimer = nil
+        memoryTimer?.invalidate()
+        memoryTimer = nil
         daemonClient?.close()
         daemonClient = nil
     }
@@ -374,6 +386,9 @@ final class WorkbenchStore {
             self.daemonStatus = status
             self.daemonClient = client
             self.connectionState = .connected
+            if Diagnostics.isEnabled {
+                Diagnostics.recordMemorySample(daemonPID: self.launcher.daemonPID)
+            }
 
             if !isScreenshotMode {
                 _ = await notifier.requestAuthorizationIfNeeded()
@@ -545,8 +560,7 @@ final class WorkbenchStore {
     func sendPrompt() {
         let text = draftPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, let tid = activeThread?.id else { return }
-        var list = messagesByThread[tid] ?? []
-        list.append(
+        flushMessagesBatch(threadID: tid, newMessages: [
             ConversationMessage(
                 id: "msg_\(UUID().uuidString.prefix(6))",
                 role: .user,
@@ -556,10 +570,22 @@ final class WorkbenchStore {
                 codeLanguage: nil,
                 codeBody: nil,
                 timestamp: currentTimeString()
-            )
-        )
-        messagesByThread[tid] = list
+            ),
+        ])
         draftPrompt = ""
+    }
+
+    /// Applies a batch of streaming or user messages to the active thread while timing UI flush overhead in Debug mode.
+    func flushMessagesBatch(threadID: String, newMessages: [ConversationMessage], traceID: String? = nil) {
+        guard !newMessages.isEmpty else { return }
+        let span = Diagnostics.beginSpan(layer: "macos.ui", op: "ui.message_flush", traceID: traceID)
+        var list = messagesByThread[threadID] ?? []
+        list.append(contentsOf: newMessages)
+        messagesByThread[threadID] = list
+        if span.active {
+            let bytes = newMessages.reduce(0) { $0 + $1.text.utf8.count + ($1.codeBody?.utf8.count ?? 0) }
+            span.end(bytesIn: bytes, extra: ["count": newMessages.count])
+        }
     }
 
     func addInlineComment() {
