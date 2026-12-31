@@ -192,8 +192,26 @@ final class WorkbenchStore {
     var draftComment: String = ""
     var nowTick: Date = Date()
 
+    // Phase C Settings state: SSH remote MCP, Keychain driver secrets, skill lock.
+    // Only non-secret values (host, port, identity path, env names) are persisted to UserDefaults.
+    var sshRemoteHost: String = ""
+    var sshRemotePort: String = "22"
+    var sshRemoteIdentityFile: String = ""
+    var sshRemoteBinary: String = "oneagent"
+    var sshRemoteTokenEnv: String = "ONEAGENT_MCP_TOKEN"
+    var sshLeaseTokenStored: Bool = false
+    var sshTesting: Bool = false
+    var sshTestMessage: String?
+    var sshTestSucceeded: Bool = false
+    var driverSecretEnvNames: [String] = []
+    var settingsMessage: String?
+    var settingsErrorMessage: String?
+    var skillLockState: SkillLockStateResponse?
+    var skillLockBusy: Bool = false
+
     let isScreenshotMode: Bool
     private let launcher: DaemonLauncher
+    private let secretStore: SecretStore
     private let gateCoordinator: ApprovalGateCoordinator
     private let notifier: MacOSNotificationDispatcher
     private var ttlTimer: Timer?
@@ -211,17 +229,27 @@ final class WorkbenchStore {
     private var isStopping = false
     private var assemblingFixPromptThreadID: String?
     private var failedCommentDrafts: [String: String] = [:]
+    private var failedPromptDrafts: [String: String] = [:]
 
     var onAppearanceChanged: ((AppThemeMode) -> Void)?
     var onLocaleChanged: ((AppLocaleMode) -> Void)?
+
+    private static let sshHostDefaultsKey = "oneagent.settings.ssh.host"
+    private static let sshPortDefaultsKey = "oneagent.settings.ssh.port"
+    private static let sshIdentityDefaultsKey = "oneagent.settings.ssh.identity_file"
+    private static let sshBinaryDefaultsKey = "oneagent.settings.ssh.remote_binary"
+    private static let sshTokenEnvDefaultsKey = "oneagent.settings.ssh.token_env"
+    private static let driverSecretNamesDefaultsKey = "oneagent.settings.secrets.env_names"
 
     init(
         launcher: DaemonLauncher,
         initialTheme: AppThemeMode = .system,
         initialLocale: AppLocaleMode = .system,
-        isScreenshotMode: Bool = false
+        isScreenshotMode: Bool = false,
+        secretStore: SecretStore = SecretStore()
     ) {
         self.launcher = launcher
+        self.secretStore = secretStore
         self.isScreenshotMode = isScreenshotMode
         self.notifier = MacOSNotificationDispatcher()
         self.gateCoordinator = ApprovalGateCoordinator(
@@ -241,6 +269,30 @@ final class WorkbenchStore {
 
         if isScreenshotMode {
             loadDeterministicDemoData()
+        } else {
+            let defaults = UserDefaults.standard
+            if let host = defaults.string(forKey: Self.sshHostDefaultsKey) {
+                self.sshRemoteHost = host
+            }
+            if let port = defaults.string(forKey: Self.sshPortDefaultsKey), !port.isEmpty {
+                self.sshRemotePort = port
+            }
+            if let identity = defaults.string(forKey: Self.sshIdentityDefaultsKey) {
+                self.sshRemoteIdentityFile = identity
+            }
+            if let binary = defaults.string(forKey: Self.sshBinaryDefaultsKey), !binary.isEmpty {
+                self.sshRemoteBinary = binary
+            }
+            if let tokenEnv = defaults.string(forKey: Self.sshTokenEnvDefaultsKey), !tokenEnv.isEmpty {
+                self.sshRemoteTokenEnv = tokenEnv
+            }
+            if let names = defaults.stringArray(forKey: Self.driverSecretNamesDefaultsKey) {
+                var unique: [String] = []
+                for name in names where SecretStore.isValidEnvName(name) && !unique.contains(name) {
+                    unique.append(name)
+                }
+                self.driverSecretEnvNames = unique.sorted()
+            }
         }
     }
 
@@ -444,6 +496,24 @@ final class WorkbenchStore {
                 expiresAt: demoExp
             ),
         ]
+
+        self.sshRemoteHost = "devbox.oneagent.local"
+        self.sshRemotePort = "22"
+        self.sshRemoteIdentityFile = "~/.ssh/id_ed25519"
+        self.sshRemoteBinary = "oneagent"
+        self.sshRemoteTokenEnv = "ONEAGENT_MCP_TOKEN"
+        self.sshLeaseTokenStored = true
+        self.driverSecretEnvNames = ["ANTHROPIC_API_KEY", "GITHUB_TOKEN"]
+        self.skillLockState = SkillLockStateResponse(
+            workspacePath: FileManager.default.currentDirectoryPath,
+            locked: true,
+            lockPath: "skills.lock.json",
+            root: ".oneagent/skills",
+            fileCount: 4,
+            valid: true,
+            driftFiles: [],
+            message: nil
+        )
     }
 
     // MARK: - Localization Helpers
@@ -473,6 +543,17 @@ final class WorkbenchStore {
 
     var activeProject: WorkspaceProject? {
         projects.first(where: { $0.id == activeProjectID })
+    }
+
+    /// Workspace root used for skill lock status/lock/verify in Settings.
+    var skillWorkspacePath: String {
+        if let root = activeProject?.rootPath, !root.isEmpty {
+            return root
+        }
+        if let ws = activeThread?.workspacePath, !ws.isEmpty {
+            return ws
+        }
+        return ""
     }
 
     var pendingApprovals: [ApprovalRecord] {
@@ -601,6 +682,9 @@ final class WorkbenchStore {
             historyReplayInProgress = false
             for ev in pending {
                 applyEvent(ev, live: true)
+            }
+            if self.showSettingsSheet {
+                await reloadSettingsState()
             }
         } catch {
             historyReplayInProgress = false
@@ -740,22 +824,33 @@ final class WorkbenchStore {
     }
 
     func selectProject(_ projectID: String) {
+        if projectID != activeProjectID {
+            skillLockState = nil
+        }
         activeProjectID = projectID
         if let first = activeProjectThreads.first {
             selectThread(first.id)
         } else {
             activeThreadID = ""
+            refreshSkillSettingsIfNeeded()
         }
     }
 
     func selectThread(_ threadID: String) {
         activeThreadID = threadID
         if let thread = threads.first(where: { $0.id == threadID }) {
+            if thread.projectID != activeProjectID {
+                skillLockState = nil
+            }
             activeProjectID = thread.projectID
         }
         if let pending = failedCommentDrafts.removeValue(forKey: threadID), draftComment.isEmpty {
             draftComment = pending
         }
+        if let pendingPrompt = failedPromptDrafts.removeValue(forKey: threadID), draftPrompt.isEmpty {
+            draftPrompt = pendingPrompt
+        }
+        refreshSkillSettingsIfNeeded()
         guard !isScreenshotMode else { return }
         Task {
             if (messagesByThread[threadID]?.isEmpty ?? true) {
@@ -763,6 +858,11 @@ final class WorkbenchStore {
             }
             await refreshDiff(threadID: threadID)
         }
+    }
+
+    private func refreshSkillSettingsIfNeeded() {
+        guard showSettingsSheet, !isScreenshotMode else { return }
+        Task { await refreshSkillLockStatus(silent: true) }
     }
 
     func loadThreadHistory(threadID: String) async {
@@ -1661,6 +1761,380 @@ final class WorkbenchStore {
         }
     }
 
+    // MARK: - Phase C: Settings (SSH Remote MCP, Keychain Secrets, Skill Lock)
+
+    /// Reloads non-secret Settings state (Keychain presence flags and skill lock status).
+    /// Keychain read failures never drop configured secret names: names are only pruned when
+    /// the backend definitively reports absence, keeping missing-secret handling fail-closed.
+    func reloadSettingsState() async {
+        if isScreenshotMode { return }
+        settingsMessage = nil
+        settingsErrorMessage = nil
+        sshTestMessage = nil
+        sshTestSucceeded = false
+
+        var keychainFailed = false
+        do {
+            sshLeaseTokenStored = try secretStore.credentialExists(account: SecretStore.sshLeaseTokenAccount)
+        } catch {
+            keychainFailed = true
+            settingsErrorMessage = formattedError(error)
+        }
+
+        var retained: [String] = []
+        var droppedAny = false
+        for name in driverSecretEnvNames {
+            do {
+                if try secretStore.envSecretExists(envName: name) {
+                    retained.append(name)
+                } else {
+                    droppedAny = true
+                }
+            } catch {
+                keychainFailed = true
+                retained.append(name)
+                if settingsErrorMessage == nil {
+                    settingsErrorMessage = formattedError(error)
+                }
+            }
+        }
+        if !keychainFailed && droppedAny {
+            driverSecretEnvNames = retained
+            persistDriverSecretNames()
+        }
+        await refreshSkillLockStatus(silent: true)
+    }
+
+    @discardableResult
+    func saveSSHRemoteSettings() -> Bool {
+        sshTestMessage = nil
+        sshTestSucceeded = false
+        let host = sshRemoteHost.trimmingCharacters(in: .whitespacesAndNewlines)
+        let portText = sshRemotePort.trimmingCharacters(in: .whitespacesAndNewlines)
+        let identity = sshRemoteIdentityFile.trimmingCharacters(in: .whitespacesAndNewlines)
+        let binary = sshRemoteBinary.trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedBinary = binary.isEmpty ? "oneagent" : binary
+        let tokenEnv = sshRemoteTokenEnv.trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedTokenEnv = tokenEnv.isEmpty ? "ONEAGENT_MCP_TOKEN" : tokenEnv
+
+        guard !host.isEmpty,
+              host.range(of: "^[A-Za-z0-9_][A-Za-z0-9._@:%\\[\\]-]{0,253}$", options: .regularExpression) != nil
+        else {
+            settingsErrorMessage = L("settings.ssh.invalid_host")
+            settingsMessage = nil
+            return false
+        }
+        guard let port = Int(portText), (1...65535).contains(port) else {
+            settingsErrorMessage = L("settings.ssh.invalid_port")
+            settingsMessage = nil
+            return false
+        }
+        guard identity.utf8.count <= 4096,
+              !identity.contains("\n"),
+              !identity.contains("\r"),
+              !identity.contains("\0"),
+              !identity.hasPrefix("-")
+        else {
+            settingsErrorMessage = L("settings.ssh.invalid_identity")
+            settingsMessage = nil
+            return false
+        }
+        guard resolvedBinary.range(of: "^[A-Za-z0-9_./-]{1,255}$", options: .regularExpression) != nil,
+              !resolvedBinary.hasPrefix("-")
+        else {
+            settingsErrorMessage = L("settings.ssh.invalid_binary")
+            settingsMessage = nil
+            return false
+        }
+        guard resolvedTokenEnv.range(of: "^[A-Z_][A-Z0-9_]{0,63}$", options: .regularExpression) != nil else {
+            settingsErrorMessage = L("settings.ssh.invalid_token_env")
+            settingsMessage = nil
+            return false
+        }
+
+        sshRemoteHost = host
+        sshRemotePort = String(port)
+        sshRemoteIdentityFile = identity
+        sshRemoteBinary = resolvedBinary
+        sshRemoteTokenEnv = resolvedTokenEnv
+
+        if !isScreenshotMode {
+            let defaults = UserDefaults.standard
+            defaults.set(host, forKey: Self.sshHostDefaultsKey)
+            defaults.set(String(port), forKey: Self.sshPortDefaultsKey)
+            defaults.set(identity, forKey: Self.sshIdentityDefaultsKey)
+            defaults.set(resolvedBinary, forKey: Self.sshBinaryDefaultsKey)
+            defaults.set(resolvedTokenEnv, forKey: Self.sshTokenEnvDefaultsKey)
+        }
+        settingsErrorMessage = nil
+        settingsMessage = L("settings.ssh.saved")
+        return true
+    }
+
+    @discardableResult
+    func saveSSHLeaseToken(_ rawToken: String) -> Bool {
+        let token = rawToken.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard token.range(of: "^[A-Za-z0-9_.-]{8,256}$", options: .regularExpression) != nil else {
+            settingsErrorMessage = L("settings.ssh.invalid_token")
+            settingsMessage = nil
+            return false
+        }
+        if isScreenshotMode {
+            sshLeaseTokenStored = true
+            settingsErrorMessage = nil
+            settingsMessage = L("settings.ssh.token_saved")
+            return true
+        }
+        do {
+            try secretStore.storeCredential(account: SecretStore.sshLeaseTokenAccount, value: token)
+            sshLeaseTokenStored = true
+            settingsErrorMessage = nil
+            settingsMessage = L("settings.ssh.token_saved")
+            return true
+        } catch {
+            settingsErrorMessage = formattedError(error)
+            settingsMessage = nil
+            return false
+        }
+    }
+
+    func clearSSHLeaseToken() {
+        if isScreenshotMode {
+            sshLeaseTokenStored = false
+            settingsErrorMessage = nil
+            settingsMessage = L("settings.ssh.token_cleared")
+            return
+        }
+        do {
+            try secretStore.deleteCredential(account: SecretStore.sshLeaseTokenAccount)
+            sshLeaseTokenStored = false
+            settingsErrorMessage = nil
+            settingsMessage = L("settings.ssh.token_cleared")
+        } catch {
+            settingsErrorMessage = formattedError(error)
+            settingsMessage = nil
+        }
+    }
+
+    /// Tests SSH connectivity and remote `oneagent mcp-stdio` reachability via read-only `ping`.
+    /// The lease token is loaded from Keychain on demand and never persisted or logged.
+    func testSSHConnection() async {
+        guard !sshTesting else { return }
+        sshTestMessage = nil
+        sshTestSucceeded = false
+        if isScreenshotMode {
+            guard saveSSHRemoteSettings() else { return }
+            sshTestSucceeded = true
+            sshTestMessage = L("settings.ssh.test_ok")
+            return
+        }
+        guard saveSSHRemoteSettings() else { return }
+        guard let client = daemonClient else {
+            sshTestSucceeded = false
+            sshTestMessage = L("settings.skills.daemon_offline")
+            return
+        }
+        sshTesting = true
+        defer { sshTesting = false }
+        do {
+            let token = try secretStore.loadCredential(account: SecretStore.sshLeaseTokenAccount)
+            let port = Int(sshRemotePort) ?? 22
+            let resp = try await client.sshCall(
+                host: sshRemoteHost,
+                port: port,
+                identityFile: sshRemoteIdentityFile,
+                remoteBinary: sshRemoteBinary,
+                tokenEnv: sshRemoteTokenEnv,
+                leaseToken: token,
+                threadID: activeThread?.id ?? "",
+                method: "ping"
+            )
+            if let remoteErr = resp.remoteError {
+                sshTestSucceeded = false
+                sshTestMessage = Lf("settings.ssh.remote_error_fmt", remoteErr.message)
+            } else {
+                sshTestSucceeded = true
+                sshTestMessage = L("settings.ssh.test_ok")
+            }
+        } catch {
+            sshTestSucceeded = false
+            sshTestMessage = formattedError(error)
+        }
+    }
+
+    @discardableResult
+    func addDriverSecret(envName: String, value: String) -> Bool {
+        let name = envName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard SecretStore.isValidEnvName(name) else {
+            settingsErrorMessage = formattedError(SecretStoreError.invalidEnvName(name))
+            settingsMessage = nil
+            return false
+        }
+        if !driverSecretEnvNames.contains(name),
+           driverSecretEnvNames.count >= SecretStore.maxEnvSecretEntries
+        {
+            settingsErrorMessage = L("settings.secrets.too_many")
+            settingsMessage = nil
+            return false
+        }
+        if isScreenshotMode {
+            guard !value.isEmpty else {
+                settingsErrorMessage = formattedError(SecretStoreError.emptyValue(name))
+                settingsMessage = nil
+                return false
+            }
+            if !driverSecretEnvNames.contains(name) {
+                driverSecretEnvNames.append(name)
+                driverSecretEnvNames.sort()
+            }
+            settingsErrorMessage = nil
+            settingsMessage = Lf("settings.secrets.saved_fmt", name)
+            return true
+        }
+        do {
+            try secretStore.storeEnvSecret(envName: name, value: value)
+            if !driverSecretEnvNames.contains(name) {
+                driverSecretEnvNames.append(name)
+                driverSecretEnvNames.sort()
+                persistDriverSecretNames()
+            }
+            settingsErrorMessage = nil
+            settingsMessage = Lf("settings.secrets.saved_fmt", name)
+            return true
+        } catch {
+            settingsErrorMessage = formattedError(error)
+            settingsMessage = nil
+            return false
+        }
+    }
+
+    func removeDriverSecret(envName: String) {
+        if isScreenshotMode {
+            driverSecretEnvNames.removeAll { $0 == envName }
+            settingsErrorMessage = nil
+            settingsMessage = Lf("settings.secrets.deleted_fmt", envName)
+            return
+        }
+        do {
+            try secretStore.deleteEnvSecret(envName: envName)
+            driverSecretEnvNames.removeAll { $0 == envName }
+            persistDriverSecretNames()
+            settingsErrorMessage = nil
+            settingsMessage = Lf("settings.secrets.deleted_fmt", envName)
+        } catch {
+            settingsErrorMessage = formattedError(error)
+            settingsMessage = nil
+        }
+    }
+
+    private func persistDriverSecretNames() {
+        guard !isScreenshotMode else { return }
+        UserDefaults.standard.set(driverSecretEnvNames, forKey: Self.driverSecretNamesDefaultsKey)
+    }
+
+    func refreshSkillLockStatus(silent: Bool = false) async {
+        if isScreenshotMode { return }
+        let root = skillWorkspacePath
+        guard let client = daemonClient, !root.isEmpty else {
+            skillLockState = nil
+            if !silent {
+                settingsErrorMessage = L(root.isEmpty ? "settings.skills.no_workspace" : "settings.skills.daemon_offline")
+                settingsMessage = nil
+            }
+            return
+        }
+        do {
+            let state = try await client.skillStatus(workspacePath: root)
+            guard root == skillWorkspacePath else { return }
+            skillLockState = state
+            if !silent {
+                settingsErrorMessage = nil
+                settingsMessage = L("settings.skills.refreshed")
+            }
+        } catch {
+            guard root == skillWorkspacePath else { return }
+            if !silent {
+                settingsErrorMessage = formattedError(error)
+                settingsMessage = nil
+            } else {
+                skillLockState = nil
+            }
+        }
+    }
+
+    func lockSkills() async {
+        guard !skillLockBusy else { return }
+        if isScreenshotMode {
+            settingsErrorMessage = nil
+            settingsMessage = L("settings.skills.locked_ok")
+            return
+        }
+        let root = skillWorkspacePath
+        guard !root.isEmpty else {
+            settingsErrorMessage = L("settings.skills.no_workspace")
+            settingsMessage = nil
+            return
+        }
+        guard let client = daemonClient else {
+            settingsErrorMessage = L("settings.skills.daemon_offline")
+            settingsMessage = nil
+            return
+        }
+        skillLockBusy = true
+        defer { skillLockBusy = false }
+        do {
+            let resp = try await client.skillLock(workspacePath: root)
+            guard root == skillWorkspacePath else { return }
+            skillLockState = resp.status
+            settingsErrorMessage = nil
+            settingsMessage = L("settings.skills.locked_ok")
+        } catch {
+            guard root == skillWorkspacePath else { return }
+            settingsErrorMessage = formattedError(error)
+            settingsMessage = nil
+        }
+    }
+
+    func verifySkills() async {
+        guard !skillLockBusy else { return }
+        if isScreenshotMode {
+            settingsErrorMessage = nil
+            settingsMessage = L("settings.skills.verify_ok")
+            return
+        }
+        let root = skillWorkspacePath
+        guard !root.isEmpty else {
+            settingsErrorMessage = L("settings.skills.no_workspace")
+            settingsMessage = nil
+            return
+        }
+        guard let client = daemonClient else {
+            settingsErrorMessage = L("settings.skills.daemon_offline")
+            settingsMessage = nil
+            return
+        }
+        skillLockBusy = true
+        defer { skillLockBusy = false }
+        do {
+            let state = try await client.skillVerify(workspacePath: root)
+            guard root == skillWorkspacePath else { return }
+            skillLockState = state
+            settingsErrorMessage = nil
+            if !state.locked {
+                settingsMessage = L("settings.skills.not_locked")
+            } else if state.valid {
+                settingsMessage = L("settings.skills.verify_ok")
+            } else {
+                settingsMessage = L("settings.skills.verify_drift")
+            }
+        } catch {
+            guard root == skillWorkspacePath else { return }
+            settingsErrorMessage = formattedError(error)
+            settingsMessage = nil
+            await refreshSkillLockStatus(silent: true)
+        }
+    }
+
     func sendPrompt() {
         let text = draftPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, let thread = activeThread else { return }
@@ -1687,6 +2161,16 @@ final class WorkbenchStore {
             reportError(IPCError.eof)
             return
         }
+        // Load Keychain secrets on demand right before starting the turn; fail closed without
+        // clearing the draft if any configured secret is missing.
+        let secretEnv: [String: String]?
+        do {
+            let loaded = try secretStore.secretEnv(for: driverSecretEnvNames)
+            secretEnv = loaded.isEmpty ? nil : loaded
+        } catch {
+            reportError(error)
+            return
+        }
         draftPrompt = ""
         let localID = "local_user_\(UUID().uuidString.prefix(8))"
         let previousStatus = threads.first(where: { $0.id == tid })?.status
@@ -1709,7 +2193,12 @@ final class WorkbenchStore {
         let driverID = thread.driver.rawValue
         Task {
             do {
-                let res = try await client.startTurn(threadID: tid, prompt: text, driverID: driverID)
+                let res = try await client.startTurn(
+                    threadID: tid,
+                    prompt: text,
+                    driverID: driverID,
+                    secretEnv: secretEnv
+                )
                 // A very fast turn may complete before this response continuation runs; do not
                 // resurrect the Stop button for an already-completed turn.
                 if self.activeTurnIDs[tid] == nil && !self.completedTurnIDs.contains(res.turnID) {
@@ -1722,6 +2211,13 @@ final class WorkbenchStore {
                 }
                 if let idx = self.threads.firstIndex(where: { $0.id == tid }), self.threads[idx].status == .running {
                     self.threads[idx].status = previousStatus ?? .idle
+                }
+                if self.activeThread?.id == tid {
+                    if self.draftPrompt.isEmpty {
+                        self.draftPrompt = text
+                    }
+                } else if self.failedPromptDrafts[tid] == nil {
+                    self.failedPromptDrafts[tid] = text
                 }
                 self.reportError(error)
             }
@@ -1879,6 +2375,26 @@ final class WorkbenchStore {
                 fallbackMessage: ipcErr.localizedDescription,
                 localeIdentifier: effectiveLocale
             )
+        }
+        if let secretErr = error as? SecretStoreError {
+            switch secretErr {
+            case let .secretMissing(name):
+                return OneAgentL10n.format("settings.secrets.missing_fmt", localeIdentifier: effectiveLocale, name)
+            case let .invalidEnvName(name):
+                return OneAgentL10n.format("settings.secrets.invalid_name_fmt", localeIdentifier: effectiveLocale, name)
+            case let .emptyValue(name):
+                return OneAgentL10n.format("settings.secrets.empty_fmt", localeIdentifier: effectiveLocale, name)
+            case let .containsNUL(name):
+                return OneAgentL10n.format("settings.secrets.nul_fmt", localeIdentifier: effectiveLocale, name)
+            case let .valueTooLarge(name):
+                return OneAgentL10n.format("settings.secrets.too_large_fmt", localeIdentifier: effectiveLocale, name)
+            default:
+                return OneAgentL10n.formatDaemonError(
+                    errorCode: secretErr.errorCode,
+                    fallbackMessage: secretErr.localizedDescription,
+                    localeIdentifier: effectiveLocale
+                )
+            }
         }
         return OneAgentL10n.formatDaemonError(
             errorCode: nil,

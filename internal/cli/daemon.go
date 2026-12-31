@@ -88,6 +88,7 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 		DataDir:        paths.DataDir,
 		SelfExecutable: selfExe,
 		AdapterLoader:  orchestrator.NewAdapterLoader(adapterRoot),
+		SkillVerifier:  orchestrator.VerifySkillsInWorkspace,
 		OnEvent: func(ev orchestrator.OutboundEvent) {
 			srv.Publish(transport.PushEvent{
 				Event:    ev.Event,
@@ -99,6 +100,18 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 		},
 	})
 	defer sessions.Close()
+
+	sshBridge := orchestrator.NewSSHBridge(orchestrator.SSHBridgeOptions{
+		Approvals: approvals,
+		OnEvent: func(ev orchestrator.OutboundEvent) {
+			srv.Publish(transport.PushEvent{
+				Event:    ev.Event,
+				ThreadID: ev.ThreadID,
+				TraceID:  ev.TraceID,
+				Data:     ev.Data,
+			})
+		},
+	})
 
 	srv.Handle("daemon.status", func(ctx context.Context, params json.RawMessage) (any, *transport.RPCErrorObj) {
 		activeTurns := 0
@@ -118,7 +131,7 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 			"pending_approvals":  len(approvals.ListPending()),
 			"active_turns":       activeTurns,
 			"debug":              diag.Enabled(),
-			"capabilities":       []string{"events.push", "events.replay", "sessions", "git.diff", "worktree.list", "worktree.merge", "worktree.remove", "comment.add", "comment.list", "comment.delete", "comment.assemble_prompt"},
+			"capabilities":       []string{"events.push", "events.replay", "sessions", "git.diff", "worktree.list", "worktree.merge", "worktree.remove", "comment.add", "comment.list", "comment.delete", "comment.assemble_prompt", "skill.status", "skill.lock", "skill.verify", "ssh.call"},
 		}, nil
 	})
 
@@ -386,6 +399,112 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 		return map[string]any{"prompt": prompt, "comment_count": count}, nil
 	})
 
+	// ---- Skill pinning (skills.lock.json) ----
+
+	resolveSkillWorkspace := func(ctx context.Context, workspacePath, threadID, workspaceID string) (string, error) {
+		if strings.TrimSpace(workspacePath) != "" {
+			return strings.TrimSpace(workspacePath), nil
+		}
+		if strings.TrimSpace(threadID) != "" {
+			thr, err := sessions.GetThread(ctx, threadID)
+			if err != nil {
+				return "", err
+			}
+			return thr.WorkspacePath, nil
+		}
+		if strings.TrimSpace(workspaceID) != "" {
+			list, err := sessions.ListWorkspaces(ctx)
+			if err != nil {
+				return "", err
+			}
+			for _, ws := range list {
+				if ws.ID == workspaceID {
+					return ws.RootPath, nil
+				}
+			}
+			return "", fmt.Errorf("%w: %q", orchestrator.ErrWorkspaceNotFound, workspaceID)
+		}
+		return "", fmt.Errorf("%w: workspace_path is required", orchestrator.ErrInvalidParams)
+	}
+
+	srv.Handle("skill.status", func(ctx context.Context, params json.RawMessage) (any, *transport.RPCErrorObj) {
+		var p struct {
+			WorkspacePath string `json:"workspace_path"`
+			ThreadID      string `json:"thread_id"`
+			WorkspaceID   string `json:"workspace_id"`
+			LockPath      string `json:"lock_path"`
+		}
+		if len(params) > 0 {
+			if err := json.Unmarshal(params, &p); err != nil {
+				return nil, invalidParams("invalid skill.status params")
+			}
+		}
+		wsPath, err := resolveSkillWorkspace(ctx, p.WorkspacePath, p.ThreadID, p.WorkspaceID)
+		if err != nil {
+			return nil, mapSessionError(err)
+		}
+		return orchestrator.SkillLockStatusWithLock(ctx, wsPath, p.LockPath), nil
+	})
+
+	srv.Handle("skill.lock", func(ctx context.Context, params json.RawMessage) (any, *transport.RPCErrorObj) {
+		var p struct {
+			WorkspacePath string `json:"workspace_path"`
+			ThreadID      string `json:"thread_id"`
+			WorkspaceID   string `json:"workspace_id"`
+			SkillsDir     string `json:"skills_dir"`
+			LockPath      string `json:"lock_path"`
+		}
+		if err := json.Unmarshal(params, &p); err != nil {
+			return nil, invalidParams("invalid skill.lock params")
+		}
+		wsPath, err := resolveSkillWorkspace(ctx, p.WorkspacePath, p.ThreadID, p.WorkspaceID)
+		if err != nil {
+			return nil, mapSessionError(err)
+		}
+		lock, err := orchestrator.WriteSkillLock(wsPath, p.SkillsDir, p.LockPath)
+		if err != nil {
+			return nil, mapSessionError(err)
+		}
+		return map[string]any{
+			"lock":   lock,
+			"status": orchestrator.SkillLockStatusWithLock(ctx, wsPath, p.LockPath),
+		}, nil
+	})
+
+	srv.Handle("skill.verify", func(ctx context.Context, params json.RawMessage) (any, *transport.RPCErrorObj) {
+		var p struct {
+			WorkspacePath string `json:"workspace_path"`
+			ThreadID      string `json:"thread_id"`
+			WorkspaceID   string `json:"workspace_id"`
+			LockPath      string `json:"lock_path"`
+		}
+		if err := json.Unmarshal(params, &p); err != nil {
+			return nil, invalidParams("invalid skill.verify params")
+		}
+		wsPath, err := resolveSkillWorkspace(ctx, p.WorkspacePath, p.ThreadID, p.WorkspaceID)
+		if err != nil {
+			return nil, mapSessionError(err)
+		}
+		if err := orchestrator.VerifySkillLock(ctx, wsPath, p.LockPath); err != nil {
+			return nil, mapSessionError(err)
+		}
+		return orchestrator.SkillLockStatusWithLock(ctx, wsPath, p.LockPath), nil
+	})
+
+	// ---- SSH Remote MCP Bridge ----
+
+	srv.Handle("ssh.call", func(ctx context.Context, params json.RawMessage) (any, *transport.RPCErrorObj) {
+		var req orchestrator.SSHBridgeRequest
+		if err := json.Unmarshal(params, &req); err != nil {
+			return nil, invalidParams("invalid ssh.call params")
+		}
+		resp, err := sshBridge.Call(ctx, req)
+		if err != nil {
+			return nil, mapSSHBridgeError(err)
+		}
+		return resp, nil
+	})
+
 	// ---- Approvals ----
 
 	srv.Handle("approval.register", func(ctx context.Context, params json.RawMessage) (any, *transport.RPCErrorObj) {
@@ -603,6 +722,8 @@ func mapSessionError(err error) *transport.RPCErrorObj {
 		return &transport.RPCErrorObj{Code: transport.CodeInvalidRequest, ErrorCode: transport.ErrCodeAdapterChecksum, Message: err.Error()}
 	case errors.Is(err, orchestrator.ErrSkillHashMismatch):
 		return &transport.RPCErrorObj{Code: transport.CodeInvalidRequest, ErrorCode: transport.ErrCodeSkillHashMismatch, Message: err.Error()}
+	case errors.Is(err, orchestrator.ErrSkillLockInvalid):
+		return invalidParams(err.Error())
 	case errors.Is(err, orchestrator.ErrInvalidParams):
 		return invalidParams(err.Error())
 	default:
@@ -631,5 +752,24 @@ func mapLeaseRPCError(err error) *transport.RPCErrorObj {
 		return &transport.RPCErrorObj{Code: transport.CodeUnauthenticated, ErrorCode: transport.ErrCodeLeaseExpired, Message: err.Error()}
 	default:
 		return &transport.RPCErrorObj{Code: transport.CodeUnauthenticated, ErrorCode: transport.ErrCodeLeaseInvalid, Message: err.Error()}
+	}
+}
+
+func mapSSHBridgeError(err error) *transport.RPCErrorObj {
+	switch {
+	case errors.Is(err, orchestrator.ErrSSHBridgeConfig), errors.Is(err, orchestrator.ErrInvalidParams):
+		return invalidParams(err.Error())
+	case errors.Is(err, orchestrator.ErrSSHRemoteDenied):
+		return &transport.RPCErrorObj{Code: transport.CodeConflict, ErrorCode: transport.ErrCodeRemoteApprovalDenied, Message: err.Error()}
+	case errors.Is(err, orchestrator.ErrApprovalExpired):
+		return &transport.RPCErrorObj{Code: transport.CodeInvalidRequest, ErrorCode: transport.ErrCodeApprovalExpired, Message: err.Error()}
+	case errors.Is(err, orchestrator.ErrSSHRemoteUnavailable), errors.Is(err, orchestrator.ErrSSHRemoteFailed):
+		return &transport.RPCErrorObj{Code: transport.CodeInternalError, ErrorCode: transport.ErrCodeRemoteHostUnavailable, Message: err.Error()}
+	case errors.Is(err, context.Canceled):
+		return &transport.RPCErrorObj{Code: transport.CodeInternalError, ErrorCode: transport.ErrCodeCancelled, Message: err.Error()}
+	case errors.Is(err, context.DeadlineExceeded):
+		return &transport.RPCErrorObj{Code: transport.CodeInternalError, ErrorCode: transport.ErrCodeTimeout, Message: err.Error()}
+	default:
+		return &transport.RPCErrorObj{Code: transport.CodeInternalError, ErrorCode: transport.ErrCodeInternal, Message: err.Error()}
 	}
 }

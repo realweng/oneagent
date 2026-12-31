@@ -358,6 +358,133 @@ public struct AssembleFixPromptResult: Codable, Equatable, Sendable {
     }
 }
 
+// MARK: - Phase C: SecretStore / Skill pinning / SSH remote MCP bridge
+
+/// Minimal JSON value used for opaque JSON-RPC params (e.g. SSH remote tool calls).
+public enum JSONValue: Codable, Equatable, Sendable {
+    case string(String)
+    case number(Double)
+    case bool(Bool)
+    case object([String: JSONValue])
+    case array([JSONValue])
+    case null
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if container.decodeNil() {
+            self = .null
+        } else if let value = try? container.decode(Bool.self) {
+            self = .bool(value)
+        } else if let value = try? container.decode(Double.self) {
+            self = .number(value)
+        } else if let value = try? container.decode(String.self) {
+            self = .string(value)
+        } else if let value = try? container.decode([String: JSONValue].self) {
+            self = .object(value)
+        } else if let value = try? container.decode([JSONValue].self) {
+            self = .array(value)
+        } else {
+            throw DecodingError.dataCorruptedError(in: container, debugDescription: "unsupported JSON value")
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        switch self {
+        case let .string(v): try container.encode(v)
+        case let .number(v): try container.encode(v)
+        case let .bool(v): try container.encode(v)
+        case let .object(v): try container.encode(v)
+        case let .array(v): try container.encode(v)
+        case .null: try container.encodeNil()
+        }
+    }
+}
+
+/// State of `skills.lock.json` for a workspace (mirrors Go `orchestrator.SkillLockState`).
+public struct SkillLockStateResponse: Codable, Equatable, Sendable {
+    public let workspacePath: String
+    public let locked: Bool
+    public let lockPath: String
+    public let root: String?
+    public let fileCount: Int
+    public let valid: Bool
+    public let driftFiles: [String]?
+    public let message: String?
+
+    enum CodingKeys: String, CodingKey {
+        case workspacePath = "workspace_path"
+        case locked
+        case lockPath = "lock_path"
+        case root
+        case fileCount = "file_count"
+        case valid
+        case driftFiles = "drift_files"
+        case message
+    }
+
+    public init(
+        workspacePath: String,
+        locked: Bool,
+        lockPath: String,
+        root: String? = nil,
+        fileCount: Int,
+        valid: Bool,
+        driftFiles: [String]? = nil,
+        message: String? = nil
+    ) {
+        self.workspacePath = workspacePath
+        self.locked = locked
+        self.lockPath = lockPath
+        self.root = root
+        self.fileCount = fileCount
+        self.valid = valid
+        self.driftFiles = driftFiles
+        self.message = message
+    }
+}
+
+public struct SkillLockWriteResponse: Codable, Equatable, Sendable {
+    public let status: SkillLockStateResponse
+
+    public init(status: SkillLockStateResponse) {
+        self.status = status
+    }
+}
+
+public struct SSHRemoteRPCErrorInfo: Codable, Equatable, Sendable {
+    public let code: Int
+    public let message: String
+
+    public init(code: Int, message: String) {
+        self.code = code
+        self.message = message
+    }
+}
+
+/// Response from daemon `ssh.call` (remote mcp-stdio result body is intentionally opaque here).
+public struct SSHBridgeCallResponse: Decodable, Equatable, Sendable {
+    public let approved: Bool
+    public let approvalID: String?
+    public let remoteMethod: String?
+    public let remoteError: SSHRemoteRPCErrorInfo?
+
+    enum CodingKeys: String, CodingKey {
+        case approved
+        case approvalID = "approval_id"
+        case remoteMethod = "remote_method"
+        case remoteError = "remote_error"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.approved = try c.decodeIfPresent(Bool.self, forKey: .approved) ?? false
+        self.approvalID = try c.decodeIfPresent(String.self, forKey: .approvalID)
+        self.remoteMethod = try c.decodeIfPresent(String.self, forKey: .remoteMethod)
+        self.remoteError = try c.decodeIfPresent(SSHRemoteRPCErrorInfo.self, forKey: .remoteError)
+    }
+}
+
 /// Server-initiated push event (`events.push` notification params).
 public struct DaemonEvent: Equatable, Sendable {
     public let event: String
@@ -851,15 +978,21 @@ public final class UDSIPCClient: @unchecked Sendable {
         )
     }
 
-    public func startTurn(threadID: String, prompt: String, driverID: String = "") async throws -> StartTurnResult {
+    public func startTurn(
+        threadID: String,
+        prompt: String,
+        driverID: String = "",
+        secretEnv: [String: String]? = nil
+    ) async throws -> StartTurnResult {
         struct Params: Encodable {
             let thread_id: String
             let prompt: String
             let driver_id: String
+            let secret_env: [String: String]?
         }
         return try await call(
             method: "turn.start",
-            params: Params(thread_id: threadID, prompt: prompt, driver_id: driverID),
+            params: Params(thread_id: threadID, prompt: prompt, driver_id: driverID, secret_env: secretEnv),
             as: StartTurnResult.self
         )
     }
@@ -1536,6 +1669,96 @@ public final class UDSIPCClient: @unchecked Sendable {
         }
         return buf
     }
+    // MARK: - Phase C: Skill pinning & SSH remote MCP bridge RPCs
+
+    public func skillStatus(workspacePath: String) async throws -> SkillLockStateResponse {
+        struct Params: Encodable {
+            let workspace_path: String
+        }
+        return try await call(
+            method: "skill.status",
+            params: Params(workspace_path: workspacePath),
+            as: SkillLockStateResponse.self
+        )
+    }
+
+    public func skillLock(
+        workspacePath: String,
+        skillsDir: String = "",
+        lockPath: String = ""
+    ) async throws -> SkillLockWriteResponse {
+        struct Params: Encodable {
+            let workspace_path: String
+            let skills_dir: String?
+            let lock_path: String?
+        }
+        return try await call(
+            method: "skill.lock",
+            params: Params(
+                workspace_path: workspacePath,
+                skills_dir: skillsDir.isEmpty ? nil : skillsDir,
+                lock_path: lockPath.isEmpty ? nil : lockPath
+            ),
+            as: SkillLockWriteResponse.self
+        )
+    }
+
+    public func skillVerify(workspacePath: String) async throws -> SkillLockStateResponse {
+        struct Params: Encodable {
+            let workspace_path: String
+        }
+        return try await call(
+            method: "skill.verify",
+            params: Params(workspace_path: workspacePath),
+            as: SkillLockStateResponse.self
+        )
+    }
+
+    public func sshCall(
+        host: String,
+        port: Int? = nil,
+        identityFile: String = "",
+        remoteBinary: String = "",
+        tokenEnv: String = "",
+        leaseToken: String,
+        threadID: String = "",
+        method: String,
+        params: JSONValue? = nil,
+        riskLevel: String = "",
+        approvalTTLSeconds: Int? = nil
+    ) async throws -> SSHBridgeCallResponse {
+        struct Params: Encodable {
+            let host: String
+            let port: Int?
+            let identity_file: String?
+            let remote_binary: String?
+            let token_env: String?
+            let lease_token: String
+            let thread_id: String?
+            let method: String
+            let params: JSONValue?
+            let risk_level: String?
+            let approval_ttl_seconds: Int?
+        }
+        return try await call(
+            method: "ssh.call",
+            params: Params(
+                host: host,
+                port: port,
+                identity_file: identityFile.isEmpty ? nil : identityFile,
+                remote_binary: remoteBinary.isEmpty ? nil : remoteBinary,
+                token_env: tokenEnv.isEmpty ? nil : tokenEnv,
+                lease_token: leaseToken,
+                thread_id: threadID.isEmpty ? nil : threadID,
+                method: method,
+                params: params,
+                risk_level: riskLevel.isEmpty ? nil : riskLevel,
+                approval_ttl_seconds: approvalTTLSeconds
+            ),
+            as: SSHBridgeCallResponse.self
+        )
+    }
+
 }
 
 private final class SyncWait: @unchecked Sendable {

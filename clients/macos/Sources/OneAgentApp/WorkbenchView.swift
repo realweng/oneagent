@@ -1999,6 +1999,9 @@ struct NewThreadSheet: View {
 
 struct SettingsSheet: View {
     @Bindable var store: WorkbenchStore
+    @State private var sshLeaseTokenDraft = ""
+    @State private var newSecretName = ""
+    @State private var newSecretValue = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -2030,8 +2033,31 @@ struct SettingsSheet: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
+
+                sshRemoteSection
+                driverSecretsSection
+                skillLockSection
             }
             .formStyle(.grouped)
+
+            if let message = store.settingsMessage, !message.isEmpty {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Image(systemName: "checkmark.circle.fill")
+                    Text(message)
+                    Spacer(minLength: 0)
+                }
+                .font(.caption)
+                .foregroundStyle(.green)
+            }
+            if let errorMessage = store.settingsErrorMessage, !errorMessage.isEmpty {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                    Text(errorMessage)
+                    Spacer(minLength: 0)
+                }
+                .font(.caption)
+                .foregroundStyle(.red)
+            }
 
             HStack {
                 Spacer()
@@ -2042,6 +2068,237 @@ struct SettingsSheet: View {
             }
         }
         .padding(18)
-        .frame(width: 440)
+        .frame(width: 640, height: 720)
+        .task {
+            await store.reloadSettingsState()
+        }
+    }
+
+    @ViewBuilder
+    private var sshRemoteSection: some View {
+        Section(store.L("settings.ssh.section")) {
+            TextField(
+                store.L("settings.ssh.host"),
+                text: $store.sshRemoteHost,
+                prompt: Text("devbox.example.com")
+            )
+            TextField(store.L("settings.ssh.port"), text: $store.sshRemotePort, prompt: Text("22"))
+            TextField(
+                store.L("settings.ssh.identity"),
+                text: $store.sshRemoteIdentityFile,
+                prompt: Text("~/.ssh/id_ed25519")
+            )
+            TextField(store.L("settings.ssh.binary"), text: $store.sshRemoteBinary, prompt: Text("oneagent"))
+            TextField(
+                store.L("settings.ssh.token_env"),
+                text: $store.sshRemoteTokenEnv,
+                prompt: Text("ONEAGENT_MCP_TOKEN")
+            )
+
+            HStack(spacing: 8) {
+                SecureField(
+                    store.L("settings.ssh.lease_token"),
+                    text: $sshLeaseTokenDraft,
+                    prompt: Text(store.L("settings.ssh.lease_token_placeholder"))
+                )
+                Button(store.L("settings.ssh.token_save")) {
+                    if store.saveSSHLeaseToken(sshLeaseTokenDraft) {
+                        sshLeaseTokenDraft = ""
+                    }
+                }
+                .disabled(sshLeaseTokenDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+
+            HStack(spacing: 8) {
+                Text(
+                    store.sshLeaseTokenStored
+                        ? store.L("settings.ssh.token_stored")
+                        : store.L("settings.ssh.token_missing")
+                )
+                .font(.caption)
+                .foregroundStyle(store.sshLeaseTokenStored ? Color.secondary : Color.orange)
+                Spacer()
+                Button(store.L("settings.ssh.token_clear")) {
+                    store.clearSSHLeaseToken()
+                }
+                .disabled(!store.sshLeaseTokenStored)
+            }
+
+            HStack(spacing: 8) {
+                Button(store.L("settings.ssh.save")) {
+                    _ = store.saveSSHRemoteSettings()
+                }
+                Button {
+                    Task { await store.testSSHConnection() }
+                } label: {
+                    HStack(spacing: 6) {
+                        if store.sshTesting {
+                            ProgressView()
+                                .controlSize(.small)
+                        }
+                        Text(store.sshTesting ? store.L("settings.ssh.testing") : store.L("settings.ssh.test"))
+                    }
+                }
+                .disabled(
+                    store.sshTesting
+                        || store.sshRemoteHost.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                )
+            }
+
+            if let testMessage = store.sshTestMessage, !testMessage.isEmpty {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Image(systemName: store.sshTestSucceeded ? "checkmark.circle.fill" : "xmark.octagon.fill")
+                    Text(testMessage)
+                    Spacer(minLength: 0)
+                }
+                .font(.caption)
+                .foregroundStyle(store.sshTestSucceeded ? .green : .red)
+            }
+
+            Text(store.L("settings.ssh.hint"))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder
+    private var driverSecretsSection: some View {
+        Section(store.L("settings.secrets.section")) {
+            if store.driverSecretEnvNames.isEmpty {
+                Text(store.L("settings.secrets.empty"))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(store.driverSecretEnvNames, id: \.self) { name in
+                    HStack(spacing: 8) {
+                        Image(systemName: "key.fill")
+                            .foregroundStyle(.secondary)
+                        Text(name)
+                            .font(.callout.monospaced())
+                        Spacer()
+                        Button(store.L("settings.secrets.delete")) {
+                            store.removeDriverSecret(envName: name)
+                        }
+                        .buttonStyle(.borderless)
+                    }
+                }
+            }
+
+            HStack(spacing: 8) {
+                TextField(
+                    store.L("settings.secrets.env_name"),
+                    text: $newSecretName,
+                    prompt: Text("ANTHROPIC_API_KEY")
+                )
+                SecureField(
+                    store.L("settings.secrets.value"),
+                    text: $newSecretValue,
+                    prompt: Text(store.L("settings.secrets.value_placeholder"))
+                )
+            }
+
+            Button(store.L("settings.secrets.save")) {
+                if store.addDriverSecret(envName: newSecretName, value: newSecretValue) {
+                    newSecretName = ""
+                    newSecretValue = ""
+                }
+            }
+            .disabled(
+                newSecretName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    || newSecretValue.isEmpty
+            )
+
+            Text(store.L("settings.secrets.hint"))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder
+    private var skillLockSection: some View {
+        Section(store.L("settings.skills.section")) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(store.L("settings.skills.workspace"))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Text(
+                    store.skillWorkspacePath.isEmpty
+                        ? store.L("settings.skills.no_workspace")
+                        : store.skillWorkspacePath
+                )
+                .font(.caption.monospaced())
+                .lineLimit(2)
+                .truncationMode(.middle)
+                .multilineTextAlignment(.trailing)
+                .textSelection(.enabled)
+            }
+
+            if let state = store.skillLockState {
+                HStack {
+                    Text(store.L("settings.skills.status"))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    if !state.locked {
+                        Text(store.L("settings.skills.status_unlocked"))
+                            .foregroundStyle(.orange)
+                    } else if state.valid {
+                        Text(store.Lf("settings.skills.status_valid_fmt", state.fileCount))
+                            .foregroundStyle(.green)
+                    } else {
+                        Text(store.L("settings.skills.status_drift"))
+                            .foregroundStyle(.red)
+                    }
+                }
+                if let root = state.root, !root.isEmpty {
+                    Text(store.Lf("settings.skills.root_fmt", root))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                if let drift = state.driftFiles, !drift.isEmpty {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(store.L("settings.skills.drift_files"))
+                            .font(.caption)
+                            .foregroundStyle(.red)
+                        ForEach(drift, id: \.self) { file in
+                            Text(file)
+                                .font(.caption.monospaced())
+                                .foregroundStyle(.red)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                        }
+                    }
+                }
+                if let stateMessage = state.message, !stateMessage.isEmpty {
+                    Text(stateMessage)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            } else {
+                Text(store.L("settings.skills.no_status"))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            HStack(spacing: 8) {
+                Button(store.L("settings.skills.refresh")) {
+                    Task { await store.refreshSkillLockStatus() }
+                }
+                Button(store.L("settings.skills.lock")) {
+                    Task { await store.lockSkills() }
+                }
+                Button(store.L("settings.skills.verify")) {
+                    Task { await store.verifySkills() }
+                }
+                if store.skillLockBusy {
+                    ProgressView()
+                        .controlSize(.small)
+                }
+            }
+            .disabled(store.skillLockBusy || store.skillWorkspacePath.isEmpty)
+
+            Text(store.L("settings.skills.hint"))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
     }
 }

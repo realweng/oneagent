@@ -55,6 +55,8 @@ func ExecuteWithIO(args []string, stdin io.Reader, stdout, stderr io.Writer) int
 		return runApprove(args[1:], stdout, stderr)
 	case "token":
 		return runToken(args[1:], stdout, stderr)
+	case "skill":
+		return runSkill(args[1:], stdout, stderr)
 	case "inspect":
 		return runInspect(args[1:], stdout, stderr)
 	case "mcp-stdio":
@@ -117,6 +119,7 @@ func printUsage(w io.Writer) {
 	fmt.Fprintln(w, "  inspect     Inspect daemon status or tail debug traces [--trace --slow-ms 50]")
 	fmt.Fprintln(w, "  doctor      Probe installed Tier-1 CLIs (kimi, claude, codex)")
 	fmt.Fprintln(w, "  token       Issue or revoke scoped mcp_lease_token entries")
+	fmt.Fprintln(w, "  skill       Generate, verify, or inspect skills.lock.json sha256 skill pins")
 	fmt.Fprintln(w, "  internal    Internal subprocess entrypoints (adapter, watchdog)")
 	fmt.Fprintln(w, "  version     Print version")
 }

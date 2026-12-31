@@ -572,6 +572,24 @@ func (m *SessionManager) ActiveTurn(threadID string) (turnID, traceID string, ok
 
 var validEnvName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
+func validateSecretEnv(secretEnv map[string]string) error {
+	if len(secretEnv) > 32 {
+		return fmt.Errorf("%w: secret_env supports at most 32 entries", ErrInvalidParams)
+	}
+	for k, v := range secretEnv {
+		if !validEnvName.MatchString(k) || strings.HasPrefix(k, "ONEAGENT_") {
+			return fmt.Errorf("%w: invalid secret_env name %q", ErrInvalidParams, k)
+		}
+		if len(v) > 64*1024 {
+			return fmt.Errorf("%w: secret_env value for %q is too large", ErrInvalidParams, k)
+		}
+		if strings.ContainsRune(v, 0) {
+			return fmt.Errorf("%w: secret_env value for %q contains NUL", ErrInvalidParams, k)
+		}
+	}
+	return nil
+}
+
 // StartTurn validates, persists, and asynchronously launches one ACP turn.
 func (m *SessionManager) StartTurn(ctx context.Context, req StartTurnRequest) (StartTurnResult, error) {
 	end := diag.StartSpan(ctx, "orchestrator", "turn.start")
@@ -579,6 +597,10 @@ func (m *SessionManager) StartTurn(ctx context.Context, req StartTurnRequest) (S
 	if prompt == "" {
 		end(slog.String("err_code", "ERR_INVALID_PARAMS"))
 		return StartTurnResult{}, fmt.Errorf("%w: prompt is required", ErrInvalidParams)
+	}
+	if err := validateSecretEnv(req.SecretEnv); err != nil {
+		end(slog.String("err_code", "ERR_INVALID_PARAMS"))
+		return StartTurnResult{}, err
 	}
 	thread, err := m.GetThread(ctx, req.ThreadID)
 	if err != nil {
@@ -601,11 +623,10 @@ func (m *SessionManager) StartTurn(ctx context.Context, req StartTurnRequest) (S
 	if workDir == "" {
 		workDir = thread.WorkspacePath
 	}
-	if m.opts.SkillVerifier != nil {
-		if err := m.opts.SkillVerifier(ctx, workDir); err != nil {
-			end(slog.String("err_code", "ERR_SKILL_HASH_MISMATCH"))
-			return StartTurnResult{}, err
-		}
+	if err := m.verifySkillsForTurn(ctx, thread, workDir); err != nil {
+		errCode := errorCodeForSkillErr(err)
+		end(slog.String("err_code", errCode))
+		return StartTurnResult{}, err
 	}
 	spec, err := m.ResolveDriver(ctx, driverID, workDir)
 	if err != nil {
@@ -713,6 +734,43 @@ func (m *SessionManager) CancelTurn(ctx context.Context, threadID, turnID string
 	}
 	end(slog.String("turn_id", target.turnID))
 	return Turn{ID: target.turnID, ThreadID: target.threadID, TraceID: target.traceID, State: "cancelled_by_user"}, nil
+}
+
+// verifySkillsForTurn enforces skill pins for the canonical workspace root and the effective
+// turn directory (worktree). Settings locks and verifies the workspace root; a worktree without
+// its own lockfile is checked against the workspace-root lock so worktree drift cannot bypass it.
+func (m *SessionManager) verifySkillsForTurn(ctx context.Context, thread Thread, workDir string) error {
+	if m.opts.SkillVerifier == nil {
+		return nil
+	}
+	verifiedRoot := false
+	if thread.WorkspacePath != "" {
+		if err := m.opts.SkillVerifier(ctx, thread.WorkspacePath); err != nil {
+			return err
+		}
+		verifiedRoot = true
+	}
+	if workDir == "" || workDir == thread.WorkspacePath {
+		if !verifiedRoot && workDir != "" {
+			return m.opts.SkillVerifier(ctx, workDir)
+		}
+		return nil
+	}
+	if err := m.opts.SkillVerifier(ctx, workDir); err != nil {
+		return err
+	}
+	if thread.WorkspacePath != "" {
+		wsLock := filepath.Join(thread.WorkspacePath, SkillLockFilename)
+		if _, err := os.Lstat(wsLock); err == nil {
+			wtLock := filepath.Join(workDir, SkillLockFilename)
+			if _, werr := os.Lstat(wtLock); errors.Is(werr, os.ErrNotExist) {
+				if err := verifyWorktreeSkillsAgainstLock(ctx, workDir, wsLock); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return nil
 }
 
 func (m *SessionManager) buildDriverEnv(secretEnv map[string]string) []string {

@@ -195,3 +195,74 @@ haveB:
 		t.Fatalf("unexpected echo: %+v", out)
 	}
 }
+
+func TestIPCServerConcurrentDispatchOnSingleConnection(t *testing.T) {
+	dir, err := os.MkdirTemp("/tmp", "oa-conc-")
+	if err != nil {
+		t.Fatalf("MkdirTemp: %v", err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	srv := NewIPCServer("concurrent-test-token")
+	started := make(chan struct{})
+	release := make(chan struct{})
+	srv.Handle("slow.wait", func(ctx context.Context, params json.RawMessage) (any, *RPCErrorObj) {
+		select {
+		case <-started:
+		default:
+			close(started)
+		}
+		select {
+		case <-release:
+			return map[string]any{"done": true}, nil
+		case <-ctx.Done():
+			return nil, &RPCErrorObj{Code: CodeInternalError, ErrorCode: ErrCodeCancelled, Message: "cancelled"}
+		}
+	})
+	srv.Handle("ping", func(ctx context.Context, params json.RawMessage) (any, *RPCErrorObj) {
+		return map[string]any{"pong": true}, nil
+	})
+	sockPath := filepath.Join(dir, "conc.sock")
+	ln, err := ListenUnix(sockPath)
+	if err != nil {
+		t.Fatalf("ListenUnix: %v", err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	serveDone := make(chan error, 1)
+	go func() { serveDone <- srv.Serve(ctx, ln) }()
+	cli, err := DialUnix(sockPath, "concurrent-test-token")
+	if err != nil {
+		t.Fatalf("DialUnix: %v", err)
+	}
+	defer cli.Close()
+
+	slowDone := make(chan error, 1)
+	go func() {
+		var out map[string]any
+		slowDone <- cli.CallContext(context.Background(), "slow.wait", nil, &out)
+	}()
+	select {
+	case <-started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("slow handler did not start")
+	}
+
+	// A second request on the same connection must complete while the first is blocked.
+	pingCtx, pingCancel := context.WithTimeout(context.Background(), time.Second)
+	defer pingCancel()
+	var pong map[string]any
+	if err := cli.CallContext(pingCtx, "ping", nil, &pong); err != nil {
+		t.Fatalf("ping while slow request blocked: %v", err)
+	}
+	if pong["pong"] != true {
+		t.Fatalf("unexpected ping result: %+v", pong)
+	}
+	close(release)
+	if err := <-slowDone; err != nil {
+		t.Fatalf("slow request after release: %v", err)
+	}
+	cancel()
+	if err := <-serveDone; err != nil {
+		t.Fatalf("Serve exit: %v", err)
+	}
+}

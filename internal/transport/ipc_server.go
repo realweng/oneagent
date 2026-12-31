@@ -361,6 +361,10 @@ func (s *IPCServer) Serve(ctx context.Context, ln net.Listener) error {
 func (s *IPCServer) serveConn(ctx context.Context, cs *connState) {
 	conn := cs.conn
 	defer conn.Close()
+	// Connection-scoped context so concurrent request handlers (e.g. ssh.call blocked on local
+	// approval) are cancelled if the client disconnects or the server shuts down.
+	connCtx, connCancel := context.WithCancel(ctx)
+	defer connCancel()
 
 	// Enforce first-frame auth.hello within authTimeout.
 	_ = conn.SetReadDeadline(time.Now().Add(s.authTimeout))
@@ -475,7 +479,7 @@ func (s *IPCServer) serveConn(ctx context.Context, cs *connState) {
 		if traceID == "" && diag.Enabled() {
 			traceID = diag.NewTraceID()
 		}
-		reqCtx := context.WithValue(ctx, subCtxKey{}, cs)
+		reqCtx := context.WithValue(connCtx, subCtxKey{}, cs)
 		if traceID != "" {
 			reqCtx = diag.ContextWithTraceID(reqCtx, traceID)
 		}
@@ -503,42 +507,61 @@ func (s *IPCServer) serveConn(ctx context.Context, cs *connState) {
 			continue
 		}
 
-		var dispatchStart time.Time
-		if diag.Enabled() {
-			dispatchStart = time.Now()
-		}
-		res, rpcErr := h(reqCtx, req.Params)
-		var dispatchDur time.Duration
-		if diag.Enabled() {
-			dispatchDur = time.Since(dispatchStart)
-		}
+		// Dispatch handlers concurrently on this connection so long-blocking calls (such as
+		// ssh.call waiting for local approval) do not block approval.resolve or other RPCs on the
+		// same full-duplex client connection. Responses are written with the per-connection
+		// write mutex and matched by JSON-RPC id.
+		s.wg.Add(1)
+		go func(h HandlerFunc, req RPCRequest, reqCtx context.Context, payload []byte, reqStart time.Time, readDur time.Duration, traceID string) {
+			defer s.wg.Done()
+			var dispatchStart time.Time
+			if diag.Enabled() {
+				dispatchStart = time.Now()
+			}
+			var (
+				res    any
+				rpcErr *RPCErrorObj
+			)
+			func() {
+				defer func() {
+					if rec := recover(); rec != nil {
+						res = nil
+						rpcErr = &RPCErrorObj{Code: CodeInternalError, ErrorCode: ErrCodeInternal, Message: "internal handler error"}
+					}
+				}()
+				res, rpcErr = h(reqCtx, req.Params)
+			}()
+			var dispatchDur time.Duration
+			if diag.Enabled() {
+				dispatchDur = time.Since(dispatchStart)
+			}
 
-		resp := RPCResponse{JSONRPC: "2.0", ID: req.ID, TraceID: traceID}
-		if rpcErr != nil {
-			resp.Error = rpcErr
-		} else {
-			resp.Result = res
-		}
-		bytesOut, writeDur, writeErr := cs.writeRPCRespTimed(resp)
-		if diag.Enabled() {
-			attrs := []slog.Attr{
-				slog.Float64("dur_ms", diag.RoundMS(time.Since(reqStart)+readDur)),
-				slog.Float64("read_ms", diag.RoundMS(readDur)),
-				slog.Float64("dispatch_ms", diag.RoundMS(dispatchDur)),
-				slog.Float64("write_ms", diag.RoundMS(writeDur)),
-				slog.Int("bytes_in", len(payload)),
-				slog.Int("bytes_out", bytesOut),
+			resp := RPCResponse{JSONRPC: "2.0", ID: req.ID, TraceID: traceID}
+			if rpcErr != nil {
+				resp.Error = rpcErr
+			} else {
+				resp.Result = res
 			}
-			if rpcErr != nil && rpcErr.ErrorCode != "" {
-				attrs = append(attrs, slog.String("err_code", rpcErr.ErrorCode))
-			} else if writeErr != nil {
-				attrs = append(attrs, slog.String("err_code", ErrCodeInternal))
+			bytesOut, writeDur, writeErr := cs.writeRPCRespTimed(resp)
+			if diag.Enabled() {
+				attrs := []slog.Attr{
+					slog.Float64("dur_ms", diag.RoundMS(time.Since(reqStart)+readDur)),
+					slog.Float64("read_ms", diag.RoundMS(readDur)),
+					slog.Float64("dispatch_ms", diag.RoundMS(dispatchDur)),
+					slog.Float64("write_ms", diag.RoundMS(writeDur)),
+					slog.Int("bytes_in", len(payload)),
+					slog.Int("bytes_out", bytesOut),
+				}
+				if rpcErr != nil && rpcErr.ErrorCode != "" {
+					attrs = append(attrs, slog.String("err_code", rpcErr.ErrorCode))
+				} else if writeErr != nil {
+					attrs = append(attrs, slog.String("err_code", ErrCodeInternal))
+				} else {
+					attrs = append(attrs, slog.String("err_code", ""))
+				}
+				diag.RecordEvent(reqCtx, "ipc", req.Method, attrs...)
 			}
-			diag.RecordEvent(reqCtx, "ipc", req.Method, attrs...)
-		}
-		if writeErr != nil {
-			return
-		}
+		}(h, req, reqCtx, payload, reqStart, readDur, traceID)
 	}
 }
 

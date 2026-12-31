@@ -74,6 +74,28 @@ func TestFakeACPHelperProcess(t *testing.T) {
 			if len(p.Prompt) > 0 {
 				text = p.Prompt[0].Text
 			}
+			if strings.Contains(text, "capture-env") {
+				if path := os.Getenv("CAPTURE_ENV_PATH"); path != "" {
+					_ = os.WriteFile(path, []byte(os.Getenv("API_TOKEN")), 0o600)
+				}
+				write(map[string]any{
+					"jsonrpc": "2.0",
+					"method":  "session/update",
+					"params": map[string]any{
+						"sessionId": "session_fake_001",
+						"update": map[string]any{
+							"sessionUpdate": "agent_message_chunk",
+							"content":       map[string]any{"type": "text", "text": "captured"},
+						},
+					},
+				})
+				write(map[string]any{
+					"jsonrpc": "2.0",
+					"id":      req.ID,
+					"result":  map[string]any{"stopReason": "end_turn"},
+				})
+				continue
+			}
 			if strings.Contains(text, "slow") {
 				time.Sleep(30 * time.Second)
 				continue
