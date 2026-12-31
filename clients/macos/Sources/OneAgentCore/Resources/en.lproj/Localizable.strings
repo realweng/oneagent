@@ -1,0 +1,10 @@
+"menu.app.toggle_window" = "Toggle Window";
+"menu.app.quit" = "Quit OneAgent";
+"menu.edit.title" = "Edit";
+"menu.edit.copy" = "Copy";
+"menu.edit.paste" = "Paste";
+"menu.edit.select_all" = "Select All";
+"tray.tooltip" = "OneAgent Workbench";
+"tray.show_workbench" = "Show Workbench";
+"notification.approval_title" = "Approval Required";
+"notification.approval_body" = "An agent requested permission for a guarded action.";

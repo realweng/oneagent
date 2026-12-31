@@ -415,13 +415,17 @@ public final class LoopbackBridgeServer: @unchecked Sendable {
             } else if let daemonLauncher {
                 resultData = try daemonLauncher.callRPC(method: method, paramsObject: params)
             } else {
-                throw IPCError.rpcError(-32000, "daemon not attached")
+                throw IPCError.rpcError(-32000, "ERR_INTERNAL", "daemon not attached")
             }
             resp["result"] = try JSONSerialization.jsonObject(with: resultData)
-        } catch let IPCError.rpcError(code, msg) {
-            resp["error"] = ["code": code, "message": msg]
+        } catch let IPCError.rpcError(code, errCode, msg) {
+            var errDict: [String: Any] = ["code": code, "message": msg]
+            if let errCode, !errCode.isEmpty {
+                errDict["error_code"] = errCode
+            }
+            resp["error"] = errDict
         } catch {
-            resp["error"] = ["code": -32603, "message": error.localizedDescription]
+            resp["error"] = ["code": -32603, "error_code": "ERR_INTERNAL", "message": error.localizedDescription]
         }
 
         if let out = try? JSONSerialization.data(withJSONObject: resp) {

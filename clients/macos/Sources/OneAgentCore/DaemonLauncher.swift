@@ -65,7 +65,7 @@ public enum IPCError: Error, LocalizedError {
     case emptyFrame
     case eof
     case invalidResponse(String)
-    case rpcError(Int, String)
+    case rpcError(Int, String?, String)
     case daemonBinaryNotFound
     case daemonReadyTimeout(String)
     case insecureBootTokenPermissions(UInt16)
@@ -78,7 +78,11 @@ public enum IPCError: Error, LocalizedError {
         case .emptyFrame: return "Empty IPC frame"
         case .eof: return "Unexpected EOF on IPC socket"
         case let .invalidResponse(msg): return "Invalid IPC response: \(msg)"
-        case let .rpcError(code, msg): return "RPC error \(code): \(msg)"
+        case let .rpcError(code, errCode, msg):
+            if let errCode, !errCode.isEmpty {
+                return "RPC error \(code) (\(errCode)): \(msg)"
+            }
+            return "RPC error \(code): \(msg)"
         case .daemonBinaryNotFound: return "Could not locate oneagent daemon binary"
         case let .daemonReadyTimeout(path): return "Timed out waiting for daemon socket/token at \(path)"
         case let .insecureBootTokenPermissions(mode): return String(format: "Boot token file permissions must be 0600, got %04o", mode)
@@ -193,8 +197,9 @@ public final class UnixIPCClient: @unchecked Sendable {
         }
         if let errObj = envelope["error"] as? [String: Any] {
             let code = errObj["code"] as? Int ?? -32603
+            let errCode = errObj["error_code"] as? String
             let msg = errObj["message"] as? String ?? "unknown rpc error"
-            throw IPCError.rpcError(code, msg)
+            throw IPCError.rpcError(code, errCode, msg)
         }
         guard let result = envelope["result"] else {
             return Data("{}".utf8)

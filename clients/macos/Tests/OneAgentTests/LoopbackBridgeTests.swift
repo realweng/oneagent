@@ -195,4 +195,11 @@ final class LoopbackBridgeTests: XCTestCase {
         let replayClose = readServerWSFrame(fd: fd3)
         XCTAssertEqual(replayClose?.opcode, 0x8)
     }
+
+    func testLocalizationBundlesSupportEnglishAndSimplifiedChinese() {
+        XCTAssertEqual(OneAgentL10n.string("tray.show_workbench", localeIdentifier: "en-US"), "Show Workbench")
+        XCTAssertEqual(OneAgentL10n.string("tray.show_workbench", localeIdentifier: "zh-CN"), "打开工作台")
+        XCTAssertEqual(OneAgentL10n.string("notification.approval_title", localeIdentifier: "en"), "Approval Required")
+        XCTAssertEqual(OneAgentL10n.string("notification.approval_title", localeIdentifier: "zh-Hans"), "需要审批确认")
+    }
 }

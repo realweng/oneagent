@@ -54,8 +54,8 @@ func TestIPCServerAuthAndConcurrency(t *testing.T) {
 		t.Fatalf("expected error frame before close, got %v", err)
 	}
 	var errResp RPCResponse
-	if err := json.Unmarshal(respBytes, &errResp); err != nil || errResp.Error == nil || errResp.Error.Code != CodeUnauthenticated {
-		t.Fatalf("expected CodeUnauthenticated, got %s", string(respBytes))
+	if err := json.Unmarshal(respBytes, &errResp); err != nil || errResp.Error == nil || errResp.Error.Code != CodeUnauthenticated || errResp.Error.ErrorCode != ErrCodeUnauthenticated {
+		t.Fatalf("expected CodeUnauthenticated/ERR_UNAUTHENTICATED, got %s", string(respBytes))
 	}
 
 	// 3. Concurrent authenticated clients must succeed under -race

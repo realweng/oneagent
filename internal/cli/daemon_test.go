@@ -139,14 +139,32 @@ func TestDaemonEndToEndLifecycle(t *testing.T) {
 	}
 	var aprOut, aprErr bytes.Buffer
 	t.Setenv("ONEAGENT_TEST_TTY", "")
-	if code := cli.Execute([]string{"approve", reg.ID, "--allow"}, &aprOut, &aprErr); code == 0 {
-		t.Fatalf("expected non-TTY approve to be blocked, stdout=%q", aprOut.String())
+	if code := cli.Execute([]string{"approve", reg.ID, "--allow"}, &aprOut, &aprErr); code == 0 || !strings.Contains(aprErr.String(), transport.ErrCodeNonTTYBlocked) {
+		t.Fatalf("expected non-TTY approve blocked with %s, code=%d stderr=%q", transport.ErrCodeNonTTYBlocked, code, aprErr.String())
 	}
 	t.Setenv("ONEAGENT_TEST_TTY", "1")
 	aprOut.Reset()
 	aprErr.Reset()
 	if code := cli.Execute([]string{"approve", reg.ID, "--allow", "--reason", "verified"}, &aprOut, &aprErr); code != 0 {
 		t.Fatalf("TTY approve failed (%d): %s", code, aprErr.String())
+	}
+
+	// 4b. Structured error codes: approval not found + path escape + settings persistence
+	if err := client.Call("approval.resolve", map[string]any{"approval_id": "apr_missing", "allow": true}, nil); err == nil || !strings.Contains(err.Error(), transport.ErrCodeApprovalNotFound) {
+		t.Fatalf("expected %s, got %v", transport.ErrCodeApprovalNotFound, err)
+	}
+	if err := client.Call("path.validate_open", map[string]any{"root_dir": dir, "target_path": "../escape.txt"}, nil); err == nil || !strings.Contains(err.Error(), transport.ErrCodePathEscape) {
+		t.Fatalf("expected %s, got %v", transport.ErrCodePathEscape, err)
+	}
+	if err := client.Call("settings.set", map[string]any{"key": "locale", "value": "zh-CN"}, nil); err != nil {
+		t.Fatalf("settings.set: %v", err)
+	}
+	var gotSetting struct {
+		Found bool   `json:"found"`
+		Value string `json:"value"`
+	}
+	if err := client.Call("settings.get", map[string]any{"key": "locale"}, &gotSetting); err != nil || !gotSetting.Found || gotSetting.Value != "zh-CN" {
+		t.Fatalf("settings.get unexpected: %+v err=%v", gotSetting, err)
 	}
 
 	// 5. inspect

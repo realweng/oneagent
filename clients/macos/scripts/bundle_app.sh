@@ -52,6 +52,8 @@ chmod 0755 "$CONTENTS_DIR/Resources/bin/oneagent"
 cp -R "$UI_DIST" "$CONTENTS_DIR/Resources/webview-ui/dist"
 cp "$ICNS_SRC" "$CONTENTS_DIR/Resources/OneAgent.icns"
 cp "$INFO_PLIST" "$CONTENTS_DIR/Info.plist"
+cp -R "$MACOS_DIR/Sources/OneAgentCore/Resources/en.lproj" "$CONTENTS_DIR/Resources/en.lproj"
+cp -R "$MACOS_DIR/Sources/OneAgentCore/Resources/zh-Hans.lproj" "$CONTENTS_DIR/Resources/zh-Hans.lproj"
 printf 'APPL????' > "$CONTENTS_DIR/PkgInfo"
 
 echo "[bundle_app] applying ad-hoc codesign for Apple Silicon..."

@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -103,7 +104,11 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 			TTLSeconds int    `json:"ttl_seconds"`
 		}
 		if err := json.Unmarshal(params, &p); err != nil {
-			return nil, &transport.RPCErrorObj{Code: transport.CodeInvalidParams, Message: err.Error()}
+			return nil, &transport.RPCErrorObj{
+				Code:      transport.CodeInvalidParams,
+				ErrorCode: transport.ErrCodeInvalidParams,
+				Message:   err.Error(),
+			}
 		}
 		ttl := time.Duration(p.TTLSeconds) * time.Second
 		reg := approvals.Register(orchestrator.ApprovalRecord{
@@ -129,11 +134,15 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 			Reason     string `json:"reason"`
 		}
 		if err := json.Unmarshal(params, &p); err != nil || p.ApprovalID == "" {
-			return nil, &transport.RPCErrorObj{Code: transport.CodeInvalidParams, Message: "approval_id is required"}
+			return nil, &transport.RPCErrorObj{
+				Code:      transport.CodeInvalidParams,
+				ErrorCode: transport.ErrCodeInvalidParams,
+				Message:   "approval_id is required",
+			}
 		}
 		res, err := approvals.Resolve(p.ApprovalID, p.Allow, p.Actor, p.Reason)
 		if err != nil {
-			return nil, &transport.RPCErrorObj{Code: transport.CodeInvalidRequest, Message: err.Error()}
+			return nil, mapApprovalRPCError(err)
 		}
 		return res, nil
 	})
@@ -147,7 +156,11 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 		_ = json.Unmarshal(params, &p)
 		l, err := leases.Issue(p.ThreadID, p.Scope, time.Duration(p.TTLSeconds)*time.Second)
 		if err != nil {
-			return nil, &transport.RPCErrorObj{Code: transport.CodeInternalError, Message: err.Error()}
+			return nil, &transport.RPCErrorObj{
+				Code:      transport.CodeInternalError,
+				ErrorCode: transport.ErrCodeInternal,
+				Message:   err.Error(),
+			}
 		}
 		return l, nil
 	})
@@ -159,7 +172,7 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 		_ = json.Unmarshal(params, &p)
 		l, err := leases.Validate(p.Token)
 		if err != nil {
-			return nil, &transport.RPCErrorObj{Code: transport.CodeUnauthenticated, Message: err.Error()}
+			return nil, mapLeaseRPCError(err)
 		}
 		return l, nil
 	})
@@ -179,11 +192,15 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 			Params     json.RawMessage `json:"params"`
 		}
 		if err := json.Unmarshal(params, &p); err != nil {
-			return nil, &transport.RPCErrorObj{Code: transport.CodeInvalidParams, Message: err.Error()}
+			return nil, &transport.RPCErrorObj{
+				Code:      transport.CodeInvalidParams,
+				ErrorCode: transport.ErrCodeInvalidParams,
+				Message:   err.Error(),
+			}
 		}
 		lease, err := leases.Validate(p.LeaseToken)
 		if err != nil {
-			return nil, &transport.RPCErrorObj{Code: transport.CodeUnauthenticated, Message: err.Error()}
+			return nil, mapLeaseRPCError(err)
 		}
 		return map[string]any{
 			"ok":        true,
@@ -191,6 +208,82 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 			"scope":     lease.Scope,
 			"method":    p.Method,
 		}, nil
+	})
+
+	srv.Handle("path.validate_open", func(ctx context.Context, params json.RawMessage) (any, *transport.RPCErrorObj) {
+		var p struct {
+			RootDir    string `json:"root_dir"`
+			TargetPath string `json:"target_path"`
+		}
+		if err := json.Unmarshal(params, &p); err != nil || p.RootDir == "" || p.TargetPath == "" {
+			return nil, &transport.RPCErrorObj{
+				Code:      transport.CodeInvalidParams,
+				ErrorCode: transport.ErrCodeInvalidParams,
+				Message:   "root_dir and target_path are required",
+			}
+		}
+		clean, err := orchestrator.ValidateSafePath(p.RootDir, p.TargetPath)
+		if err != nil {
+			errCode := transport.ErrCodePathEscape
+			if errors.Is(err, orchestrator.ErrSymlinkBlocked) {
+				errCode = transport.ErrCodeSymlinkBlocked
+			}
+			return nil, &transport.RPCErrorObj{
+				Code:      transport.CodeInvalidRequest,
+				ErrorCode: errCode,
+				Message:   err.Error(),
+			}
+		}
+		return map[string]any{"ok": true, "resolved_path": clean}, nil
+	})
+
+	srv.Handle("settings.get", func(ctx context.Context, params json.RawMessage) (any, *transport.RPCErrorObj) {
+		var p struct {
+			Key string `json:"key"`
+		}
+		if err := json.Unmarshal(params, &p); err != nil || p.Key == "" {
+			return nil, &transport.RPCErrorObj{
+				Code:      transport.CodeInvalidParams,
+				ErrorCode: transport.ErrCodeInvalidParams,
+				Message:   "key is required",
+			}
+		}
+		rawVal, found, err := store.GetSetting(ctx, p.Key)
+		if err != nil {
+			return nil, &transport.RPCErrorObj{
+				Code:      transport.CodeInternalError,
+				ErrorCode: transport.ErrCodeInternal,
+				Message:   err.Error(),
+			}
+		}
+		if !found {
+			return map[string]any{"key": p.Key, "found": false, "value": nil}, nil
+		}
+		var decoded any
+		_ = json.Unmarshal([]byte(rawVal), &decoded)
+		return map[string]any{"key": p.Key, "found": true, "value": decoded}, nil
+	})
+
+	srv.Handle("settings.set", func(ctx context.Context, params json.RawMessage) (any, *transport.RPCErrorObj) {
+		var p struct {
+			Key   string          `json:"key"`
+			Value json.RawMessage `json:"value"`
+		}
+		if err := json.Unmarshal(params, &p); err != nil || p.Key == "" || len(p.Value) == 0 {
+			return nil, &transport.RPCErrorObj{
+				Code:      transport.CodeInvalidParams,
+				ErrorCode: transport.ErrCodeInvalidParams,
+				Message:   "key and value are required",
+			}
+		}
+		if err := store.SetSetting(ctx, p.Key, string(p.Value)); err != nil {
+			return nil, &transport.RPCErrorObj{
+				Code:      transport.CodeInternalError,
+				ErrorCode: transport.ErrCodeInternal,
+				Message:   err.Error(),
+			}
+		}
+		return map[string]any{"ok": true, "key": p.Key}, nil
 	})
 
 	srv.Handle("daemon.shutdown", func(ctx context.Context, params json.RawMessage) (any, *transport.RPCErrorObj) {
@@ -214,4 +307,28 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+func mapApprovalRPCError(err error) *transport.RPCErrorObj {
+	switch {
+	case errors.Is(err, orchestrator.ErrApprovalNotFound):
+		return &transport.RPCErrorObj{Code: transport.CodeInvalidRequest, ErrorCode: transport.ErrCodeApprovalNotFound, Message: err.Error()}
+	case errors.Is(err, orchestrator.ErrApprovalExpired):
+		return &transport.RPCErrorObj{Code: transport.CodeInvalidRequest, ErrorCode: transport.ErrCodeApprovalExpired, Message: err.Error()}
+	case errors.Is(err, orchestrator.ErrApprovalFinalized):
+		return &transport.RPCErrorObj{Code: transport.CodeInvalidRequest, ErrorCode: transport.ErrCodeApprovalFinalized, Message: err.Error()}
+	default:
+		return &transport.RPCErrorObj{Code: transport.CodeInvalidRequest, ErrorCode: transport.ErrCodeInvalidRequest, Message: err.Error()}
+	}
+}
+
+func mapLeaseRPCError(err error) *transport.RPCErrorObj {
+	switch {
+	case errors.Is(err, orchestrator.ErrLeaseRevoked):
+		return &transport.RPCErrorObj{Code: transport.CodeUnauthenticated, ErrorCode: transport.ErrCodeLeaseRevoked, Message: err.Error()}
+	case errors.Is(err, orchestrator.ErrLeaseExpired):
+		return &transport.RPCErrorObj{Code: transport.CodeUnauthenticated, ErrorCode: transport.ErrCodeLeaseExpired, Message: err.Error()}
+	default:
+		return &transport.RPCErrorObj{Code: transport.CodeUnauthenticated, ErrorCode: transport.ErrCodeLeaseInvalid, Message: err.Error()}
+	}
 }

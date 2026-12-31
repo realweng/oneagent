@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -29,7 +30,7 @@ func dialLocalDaemon() (*transport.IPCClient, error) {
 // runApprove enforces an interactive TTY guard so unattended scripts/agents cannot self-approve.
 func runApprove(args []string, stdout, stderr io.Writer) int {
 	if !isInteractiveTTY() {
-		fmt.Fprintln(stderr, "error: `oneagent approve` requires an interactive TTY (non-TTY approval blocked)")
+		fmt.Fprintf(stderr, "error [%s]: `oneagent approve` requires an interactive TTY (non-TTY approval blocked)\n", transport.ErrCodeNonTTYBlocked)
 		return 1
 	}
 	if len(args) < 2 {
@@ -251,7 +252,12 @@ func runMCPStdio(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			"id":      req.ID,
 		}
 		if err != nil {
-			resp["error"] = map[string]any{"code": -32001, "message": err.Error()}
+			errMap := map[string]any{"code": -32001, "message": err.Error()}
+			var rpcErr *transport.RPCErrorObj
+			if errors.As(err, &rpcErr) && rpcErr.ErrorCode != "" {
+				errMap["error_code"] = rpcErr.ErrorCode
+			}
+			resp["error"] = errMap
 		} else {
 			resp["result"] = result
 		}

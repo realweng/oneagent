@@ -178,17 +178,17 @@ final class OneAgentShellDelegate: NSObject, NSApplicationDelegate, WKNavigation
         let mainMenu = NSMenu()
         let appMenuItem = NSMenuItem()
         let appMenu = NSMenu(title: "OneAgent")
-        appMenu.addItem(withTitle: "Toggle Window", action: #selector(toggleMainWindow), keyEquivalent: "o")
+        appMenu.addItem(withTitle: OneAgentL10n.string("menu.app.toggle_window"), action: #selector(toggleMainWindow), keyEquivalent: "o")
         appMenu.addItem(.separator())
-        appMenu.addItem(withTitle: "Quit OneAgent", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appMenu.addItem(withTitle: OneAgentL10n.string("menu.app.quit"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         appMenuItem.submenu = appMenu
         mainMenu.addItem(appMenuItem)
 
         let editMenuItem = NSMenuItem()
-        let editMenu = NSMenu(title: "Edit")
-        editMenu.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
-        editMenu.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
-        editMenu.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        let editMenu = NSMenu(title: OneAgentL10n.string("menu.edit.title"))
+        editMenu.addItem(withTitle: OneAgentL10n.string("menu.edit.copy"), action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        editMenu.addItem(withTitle: OneAgentL10n.string("menu.edit.paste"), action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        editMenu.addItem(withTitle: OneAgentL10n.string("menu.edit.select_all"), action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
         editMenuItem.submenu = editMenu
         mainMenu.addItem(editMenuItem)
 
@@ -199,15 +199,15 @@ final class OneAgentShellDelegate: NSObject, NSApplicationDelegate, WKNavigation
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         if let button = item.button {
             button.title = "OA"
-            button.toolTip = "OneAgent Workbench"
+            button.toolTip = OneAgentL10n.string("tray.tooltip")
         }
         let menu = NSMenu()
-        let openItem = NSMenuItem(title: "Show Workbench", action: #selector(toggleMainWindow), keyEquivalent: "o")
+        let openItem = NSMenuItem(title: OneAgentL10n.string("tray.show_workbench"), action: #selector(toggleMainWindow), keyEquivalent: "o")
         openItem.keyEquivalentModifierMask = [.command, .shift]
         openItem.target = self
         menu.addItem(openItem)
         menu.addItem(.separator())
-        let quitItem = NSMenuItem(title: "Quit OneAgent", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        let quitItem = NSMenuItem(title: OneAgentL10n.string("menu.app.quit"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         menu.addItem(quitItem)
         item.menu = menu
         self.statusItem = item
@@ -407,7 +407,11 @@ final class OneAgentShellDelegate: NSObject, NSApplicationDelegate, WKNavigation
             return (["ok": false], nil)
 
         case "showNotification":
-            return (["ok": true], nil)
+            let title = (params["title"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+                ?? OneAgentL10n.string("notification.approval_title")
+            let body = (params["body"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+                ?? OneAgentL10n.string("notification.approval_body")
+            return (["ok": true, "title": title, "body": body], nil)
 
         default:
             return (nil, "unknown bridge method \(method)")

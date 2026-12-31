@@ -22,6 +22,14 @@ const (
 	DecisionExpired  ApprovalDecision = "expired"
 )
 
+var (
+	ErrApprovalNotFound  = errors.New("approval not found")
+	ErrApprovalFinalized = errors.New("approval already finalized")
+	ErrApprovalExpired   = errors.New("approval expired before resolution (fail-closed)")
+	ErrPathEscape        = errors.New("path escapes workspace root")
+	ErrSymlinkBlocked    = errors.New("symlink traversal blocked (O_NOFOLLOW)")
+)
+
 // ApprovalRecord tracks a permission gate awaiting human TTY or UI confirmation.
 type ApprovalRecord struct {
 	ID         string           `json:"id"`
@@ -122,19 +130,19 @@ func (e *ApprovalEngine) Resolve(approvalID string, allow bool, actor, reason st
 	ent, ok := e.entries[approvalID]
 	if !ok {
 		e.mu.Unlock()
-		return ApprovalRecord{}, fmt.Errorf("approval %q not found", approvalID)
+		return ApprovalRecord{}, fmt.Errorf("%w: %q", ErrApprovalNotFound, approvalID)
 	}
 	if ent.rec.Decision != DecisionPending {
 		rec := ent.rec
 		e.mu.Unlock()
-		return rec, fmt.Errorf("approval %q already finalized (%s)", approvalID, rec.Decision)
+		return rec, fmt.Errorf("%w: %q (%s)", ErrApprovalFinalized, approvalID, rec.Decision)
 	}
 	if time.Now().UTC().After(ent.rec.ExpiresAt) {
 		ent.rec.Decision = DecisionExpired
-		ent.rec.Reason = "approval expired before resolution (fail-closed)"
+		ent.rec.Reason = ErrApprovalExpired.Error()
 		rec := ent.rec
 		e.mu.Unlock()
-		return rec, errors.New(rec.Reason)
+		return rec, ErrApprovalExpired
 	}
 	if allow {
 		ent.rec.Decision = DecisionApproved
@@ -198,7 +206,7 @@ func ValidateSafePath(rootDir, targetPath string) (string, error) {
 
 	rel, err := filepath.Rel(canonRoot, cleanTarget)
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return "", fmt.Errorf("path %q escapes workspace root %q", targetPath, canonRoot)
+		return "", fmt.Errorf("%w: %q outside %q", ErrPathEscape, targetPath, canonRoot)
 	}
 
 	// Walk every existing component from canonRoot to cleanTarget with Lstat to reject symlinks.
@@ -214,7 +222,7 @@ func ValidateSafePath(rootDir, targetPath string) (string, error) {
 				return "", fmt.Errorf("lstat %q: %w", cur, err)
 			}
 			if fi.Mode()&os.ModeSymlink != 0 {
-				return "", fmt.Errorf("symlink traversal blocked at %q (O_NOFOLLOW)", cur)
+				return "", fmt.Errorf("%w: %q", ErrSymlinkBlocked, cur)
 			}
 		}
 	}

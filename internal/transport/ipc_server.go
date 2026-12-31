@@ -21,10 +21,18 @@ type RPCRequest struct {
 	Params  json.RawMessage `json:"params,omitempty"`
 }
 
-// RPCErrorObj is a JSON-RPC 2.0 error object.
+// RPCErrorObj is a JSON-RPC 2.0 error object with a stable, locale-independent error_code.
 type RPCErrorObj struct {
-	Code    int    `json:"code"`
-	Message string `json:"message"`
+	Code      int    `json:"code"`
+	ErrorCode string `json:"error_code,omitempty"`
+	Message   string `json:"message"`
+}
+
+func (e *RPCErrorObj) Error() string {
+	if e.ErrorCode != "" {
+		return fmt.Sprintf("rpc error %d (%s): %s", e.Code, e.ErrorCode, e.Message)
+	}
+	return fmt.Sprintf("rpc error %d: %s", e.Code, e.Message)
 }
 
 // RPCResponse is a 4-byte length-prefixed JSON-RPC 2.0 response frame.
@@ -41,6 +49,24 @@ const (
 	CodeInvalidParams   = -32602
 	CodeInternalError   = -32603
 	CodeUnauthenticated = -32001
+)
+
+// Stable, locale-independent error codes consumed by UI localization and CLI tooling.
+const (
+	ErrCodeUnauthenticated   = "ERR_UNAUTHENTICATED"
+	ErrCodeInvalidRequest    = "ERR_INVALID_REQUEST"
+	ErrCodeInvalidParams     = "ERR_INVALID_PARAMS"
+	ErrCodeMethodNotFound    = "ERR_METHOD_NOT_FOUND"
+	ErrCodeInternal          = "ERR_INTERNAL"
+	ErrCodeApprovalExpired   = "ERR_APPROVAL_EXPIRED"
+	ErrCodeApprovalNotFound  = "ERR_APPROVAL_NOT_FOUND"
+	ErrCodeApprovalFinalized = "ERR_APPROVAL_FINALIZED"
+	ErrCodePathEscape        = "ERR_PATH_ESCAPE"
+	ErrCodeSymlinkBlocked    = "ERR_SYMLINK_BLOCKED"
+	ErrCodeNonTTYBlocked     = "ERR_NON_TTY_BLOCKED"
+	ErrCodeLeaseInvalid      = "ERR_LEASE_INVALID"
+	ErrCodeLeaseRevoked      = "ERR_LEASE_REVOKED"
+	ErrCodeLeaseExpired      = "ERR_LEASE_EXPIRED"
 )
 
 // HandlerFunc handles one authenticated control-plane JSON-RPC method.
@@ -149,7 +175,7 @@ func (s *IPCServer) serveConn(ctx context.Context, conn net.Conn) {
 		_ = writeRPCResp(conn, RPCResponse{
 			JSONRPC: "2.0",
 			ID:      authReq.ID,
-			Error:   &RPCErrorObj{Code: CodeUnauthenticated, Message: "first frame must be auth.hello"},
+			Error:   &RPCErrorObj{Code: CodeUnauthenticated, ErrorCode: ErrCodeUnauthenticated, Message: "first frame must be auth.hello"},
 		})
 		return
 	}
@@ -161,7 +187,7 @@ func (s *IPCServer) serveConn(ctx context.Context, conn net.Conn) {
 		_ = writeRPCResp(conn, RPCResponse{
 			JSONRPC: "2.0",
 			ID:      authReq.ID,
-			Error:   &RPCErrorObj{Code: CodeUnauthenticated, Message: "invalid ipc_boot_token"},
+			Error:   &RPCErrorObj{Code: CodeUnauthenticated, ErrorCode: ErrCodeUnauthenticated, Message: "invalid ipc_boot_token"},
 		})
 		return
 	}
@@ -187,7 +213,7 @@ func (s *IPCServer) serveConn(ctx context.Context, conn net.Conn) {
 		if err := json.Unmarshal(payload, &req); err != nil {
 			_ = writeRPCResp(conn, RPCResponse{
 				JSONRPC: "2.0",
-				Error:   &RPCErrorObj{Code: CodeInvalidRequest, Message: "malformed json-rpc request"},
+				Error:   &RPCErrorObj{Code: CodeInvalidRequest, ErrorCode: ErrCodeInvalidRequest, Message: "malformed json-rpc request"},
 			})
 			continue
 		}
@@ -198,7 +224,7 @@ func (s *IPCServer) serveConn(ctx context.Context, conn net.Conn) {
 			_ = writeRPCResp(conn, RPCResponse{
 				JSONRPC: "2.0",
 				ID:      req.ID,
-				Error:   &RPCErrorObj{Code: CodeMethodNotFound, Message: fmt.Sprintf("unknown method %q", req.Method)},
+				Error:   &RPCErrorObj{Code: CodeMethodNotFound, ErrorCode: ErrCodeMethodNotFound, Message: fmt.Sprintf("unknown method %q", req.Method)},
 			})
 			continue
 		}
@@ -289,7 +315,7 @@ func (c *IPCClient) Call(method string, params any, out any) error {
 		return err
 	}
 	if resp.Error != nil {
-		return fmt.Errorf("rpc error %d: %s", resp.Error.Code, resp.Error.Message)
+		return resp.Error
 	}
 	if out != nil && len(resp.Result) > 0 {
 		return json.Unmarshal(resp.Result, out)

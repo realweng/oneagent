@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"time"
 
 	_ "modernc.org/sqlite"
 )
@@ -119,4 +120,30 @@ func (s *Store) WithWriteTx(ctx context.Context, fn func(conn *sql.Conn) error) 
 		return fmt.Errorf("commit: %w", err)
 	}
 	return nil
+}
+
+// GetSetting reads a JSON-encoded value from the settings table.
+func (s *Store) GetSetting(ctx context.Context, key string) (string, bool, error) {
+	var val string
+	err := s.reader.QueryRowContext(ctx, `SELECT value_json FROM settings WHERE key = ?;`, key).Scan(&val)
+	if err == sql.ErrNoRows {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	return val, true, nil
+}
+
+// SetSetting upserts a JSON-encoded value in the settings table under the single writer lock.
+func (s *Store) SetSetting(ctx context.Context, key, valueJSON string) error {
+	nowMs := time.Now().UTC().UnixMilli()
+	return s.WithWriteTx(ctx, func(conn *sql.Conn) error {
+		_, err := conn.ExecContext(ctx, `
+			INSERT INTO settings (key, value_json, updated_at_ms)
+			VALUES (?, ?, ?)
+			ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at_ms = excluded.updated_at_ms;
+		`, key, valueJSON, nowMs)
+		return err
+	})
 }

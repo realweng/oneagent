@@ -5,6 +5,7 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"time"
@@ -105,10 +106,16 @@ func (s *LeaseStore) Issue(threadID, scope string, ttl time.Duration) (*Lease, e
 	return &cp, nil
 }
 
+var (
+	ErrLeaseInvalid = errors.New("invalid lease token")
+	ErrLeaseRevoked = errors.New("lease token revoked")
+	ErrLeaseExpired = errors.New("lease token expired")
+)
+
 // Validate checks whether token exists, is unrevoked, and has not expired.
 func (s *LeaseStore) Validate(token string) (*Lease, error) {
 	if token == "" {
-		return nil, errors.New("empty lease token")
+		return nil, fmt.Errorf("%w: empty lease token", ErrLeaseInvalid)
 	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -121,13 +128,13 @@ func (s *LeaseStore) Validate(token string) (*Lease, error) {
 		}
 	}
 	if matched == nil {
-		return nil, errors.New("invalid lease token")
+		return nil, ErrLeaseInvalid
 	}
 	if matched.Revoked {
-		return nil, errors.New("lease token revoked")
+		return nil, ErrLeaseRevoked
 	}
 	if time.Now().UTC().After(matched.ExpiresAt) {
-		return nil, errors.New("lease token expired")
+		return nil, ErrLeaseExpired
 	}
 	cp := *matched
 	return &cp, nil

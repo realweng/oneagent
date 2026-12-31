@@ -32,6 +32,7 @@ size-check: build-all
 ui-build:
 	npm --prefix webview-ui ci
 	npm --prefix webview-ui run typecheck
+	npm --prefix webview-ui run check:i18n
 	npm --prefix webview-ui run build
 	npm --prefix webview-ui run check:csp
 

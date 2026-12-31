@@ -1,0 +1,10 @@
+"menu.app.toggle_window" = "显示/隐藏主窗口";
+"menu.app.quit" = "退出 OneAgent";
+"menu.edit.title" = "编辑";
+"menu.edit.copy" = "拷贝";
+"menu.edit.paste" = "粘贴";
+"menu.edit.select_all" = "全选";
+"tray.tooltip" = "OneAgent 工作台";
+"tray.show_workbench" = "打开工作台";
+"notification.approval_title" = "需要审批确认";
+"notification.approval_body" = "有 Agent 请求执行受管控操作，请确认。";
