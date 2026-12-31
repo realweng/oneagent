@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <!-- Concept B: Keystone Monogram OA — Geometric 'O' enclosing a sharp 'A' / '1' apex -->
+  <rect x="8" y="8" width="112" height="112" rx="28" fill="#111827"/>
+  <!-- Bold geometric O ring -->
+  <path d="M64 24C41.9086 24 24 41.9086 24 64C24 86.0914 41.9086 104 64 104C86.0914 104 104 86.0914 104 64C104 41.9086 86.0914 24 64 24Z" stroke="#F8FAFC" stroke-width="11"/>
+  <!-- Precision A-frame / agent apex inside negative space -->
+  <path d="M47 84L64 42L81 84" stroke="#6366F1" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Clean crossbar dot (the 'One' sparkless core) -->
+  <circle cx="64" cy="73" r="6" fill="#F8FAFC"/>
+</svg>

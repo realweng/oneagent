@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>OneAgent — Settings &amp; Diagnostics</title>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "secondary-container": "#00a572",
+            "surface-container": "#171f33",
+            "on-primary": "#00354a",
+            "surface-dim": "#0b1326",
+            "on-secondary-fixed": "#002113",
+            "secondary-fixed-dim": "#4edea3",
+            "surface-tint": "#7bd0ff",
+            "on-surface-variant": "#bdc8d1",
+            "surface-container-highest": "#2d3449",
+            "error-container": "#93000a",
+            "on-primary-fixed": "#001e2c",
+            "background": "#0b1326",
+            "secondary": "#4edea3",
+            "inverse-primary": "#00668a",
+            "on-tertiary-container": "#613b00",
+            "tertiary-container": "#f59e0b",
+            "primary": "#8ed5ff",
+            "inverse-surface": "#dae2fd",
+            "on-surface": "#dae2fd",
+            "primary-fixed": "#c4e7ff",
+            "tertiary-fixed": "#ffddb8",
+            "surface-container-low": "#131b2e",
+            "on-primary-fixed-variant": "#004c69",
+            "surface-bright": "#31394d",
+            "surface": "#0b1326",
+            "error": "#ffb4ab",
+            "inverse-on-surface": "#283044",
+            "surface-container-high": "#222a3d",
+            "primary-fixed-dim": "#7bd0ff",
+            "on-primary-container": "#004965",
+            "on-error": "#690005",
+            "primary-container": "#38bdf8",
+            "on-secondary-fixed-variant": "#005236",
+            "surface-container-lowest": "#060e20",
+            "surface-variant": "#2d3449",
+            "secondary-fixed": "#6ffbbe",
+            "on-secondary-container": "#00311f",
+            "tertiary": "#ffc174",
+            "on-background": "#dae2fd",
+            "outline": "#87929a",
+            "on-tertiary-fixed": "#2a1700",
+            "on-secondary": "#003824",
+            "on-error-container": "#ffdad6",
+            "on-tertiary": "#472a00",
+            "outline-variant": "#3e484f",
+            "tertiary-fixed-dim": "#ffb95f",
+            "on-tertiary-fixed-variant": "#653e00"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.125rem",
+            "lg": "0.25rem",
+            "xl": "0.5rem",
+            "full": "0.75rem"
+          },
+          "spacing": {
+            "space-md": "0.75rem",
+            "margin": "1rem",
+            "space-lg": "1rem",
+            "space-xl": "1.5rem",
+            "gutter": "0.75rem",
+            "space-sm": "0.5rem",
+            "space-xs": "0.25rem"
+          },
+          "fontFamily": {
+            "title-md": [
+              "SF Pro Text"
+            ],
+            "headline-sm": [
+              "SF Pro Display"
+            ],
+            "body-lg": [
+              "SF Pro Text"
+            ],
+            "body-md": [
+              "SF Pro Text"
+            ],
+            "headline-lg": [
+              "SF Pro Display"
+            ],
+            "label-md": [
+              "SF Mono"
+            ],
+            "title-lg": [
+              "SF Pro Text"
+            ],
+            "code-md": [
+              "SF Mono"
+            ],
+            "headline-md": [
+              "SF Pro Display"
+            ],
+            "body-sm": [
+              "SF Pro Text"
+            ],
+            "label-lg": [
+              "SF Mono"
+            ]
+          },
+          "fontSize": {
+            "title-md": [
+              "13px",
+              {
+                "lineHeight": "18px",
+                "fontWeight": "600"
+              }
+            ],
+            "headline-sm": [
+              "16px",
+              {
+                "lineHeight": "24px",
+                "letterSpacing": "-0.01em",
+                "fontWeight": "600"
+              }
+            ],
+            "body-lg": [
+              "14px",
+              {
+                "lineHeight": "20px",
+                "fontWeight": "400"
+              }
+            ],
+            "body-md": [
+              "13px",
+              {
+                "lineHeight": "18px",
+                "fontWeight": "400"
+              }
+            ],
+            "headline-lg": [
+              "24px",
+              {
+                "lineHeight": "32px",
+                "letterSpacing": "-0.02em",
+                "fontWeight": "600"
+              }
+            ],
+            "label-md": [
+              "11px",
+              {
+                "lineHeight": "14px",
+                "letterSpacing": "0.02em",
+                "fontWeight": "500"
+              }
+            ],
+            "title-lg": [
+              "15px",
+              {
+                "lineHeight": "22px",
+                "fontWeight": "600"
+              }
+            ],
+            "code-md": [
+              "12px",
+              {
+                "lineHeight": "18px",
+                "fontWeight": "400"
+              }
+            ],
+            "headline-md": [
+              "20px",
+              {
+                "lineHeight": "28px",
+                "letterSpacing": "-0.015em",
+                "fontWeight": "600"
+              }
+            ],
+            "body-sm": [
+              "12px",
+              {
+                "lineHeight": "16px",
+                "fontWeight": "400"
+              }
+            ],
+            "label-lg": [
+              "12px",
+              {
+                "lineHeight": "16px",
+                "fontWeight": "500"
+              }
+            ]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20;
+      font-size: 18px;
+      line-height: 1;
+    }
+  </style>
+</head>
+<body class="bg-background text-on-background font-body-md text-body-md antialiased h-screen flex flex-col overflow-hidden select-none">
+<header class="bg-surface-container-low dark:bg-surface-container-low flex justify-between items-center w-full px-4 h-11 shrink-0">
+<div class="flex items-center gap-6">
+<div class="flex items-center gap-2">
+<span class="w-3 h-3 rounded-full bg-error-container border border-error/40 inline-block"></span>
+<span class="w-3 h-3 rounded-full bg-tertiary-container border border-tertiary/40 inline-block"></span>
+<span class="w-3 h-3 rounded-full bg-secondary-container border border-secondary/40 inline-block"></span>
+</div>
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-primary" data-icon="terminal">terminal</span>
+<span class="text-title-md font-title-md font-semibold text-on-surface dark:text-on-surface tracking-tight">OneAgent</span>
+</div>
+<nav class="hidden md:flex items-center gap-5 ml-2">
+<a class="text-label-lg font-label-lg text-on-surface-variant dark:text-on-surface-variant hover:text-on-surface dark:hover:text-on-surface transition-all duration-150 pb-1" href="#">Workbench</a>
+<a class="text-label-lg font-label-lg text-on-surface-variant dark:text-on-surface-variant hover:text-on-surface dark:hover:text-on-surface transition-all duration-150 pb-1" href="#">Approvals</a>
+<a class="text-label-lg font-label-lg text-on-surface-variant dark:text-on-surface-variant hover:text-on-surface dark:hover:text-on-surface transition-all duration-150 pb-1" href="#">Worktrees</a>
+<a class="text-label-lg font-label-lg text-primary dark:text-primary font-semibold border-b-2 border-primary dark:border-primary pb-1" href="#">Settings</a>
+</nav>
+</div>
+<div class="flex items-center gap-3">
+<div class="hidden sm:flex items-center bg-surface-container-lowest border border-outline-variant rounded-lg px-2.5 h-7 w-56 focus-within:border-primary transition-colors">
+<span class="material-symbols-outlined text-on-surface-variant mr-1.5" data-icon="search" style="font-size: 15px;">search</span>
+<input class="bg-transparent border-0 p-0 text-body-sm font-body-sm text-on-surface placeholder:text-outline focus:ring-0 w-full" placeholder="Filter settings or drivers..." type="text"/>
+<span class="text-label-md font-label-md text-outline bg-surface-container px-1 rounded">⌘K</span>
+</div>
+<div class="flex items-center gap-1">
+<button class="p-1.5 rounded-lg text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface active:scale-95 transition-all duration-150" title="Toggle Left Sidebar">
+<span class="material-symbols-outlined" data-icon="dock_to_left">dock_to_left</span>
+</button>
+<button class="p-1.5 rounded-lg text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface active:scale-95 transition-all duration-150" title="Toggle Right Inspector">
+<span class="material-symbols-outlined" data-icon="dock_to_right">dock_to_right</span>
+</button>
+<button class="p-1.5 rounded-lg text-primary bg-surface-container-high active:scale-95 transition-all duration-150" title="Settings">
+<span class="material-symbols-outlined" data-icon="settings">settings</span>
+</button>
+</div>
+</div>
+</header>
+<div class="flex flex-1 min-h-0">
+<aside class="bg-surface-container-low dark:bg-surface-container-low border-r border-outline-variant dark:border-outline-variant flex flex-col justify-between h-full w-64 px-2 py-3 shrink-0">
+<div>
+<div class="px-2.5 pb-3 mb-2 border-b border-outline-variant/60">
+<div class="text-title-md font-title-md text-on-surface">Settings &amp; Diagnostics</div>
+<div class="text-body-sm font-body-sm text-on-surface-variant">Local Workbench v1.4.2</div>
+</div>
+<nav class="space-y-0.5" id="settings-nav">
+<button class="w-full flex items-center gap-2.5 px-2.5 h-8 rounded-lg text-body-md font-body-md text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all duration-150 text-left" data-nav="general">
+<span class="material-symbols-outlined" data-icon="tune">tune</span>
+<span>General</span>
+</button>
+<button class="w-full flex items-center gap-2.5 px-2.5 h-8 rounded-lg text-body-md font-body-md text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all duration-150 text-left" data-nav="appearance">
+<span class="material-symbols-outlined" data-icon="palette">palette</span>
+<span>Appearance</span>
+</button>
+<button class="w-full flex items-center gap-2.5 px-2.5 h-8 rounded-lg text-body-md font-body-md text-primary dark:text-primary font-semibold border-l-2 border-primary dark:border-primary pl-2 bg-primary-container/10 transition-all duration-150 text-left" data-nav="cli-drivers">
+<span class="material-symbols-outlined" data-icon="terminal">terminal</span>
+<span>CLI Drivers</span>
+</button>
+<button class="w-full flex items-center gap-2.5 px-2.5 h-8 rounded-lg text-body-md font-body-md text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all duration-150 text-left" data-nav="outbound-mcp">
+<span class="material-symbols-outlined" data-icon="hub">hub</span>
+<span>Outbound MCP</span>
+</button>
+<button class="w-full flex items-center gap-2.5 px-2.5 h-8 rounded-lg text-body-md font-body-md text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all duration-150 text-left" data-nav="ssh-leases">
+<span class="material-symbols-outlined" data-icon="vpn_key">vpn_key</span>
+<span>SSH Remote Leases</span>
+</button>
+<button class="w-full flex items-center gap-2.5 px-2.5 h-8 rounded-lg text-body-md font-body-md text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all duration-150 text-left" data-nav="diagnostics">
+<span class="material-symbols-outlined" data-icon="health_and_safety">health_and_safety</span>
+<span>Diagnostics</span>
+</button>
+</nav>
+</div>
+<div class="pt-3 border-t border-outline-variant/60 px-2">
+<div class="flex items-center justify-between text-label-md font-label-md text-on-surface-variant">
+<span class="flex items-center gap-1.5">
+<span class="w-2 h-2 rounded-full bg-secondary"></span>
+            Daemon Online
+          </span>
+<span class="text-outline">PID 4821</span>
+</div>
+</div>
+</aside>
+<main class="flex-1 overflow-y-auto bg-background p-space-xl">
+<div class="max-w-5xl mx-auto space-y-space-xl">
+<div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+<div>
+<h1 class="text-headline-md font-headline-md text-on-surface">CLI Drivers &amp; Remote Leases</h1>
+<p class="text-body-md font-body-md text-on-surface-variant mt-0.5">Manage local agent adapters, custom ACP profiles, and scoped SSH MCP stdio tokens.</p>
+</div>
+<div class="flex items-center gap-2 text-label-md font-label-md text-on-surface-variant bg-surface-container px-2.5 py-1 rounded-lg border border-outline-variant">
+<span class="material-symbols-outlined text-secondary" data-icon="verified_user" style="font-size: 14px;">verified_user</span>
+<span>Local-First Sandbox Active</span>
+</div>
+</div>
+<section class="bg-surface-container border border-outline-variant rounded-xl overflow-hidden">
+<div class="flex items-center justify-between px-4 py-3 border-b border-outline-variant bg-surface-container-low/60">
+<div class="flex items-center gap-2.5">
+<span class="material-symbols-outlined text-primary" data-icon="memory">memory</span>
+<div>
+<h2 class="text-title-lg font-title-lg text-on-surface">Tier-1 CLI Drivers &amp; Doctor</h2>
+<p class="text-body-sm font-body-sm text-on-surface-variant">Verified native and internal adapters enforced by OneAgent runtime</p>
+</div>
+</div>
+<button class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary-container text-on-primary-container font-title-md text-title-md hover:brightness-110 active:scale-95 transition-all duration-150" id="run-doctor-btn">
+<span class="material-symbols-outlined" data-icon="stethoscope" style="font-size: 16px;">stethoscope</span>
+<span>Run Doctor</span>
+</button>
+</div>
+<div class="hidden px-4 py-2 bg-secondary-container/15 border-b border-secondary/30 flex items-center justify-between text-body-sm font-body-sm text-secondary" id="doctor-banner">
+<span class="flex items-center gap-2">
+<span class="material-symbols-outlined" data-icon="check_circle" style="font-size: 16px;">check_circle</span>
+<span>Doctor check passed: All 3 Tier-1 drivers and 3 custom ACP profiles are healthy.</span>
+</span>
+<span class="font-label-md text-label-md text-secondary/80">12ms</span>
+</div>
+<div class="overflow-x-auto">
+<table class="w-full text-left border-collapse">
+<thead>
+<tr class="border-b border-outline-variant bg-surface-container-low/30 text-label-md font-label-md text-on-surface-variant uppercase">
+<th class="py-2.5 px-4">Driver</th>
+<th class="py-2.5 px-4">Adapter</th>
+<th class="py-2.5 px-4">Status</th>
+<th class="py-2.5 px-4">Version / Protocol</th>
+<th class="py-2.5 px-4 text-right">Policy</th>
+</tr>
+</thead>
+<tbody class="divide-y divide-outline-variant/60 text-body-md font-body-md">
+<tr class="hover:bg-surface-container-high/40 transition-colors">
+<td class="py-2.5 px-4 font-semibold text-on-surface">Claude Code</td>
+<td class="py-2.5 px-4 text-on-surface-variant font-code-md text-code-md">internal adapter</td>
+<td class="py-2.5 px-4">
+<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-secondary-container/20 border border-secondary/40 text-secondary font-label-md text-label-md">
+<span class="w-1.5 h-1.5 rounded-full bg-secondary"></span>
+                      Ready
+                    </span>
+</td>
+<td class="py-2.5 px-4 font-code-md text-code-md text-on-surface-variant">v1.0.x</td>
+<td class="py-2.5 px-4 text-right">
+<span class="inline-flex items-center gap-1 text-label-md font-label-md text-on-surface-variant bg-surface-container-high px-2 py-0.5 rounded border border-outline-variant">
+                      Enforced by OneAgent
+                    </span>
+</td>
+</tr>
+<tr class="hover:bg-surface-container-high/40 transition-colors">
+<td class="py-2.5 px-4 font-semibold text-on-surface">Codex</td>
+<td class="py-2.5 px-4 text-on-surface-variant font-code-md text-code-md">internal adapter</td>
+<td class="py-2.5 px-4">
+<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-secondary-container/20 border border-secondary/40 text-secondary font-label-md text-label-md">
+<span class="w-1.5 h-1.5 rounded-full bg-secondary"></span>
+                      Ready
+                    </span>
+</td>
+<td class="py-2.5 px-4 font-code-md text-code-md text-on-surface-variant">—</td>
+<td class="py-2.5 px-4 text-right">
+<span class="inline-flex items-center gap-1 text-label-md font-label-md text-on-surface-variant bg-surface-container-high px-2 py-0.5 rounded border border-outline-variant">
+                      Enforced by OneAgent
+                    </span>
+</td>
+</tr>
+<tr class="hover:bg-surface-container-high/40 transition-colors">
+<td class="py-2.5 px-4 font-semibold text-on-surface">Kimi CLI</td>
+<td class="py-2.5 px-4 text-on-surface-variant font-code-md text-code-md">native ACP v1</td>
+<td class="py-2.5 px-4">
+<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-secondary-container/20 border border-secondary/40 text-secondary font-label-md text-label-md">
+<span class="w-1.5 h-1.5 rounded-full bg-secondary"></span>
+                      Ready
+                    </span>
+</td>
+<td class="py-2.5 px-4 font-code-md text-code-md text-on-surface-variant">ACP v1</td>
+<td class="py-2.5 px-4 text-right">
+<span class="inline-flex items-center gap-1 text-label-md font-label-md text-on-surface-variant bg-surface-container-high px-2 py-0.5 rounded border border-outline-variant">
+                      Enforced by OneAgent
+                    </span>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="border-t border-outline-variant bg-surface-container-low/40 px-4 py-3">
+<div class="flex items-center justify-between mb-2.5">
+<span class="text-label-md font-label-md text-on-surface-variant uppercase">Editable Custom ACP Profiles</span>
+<span class="text-body-sm font-body-sm text-outline">3 profiles configured</span>
+</div>
+<div class="grid grid-cols-1 md:grid-cols-3 gap-gutter">
+<div class="flex items-center justify-between bg-surface-container border border-outline-variant rounded-lg px-3 py-2 hover:border-primary/50 transition-colors">
+<div>
+<div class="font-code-md text-code-md font-semibold text-on-surface">agy</div>
+<div class="text-body-sm font-body-sm text-on-surface-variant">ACP v1 • stdio</div>
+</div>
+<button class="inline-flex items-center gap-1 px-2 py-1 rounded bg-surface-container-high border border-outline-variant text-label-md font-label-md text-on-surface hover:text-primary hover:border-primary/50 transition-colors">
+<span class="material-symbols-outlined" data-icon="edit" style="font-size: 14px;">edit</span>
+<span>Configure</span>
+</button>
+</div>
+<div class="flex items-center justify-between bg-surface-container border border-outline-variant rounded-lg px-3 py-2 hover:border-primary/50 transition-colors">
+<div>
+<div class="font-code-md text-code-md font-semibold text-on-surface">pi</div>
+<div class="text-body-sm font-body-sm text-on-surface-variant">ACP v1 • local</div>
+</div>
+<button class="inline-flex items-center gap-1 px-2 py-1 rounded bg-surface-container-high border border-outline-variant text-label-md font-label-md text-on-surface hover:text-primary hover:border-primary/50 transition-colors">
+<span class="material-symbols-outlined" data-icon="edit" style="font-size: 14px;">edit</span>
+<span>Configure</span>
+</button>
+</div>
+<div class="flex items-center justify-between bg-surface-container border border-outline-variant rounded-lg px-3 py-2 hover:border-primary/50 transition-colors">
+<div>
+<div class="font-code-md text-code-md font-semibold text-on-surface">dsh</div>
+<div class="text-body-sm font-body-sm text-on-surface-variant">ACP v1 • shell</div>
+</div>
+<button class="inline-flex items-center gap-1 px-2 py-1 rounded bg-surface-container-high border border-outline-variant text-label-md font-label-md text-on-surface hover:text-primary hover:border-primary/50 transition-colors">
+<span class="material-symbols-outlined" data-icon="edit" style="font-size: 14px;">edit</span>
+<span>Configure</span>
+</button>
+</div>
+</div>
+</div>
+</section>
+<section class="bg-surface-container border border-outline-variant rounded-xl overflow-hidden">
+<div class="flex items-center justify-between px-4 py-3 border-b border-outline-variant bg-surface-container-low/60">
+<div class="flex items-center gap-2.5">
+<span class="material-symbols-outlined text-primary" data-icon="vpn_key">vpn_key</span>
+<div>
+<h2 class="text-title-lg font-title-lg text-on-surface">SSH Remote MCP Leases <span class="font-code-md text-code-md text-on-surface-variant font-normal">(oneagent mcp-stdio)</span></h2>
+<p class="text-body-sm font-body-sm text-on-surface-variant">Scoped ephemeral tokens for remote SSH agent tool invocation</p>
+</div>
+</div>
+<button class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface-container-high border border-outline-variant text-on-surface font-title-md text-title-md hover:border-primary hover:text-primary active:scale-95 transition-all duration-150" id="issue-token-btn">
+<span class="material-symbols-outlined" data-icon="add" style="font-size: 16px;">add</span>
+<span>Issue Token</span>
+</button>
+</div>
+<div class="divide-y divide-outline-variant/60" id="leases-list">
+<div class="lease-row flex flex-col lg:flex-row lg:items-center justify-between gap-3 px-4 py-3 hover:bg-surface-container-high/30 transition-colors">
+<div class="space-y-1">
+<div class="flex items-center gap-2">
+<span class="font-code-md text-code-md font-semibold text-primary">mcp_lease_token_8f92a4c1...</span>
+<span class="px-1.5 py-0.5 rounded bg-surface-container-high border border-outline-variant font-code-md text-code-md text-on-surface">/srv/oneagent/repos/core</span>
+</div>
+<div class="flex flex-wrap items-center gap-2 text-label-md font-label-md text-on-surface-variant">
+<span class="bg-surface-container-lowest px-1.5 py-0.5 rounded border border-outline-variant/60">max_depth=2</span>
+<span class="bg-surface-container-lowest px-1.5 py-0.5 rounded border border-outline-variant/60">max_turns=50</span>
+<span class="bg-surface-container-lowest px-1.5 py-0.5 rounded border border-outline-variant/60">approval_ttl=45s</span>
+</div>
+</div>
+<div class="flex items-center gap-4 shrink-0">
+<label class="inline-flex items-center gap-2 cursor-pointer">
+<span class="text-label-md font-label-md text-on-surface-variant">read_only</span>
+<input checked="" class="sr-only peer" type="checkbox"/>
+<div class="w-8 h-4 bg-surface-container-lowest border border-outline-variant rounded-full peer peer-checked:bg-primary-container peer-checked:border-primary-container relative transition-colors after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-on-surface after:rounded-full after:h-2.5 after:w-2.5 after:transition-all peer-checked:after:translate-x-4 peer-checked:after:bg-on-primary-container"></div>
+</label>
+<button class="revoke-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-error-container/20 border border-error/40 text-error font-label-md text-label-md hover:bg-error-container/40 active:scale-95 transition-all duration-150">
+<span class="material-symbols-outlined" data-icon="block" style="font-size: 14px;">block</span>
+<span>Revoke</span>
+</button>
+</div>
+</div>
+<div class="lease-row flex flex-col lg:flex-row lg:items-center justify-between gap-3 px-4 py-3 hover:bg-surface-container-high/30 transition-colors">
+<div class="space-y-1">
+<div class="flex items-center gap-2">
+<span class="font-code-md text-code-md font-semibold text-primary">mcp_lease_token_3c41b9e0...</span>
+<span class="px-1.5 py-0.5 rounded bg-surface-container-high border border-outline-variant font-code-md text-code-md text-on-surface">/workspace/oneagent</span>
+</div>
+<div class="flex flex-wrap items-center gap-2 text-label-md font-label-md text-on-surface-variant">
+<span class="bg-surface-container-lowest px-1.5 py-0.5 rounded border border-outline-variant/60">max_depth=2</span>
+<span class="bg-surface-container-lowest px-1.5 py-0.5 rounded border border-outline-variant/60">max_turns=50</span>
+<span class="bg-surface-container-lowest px-1.5 py-0.5 rounded border border-outline-variant/60">approval_ttl=45s</span>
+</div>
+</div>
+<div class="flex items-center gap-4 shrink-0">
+<label class="inline-flex items-center gap-2 cursor-pointer">
+<span class="text-label-md font-label-md text-on-surface-variant">read_only</span>
+<input class="sr-only peer" type="checkbox"/>
+<div class="w-8 h-4 bg-surface-container-lowest border border-outline-variant rounded-full peer peer-checked:bg-primary-container peer-checked:border-primary-container relative transition-colors after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-on-surface after:rounded-full after:h-2.5 after:w-2.5 after:transition-all peer-checked:after:translate-x-4 peer-checked:after:bg-on-primary-container"></div>
+</label>
+<button class="revoke-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-error-container/20 border border-error/40 text-error font-label-md text-label-md hover:bg-error-container/40 active:scale-95 transition-all duration-150">
+<span class="material-symbols-outlined" data-icon="block" style="font-size: 14px;">block</span>
+<span>Revoke</span>
+</button>
+</div>
+</div>
+</div>
+</section>
+</div>
+</main>
+</div>
+<script>
+    const runDoctorBtn = document.getElementById('run-doctor-btn');
+    const doctorBanner = document.getElementById('doctor-banner');
+
+    runDoctorBtn.addEventListener('click', () => {
+      doctorBanner.classList.remove('hidden');
+      runDoctorBtn.innerHTML = '<span class="material-symbols-outlined" style="font-size: 16px;">check</span><span>Healthy</span>';
+      setTimeout(() => {
+        runDoctorBtn.innerHTML = '<span class="material-symbols-outlined" style="font-size: 16px;">stethoscope</span><span>Run Doctor</span>';
+      }, 2500);
+    });
+
+    const leasesList = document.getElementById('leases-list');
+    const issueTokenBtn = document.getElementById('issue-token-btn');
+
+    function attachRevokeHandlers() {
+      document.querySelectorAll('.revoke-btn').forEach(btn => {
+        btn.onclick = () => {
+          const row = btn.closest('.lease-row');
+          row.style.opacity = '0.4';
+          btn.innerHTML = '<span class="material-symbols-outlined" style="font-size: 14px;">check</span><span>Revoked</span>';
+          btn.disabled = true;
+        };
+      });
+    }
+    attachRevokeHandlers();
+
+    issueTokenBtn.addEventListener('click', () => {
+      const hex = Math.random().toString(16).substring(2, 10);
+      const row = document.createElement('div');
+      row.className = 'lease-row flex flex-col lg:flex-row lg:items-center justify-between gap-3 px-4 py-3 hover:bg-surface-container-high/30 transition-colors';
+      row.innerHTML = `
+        <div class="space-y-1">
+          <div class="flex items-center gap-2">
+            <span class="font-code-md text-code-md font-semibold text-primary">mcp_lease_token_${hex}...</span>
+            <span class="px-1.5 py-0.5 rounded bg-surface-container-high border border-outline-variant font-code-md text-code-md text-on-surface">/workspace/sandbox</span>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 text-label-md font-label-md text-on-surface-variant">
+            <span class="bg-surface-container-lowest px-1.5 py-0.5 rounded border border-outline-variant/60">max_depth=2</span>
+            <span class="bg-surface-container-lowest px-1.5 py-0.5 rounded border border-outline-variant/60">max_turns=50</span>
+            <span class="bg-surface-container-lowest px-1.5 py-0.5 rounded border border-outline-variant/60">approval_ttl=45s</span>
+          </div>
+        </div>
+        <div class="flex items-center gap-4 shrink-0">
+          <label class="inline-flex items-center gap-2 cursor-pointer">
+            <span class="text-label-md font-label-md text-on-surface-variant">read_only</span>
+            <input type="checkbox" checked class="sr-only peer">
+            <div class="w-8 h-4 bg-surface-container-lowest border border-outline-variant rounded-full peer peer-checked:bg-primary-container peer-checked:border-primary-container relative transition-colors after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-on-surface after:rounded-full after:h-2.5 after:w-2.5 after:transition-all peer-checked:after:translate-x-4 peer-checked:after:bg-on-primary-container"></div>
+          </label>
+          <button class="revoke-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-error-container/20 border border-error/40 text-error font-label-md text-label-md hover:bg-error-container/40 active:scale-95 transition-all duration-150">
+            <span class="material-symbols-outlined" style="font-size: 14px;" data-icon="block">block</span>
+            <span>Revoke</span>
+          </button>
+        </div>
+      `;
+      leasesList.prepend(row);
+      attachRevokeHandlers();
+    });
+  </script>
+</body></html>

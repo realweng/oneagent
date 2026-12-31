@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>OneAgent — Local Workbench</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=SF+Mono:wght@100..900&family=SF+Pro+Display:wght@100..900&family=SF+Pro+Text:wght@100..900&display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "tertiary-fixed-dim": "#ffb95f",
+            "secondary-container": "#00a572",
+            "secondary-fixed-dim": "#4edea3",
+            "surface-dim": "#0b1326",
+            "on-secondary-container": "#00311f",
+            "secondary-fixed": "#6ffbbe",
+            "background": "#0b1326",
+            "tertiary": "#ffc174",
+            "secondary": "#4edea3",
+            "on-tertiary": "#472a00",
+            "on-primary": "#00354a",
+            "on-primary-fixed": "#001e2c",
+            "primary-fixed-dim": "#7bd0ff",
+            "primary-container": "#38bdf8",
+            "error-container": "#93000a",
+            "surface-container-low": "#131b2e",
+            "on-error-container": "#ffdad6",
+            "on-tertiary-fixed": "#2a1700",
+            "inverse-on-surface": "#283044",
+            "primary-fixed": "#c4e7ff",
+            "inverse-surface": "#dae2fd",
+            "error": "#ffb4ab",
+            "on-surface": "#dae2fd",
+            "on-secondary": "#003824",
+            "surface-container-highest": "#2d3449",
+            "surface-container": "#171f33",
+            "surface-container-lowest": "#060e20",
+            "on-error": "#690005",
+            "on-secondary-fixed-variant": "#005236",
+            "on-tertiary-container": "#613b00",
+            "surface-tint": "#7bd0ff",
+            "surface-variant": "#2d3449",
+            "tertiary-fixed": "#ffddb8",
+            "surface-container-high": "#222a3d",
+            "surface-bright": "#31394d",
+            "outline-variant": "#3e484f",
+            "primary": "#8ed5ff",
+            "surface": "#0b1326",
+            "tertiary-container": "#f59e0b",
+            "on-background": "#dae2fd",
+            "on-surface-variant": "#bdc8d1",
+            "on-secondary-fixed": "#002113",
+            "outline": "#87929a",
+            "on-tertiary-fixed-variant": "#653e00",
+            "inverse-primary": "#00668a",
+            "on-primary-container": "#004965",
+            "on-primary-fixed-variant": "#004c69"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.125rem",
+            "lg": "0.25rem",
+            "xl": "0.5rem",
+            "full": "0.75rem"
+          },
+          "spacing": {
+            "margin": "1rem",
+            "gutter": "0.75rem",
+            "space-xs": "0.25rem",
+            "space-md": "0.75rem",
+            "space-lg": "1rem",
+            "space-xl": "1.5rem",
+            "space-sm": "0.5rem"
+          },
+          "fontFamily": {
+            "label-md": ["SF Mono"],
+            "headline-md": ["SF Pro Display"],
+            "body-md": ["SF Pro Text"],
+            "code-md": ["SF Mono"],
+            "label-lg": ["SF Mono"],
+            "body-sm": ["SF Pro Text"],
+            "headline-sm": ["SF Pro Display"],
+            "body-lg": ["SF Pro Text"],
+            "title-md": ["SF Pro Text"],
+            "title-lg": ["SF Pro Text"],
+            "headline-lg": ["SF Pro Display"]
+          },
+          "fontSize": {
+            "label-md": ["11px", { "lineHeight": "14px", "letterSpacing": "0.02em", "fontWeight": "500" }],
+            "headline-md": ["20px", { "lineHeight": "28px", "letterSpacing": "-0.015em", "fontWeight": "600" }],
+            "body-md": ["13px", { "lineHeight": "18px", "fontWeight": "400" }],
+            "code-md": ["12px", { "lineHeight": "18px", "fontWeight": "400" }],
+            "label-lg": ["12px", { "lineHeight": "16px", "fontWeight": "500" }],
+            "body-sm": ["12px", { "lineHeight": "16px", "fontWeight": "400" }],
+            "headline-sm": ["16px", { "lineHeight": "24px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "body-lg": ["14px", { "lineHeight": "20px", "fontWeight": "400" }],
+            "title-md": ["13px", { "lineHeight": "18px", "fontWeight": "600" }],
+            "title-lg": ["15px", { "lineHeight": "22px", "fontWeight": "600" }],
+            "headline-lg": ["24px", { "lineHeight": "32px", "letterSpacing": "-0.02em", "fontWeight": "600" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20;
+      font-size: 16px;
+      line-height: 1;
+      user-select: none;
+    }
+    .mac-vibrancy {
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+    }
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(135, 146, 154, 0.25);
+      border-radius: 3px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(135, 146, 154, 0.45);
+    }
+  </style>
+</head>
+<body class="bg-background text-on-background font-body-md text-body-md antialiased selection:bg-primary-container/30 selection:text-on-surface h-screen w-screen overflow-hidden flex flex-col">
+<!-- macOS 15 Sequoia TopNavBar -->
+<header class="bg-surface-container-low dark:bg-surface-container-low border-b border-outline-variant dark:border-outline-variant flex justify-between items-center w-full px-4 h-11 shrink-0 select-none">
+<!-- Left: macOS Traffic Lights + Brand -->
+<div class="flex items-center gap-4">
+<div aria-label="Window controls" class="flex items-center gap-2">
+<span class="w-3 h-3 rounded-full bg-error inline-block"></span>
+<span class="w-3 h-3 rounded-full bg-tertiary-container inline-block"></span>
+<span class="w-3 h-3 rounded-full bg-secondary inline-block"></span>
+</div>
+<div class="h-4 w-px bg-outline-variant"></div>
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-primary">hub</span>
+<span class="text-title-md font-title-md font-semibold text-on-surface dark:text-on-surface tracking-tight">OneAgent</span>
+</div>
+</div>
+<!-- Center: Navigation Links -->
+<nav class="hidden md:flex items-center gap-6 h-full">
+<a class="h-full flex items-center text-label-md font-label-md text-primary dark:text-primary font-semibold border-b-2 border-primary dark:border-primary pb-1 transition-all duration-150 active:scale-95" href="#">Workbench</a>
+<a class="h-full flex items-center text-label-md font-label-md text-on-surface-variant dark:text-on-surface-variant hover:text-on-surface dark:hover:text-on-surface transition-all duration-150 active:scale-95" href="#">Approvals</a>
+<a class="h-full flex items-center text-label-md font-label-md text-on-surface-variant dark:text-on-surface-variant hover:text-on-surface dark:hover:text-on-surface transition-all duration-150 active:scale-95" href="#">Worktrees</a>
+</nav>
+<!-- Right: Search Bar + Trailing Icon Actions -->
+<div class="flex items-center gap-2">
+<div class="relative hidden sm:flex items-center">
+<span class="material-symbols-outlined text-on-surface-variant absolute left-2.5">search</span>
+<input class="bg-surface-container-lowest border border-outline-variant rounded-lg pl-8 pr-10 py-1 text-body-sm font-body-sm text-on-surface placeholder-on-surface-variant focus:outline-none focus:border-primary-container w-56 transition-colors" placeholder="Search threads, files (⌘K)" type="text"/>
+<span class="absolute right-2 text-label-md font-label-md text-on-surface-variant bg-surface-container px-1 rounded">⌘K</span>
+</div>
+<button class="p-1.5 rounded-lg text-on-surface-variant hover:bg-surface-container-high dark:hover:bg-surface-container-high hover:text-on-surface dark:hover:text-on-surface transition-all duration-150 active:scale-95" id="toggle-left-pane" title="Toggle Left Sidebar">
+<span class="material-symbols-outlined">dock_to_left</span>
+</button>
+<button class="p-1.5 rounded-lg text-on-surface-variant hover:bg-surface-container-high dark:hover:bg-surface-container-high hover:text-on-surface dark:hover:text-on-surface transition-all duration-150 active:scale-95" id="toggle-right-pane" title="Toggle Right Inspector">
+<span class="material-symbols-outlined">dock_to_right</span>
+</button>
+<button class="p-1.5 rounded-lg text-on-surface-variant hover:bg-surface-container-high dark:hover:bg-surface-container-high hover:text-on-surface dark:hover:text-on-surface transition-all duration-150 active:scale-95" title="Settings">
+<span class="material-symbols-outlined">settings</span>
+</button>
+</div>
+</header>
+<!-- Main Three-Pane Developer Workbench -->
+<div class="flex flex-1 min-h-0 overflow-hidden">
+<!-- 1. Left Sidebar (SideNavBar - 256px / w-64) -->
+<aside class="bg-surface-container-low dark:bg-surface-container-low border-r border-outline-variant dark:border-outline-variant flex flex-col justify-between h-full w-64 px-2 py-3 shrink-0 mac-vibrancy overflow-y-auto" id="left-sidebar">
+<div class="space-y-4">
+<!-- Workspace Header -->
+<div class="px-2 flex items-center justify-between">
+<div>
+<div class="text-title-md font-title-md font-semibold text-on-surface dark:text-on-surface">OneAgent</div>
+<div class="text-body-sm font-body-sm text-on-surface-variant">Local Workbench</div>
+</div>
+<span class="w-2 h-2 rounded-full bg-secondary" title="Daemon Online"></span>
+</div>
+<!-- Primary Navigation Tabs -->
+<div class="space-y-0.5">
+<a class="flex items-center justify-between px-2 py-1.5 rounded-lg text-label-md font-label-md text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container-high dark:hover:bg-surface-container-high hover:text-on-surface dark:hover:text-on-surface transition-all duration-150" href="#">
+<span class="flex items-center gap-2">
+<span class="material-symbols-outlined">folder</span>
+<span>Projects</span>
+</span>
+</a>
+<a class="flex items-center justify-between py-1.5 pr-2 rounded-lg text-label-md font-label-md text-primary dark:text-primary font-semibold border-l-2 border-primary dark:border-primary pl-2 bg-primary-container/10 transition-all duration-150" href="#">
+<span class="flex items-center gap-2">
+<span class="material-symbols-outlined">terminal</span>
+<span>Threads</span>
+</span>
+</a>
+<a class="flex items-center justify-between px-2 py-1.5 rounded-lg text-label-md font-label-md text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container-high dark:hover:bg-surface-container-high hover:text-on-surface dark:hover:text-on-surface transition-all duration-150" href="#">
+<span class="flex items-center gap-2">
+<span class="material-symbols-outlined">inbox</span>
+<span>Approval Inbox</span>
+</span>
+<span class="px-1.5 py-0.5 rounded bg-tertiary-container/20 text-tertiary border border-tertiary-container/40 text-label-md font-label-md">(2)</span>
+</a>
+</div>
+<div class="border-t border-outline-variant"></div>
+<!-- Projects Section -->
+<div class="space-y-1.5">
+<div class="px-2 text-label-md font-label-md text-on-surface-variant uppercase tracking-wider">Projects</div>
+<div class="space-y-0.5">
+<button class="w-full flex items-center justify-between px-2 py-1.5 rounded-lg bg-surface-container text-on-surface border border-outline-variant/60 text-body-sm font-body-sm">
+<span class="flex items-center gap-2">
+<span class="w-1.5 h-1.5 rounded-full bg-primary-container"></span>
+<span class="font-code-md text-code-md">oneagent</span>
+</span>
+<span class="text-label-md font-label-md text-on-surface-variant">3 active</span>
+</button>
+<button class="w-full flex items-center justify-between px-2 py-1.5 rounded-lg text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface text-body-sm font-body-sm transition-colors">
+<span class="flex items-center gap-2">
+<span class="w-1.5 h-1.5 rounded-full bg-outline"></span>
+<span class="font-code-md text-code-md">demo-app</span>
+</span>
+<span class="text-label-md font-label-md text-on-surface-variant">idle</span>
+</button>
+</div>
+</div>
+<!-- Parallel Threads Section -->
+<div class="space-y-2">
+<div class="px-2 flex items-center justify-between">
+<span class="text-label-md font-label-md text-on-surface-variant uppercase tracking-wider">Parallel Threads</span>
+<span class="material-symbols-outlined text-on-surface-variant cursor-pointer hover:text-on-surface">add</span>
+</div>
+<!-- Thread 1: Active -->
+<div class="p-2 rounded-xl bg-primary-container/10 border-l-2 border-primary-container border-y border-r border-outline-variant/60 space-y-1.5 cursor-pointer">
+<div class="flex items-center justify-between">
+<span class="px-1.5 py-0.5 rounded bg-surface-container-lowest border border-outline-variant text-label-md font-label-md text-primary">Claude Code</span>
+<span class="flex items-center gap-1 text-label-md font-label-md text-tertiary">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary-container animate-pulse"></span>
+                waiting
+              </span>
+</div>
+<div class="text-body-sm font-body-sm text-on-surface font-medium truncate">Refactor JWT token rotation</div>
+<div class="flex items-center gap-1.5 flex-wrap">
+<span class="px-1.5 py-0.5 rounded bg-surface-container border border-outline-variant font-code-md text-label-md text-on-surface-variant">wt/auth-refactor</span>
+<span class="px-1.5 py-0.5 rounded bg-secondary/10 border border-secondary/30 font-label-md text-label-md text-secondary">Enforced by OneAgent</span>
+</div>
+</div>
+<!-- Thread 2 -->
+<div class="p-2 rounded-xl bg-surface-container/50 hover:bg-surface-container-high border border-outline-variant/50 space-y-1.5 cursor-pointer transition-colors">
+<div class="flex items-center justify-between">
+<span class="px-1.5 py-0.5 rounded bg-surface-container-lowest border border-outline-variant text-label-md font-label-md text-secondary">Codex</span>
+<span class="flex items-center gap-1 text-label-md font-label-md text-secondary">
+<span class="w-1.5 h-1.5 rounded-full bg-secondary"></span>
+                running
+              </span>
+</div>
+<div class="text-body-sm font-body-sm text-on-surface truncate">Audit module-a AST edges</div>
+<div class="flex items-center gap-1.5 flex-wrap">
+<span class="px-1.5 py-0.5 rounded bg-surface-container border border-outline-variant font-code-md text-label-md text-on-surface-variant">wt/review-module-a</span>
+<span class="px-1.5 py-0.5 rounded bg-surface-container-highest border border-outline-variant font-label-md text-label-md text-on-surface-variant">Delegated to CLI</span>
+</div>
+</div>
+<!-- Thread 3 -->
+<div class="p-2 rounded-xl bg-surface-container/50 hover:bg-surface-container-high border border-outline-variant/50 space-y-1.5 cursor-pointer transition-colors">
+<div class="flex items-center justify-between">
+<span class="px-1.5 py-0.5 rounded bg-surface-container-lowest border border-outline-variant text-label-md font-label-md text-on-surface-variant">Kimi CLI</span>
+<span class="flex items-center gap-1 text-label-md font-label-md text-on-surface-variant">
+<span class="w-1.5 h-1.5 rounded-full bg-outline"></span>
+                idle
+              </span>
+</div>
+<div class="text-body-sm font-body-sm text-on-surface-variant truncate">Generate OpenAPI v3.1 types</div>
+<div class="flex items-center gap-1.5 flex-wrap">
+<span class="px-1.5 py-0.5 rounded bg-surface-container border border-outline-variant font-label-md text-label-md text-on-surface-variant">Delegated to CLI</span>
+</div>
+</div>
+</div>
+</div>
+<!-- Footer Tab -->
+<div class="pt-2 border-t border-outline-variant">
+<a class="flex items-center gap-2 px-2 py-1.5 rounded-lg text-label-md font-label-md text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container-high dark:hover:bg-surface-container-high hover:text-on-surface dark:hover:text-on-surface transition-all duration-150" href="#">
+<span class="material-symbols-outlined">settings</span>
+<span>Settings</span>
+</a>
+</div>
+</aside>
+<!-- 2. Center Main Pane: Streaming Multi-Agent Conversation -->
+<main class="flex-1 flex flex-col min-w-0 bg-surface overflow-hidden">
+<!-- Thread Header Bar -->
+<div class="h-10 px-4 border-b border-outline-variant bg-surface-container-low/60 flex items-center justify-between shrink-0">
+<div class="flex items-center gap-2.5 min-w-0">
+<span class="px-1.5 py-0.5 rounded bg-surface-container border border-outline-variant font-code-md text-label-md text-primary">Claude Code</span>
+<span class="text-title-md font-title-md text-on-surface truncate">Refactor JWT token rotation</span>
+<span class="px-1.5 py-0.5 rounded bg-surface-container-lowest border border-outline-variant font-code-md text-label-md text-on-surface-variant">wt/auth-refactor</span>
+</div>
+<div class="flex items-center gap-2 shrink-0">
+<span class="px-2 py-0.5 rounded bg-secondary/10 border border-secondary/30 text-label-md font-label-md text-secondary">Enforced by OneAgent</span>
+</div>
+</div>
+<!-- Conversation Stream -->
+<div class="flex-1 overflow-y-auto p-4 space-y-4">
+<!-- User Prompt -->
+<div class="flex items-start gap-3">
+<div class="w-6 h-6 rounded-lg bg-surface-container-high border border-outline-variant flex items-center justify-center shrink-0 text-label-md font-label-md text-on-surface">YO</div>
+<div class="flex-1 bg-surface-container border border-outline-variant rounded-xl p-3 text-body-md font-body-md text-on-surface">
+            Update <code class="font-code-md text-code-md bg-surface-container-lowest px-1 py-0.5 rounded border border-outline-variant text-primary">internal/auth/rotation.go</code> to enforce atomic refresh-token revocation using a single-use nonce, and run race-detector tests.
+          </div>
+</div>
+<!-- Collapsible Tool-Call Timeline -->
+<div class="ml-9 bg-surface-container-low border border-outline-variant rounded-xl overflow-hidden">
+<button class="w-full px-3 py-2 flex items-center justify-between text-label-md font-label-md text-on-surface-variant hover:bg-surface-container-high transition-colors" id="toggle-timeline">
+<span class="flex items-center gap-2">
+<span class="material-symbols-outlined transition-transform" id="timeline-chevron">expand_more</span>
+<span>Agent Execution Timeline · 3 steps completed</span>
+</span>
+<span class="font-code-md text-label-md text-secondary">142ms</span>
+</button>
+<div class="border-t border-outline-variant px-3 py-2 space-y-1.5 bg-surface-container-lowest/50" id="timeline-body">
+<div class="flex items-center justify-between text-body-sm font-body-sm">
+<span class="flex items-center gap-2 text-on-surface-variant">
+<span class="material-symbols-outlined text-secondary">check_circle</span>
+<span class="font-code-md text-code-md">fs.read</span>
+<span class="text-on-surface">internal/auth/rotation.go</span>
+</span>
+<span class="font-code-md text-label-md text-on-surface-variant">18ms</span>
+</div>
+<div class="flex items-center justify-between text-body-sm font-body-sm">
+<span class="flex items-center gap-2 text-on-surface-variant">
+<span class="material-symbols-outlined text-secondary">check_circle</span>
+<span class="font-code-md text-code-md">ast.check</span>
+<span class="text-on-surface">Verify TokenStore interface callers (4 refs)</span>
+</span>
+<span class="font-code-md text-label-md text-on-surface-variant">89ms</span>
+</div>
+<div class="flex items-center justify-between text-body-sm font-body-sm">
+<span class="flex items-center gap-2 text-on-surface-variant">
+<span class="material-symbols-outlined text-secondary">check_circle</span>
+<span class="font-code-md text-code-md">git.worktree</span>
+<span class="text-on-surface">Clean index on wt/auth-refactor</span>
+</span>
+<span class="font-code-md text-label-md text-on-surface-variant">35ms</span>
+</div>
+</div>
+</div>
+<!-- Agent Response with Syntax-Highlighted Go Code Block -->
+<div class="flex items-start gap-3">
+<div class="w-6 h-6 rounded-lg bg-primary-container/20 border border-primary-container/40 flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-primary">smart_toy</span>
+</div>
+<div class="flex-1 space-y-3 min-w-0">
+<div class="text-body-md font-body-md text-on-surface leading-relaxed">
+              I've updated <code class="font-code-md text-code-md bg-surface-container-lowest px-1 py-0.5 rounded border border-outline-variant text-primary">RotateRefreshToken</code> to validate and consume the single-use nonce inside a compare-and-swap transaction. Concurrent replay attempts now return <code class="font-code-md text-code-md bg-surface-container-lowest px-1 py-0.5 rounded border border-outline-variant text-error">ErrTokenReused</code>.
+            </div>
+<!-- Go Code Block -->
+<div class="rounded-xl bg-surface-container-lowest border border-outline-variant overflow-hidden">
+<div class="px-3 py-1.5 bg-surface-container border-b border-outline-variant flex items-center justify-between">
+<span class="font-code-md text-label-md text-on-surface-variant">internal/auth/rotation.go · Go</span>
+<button class="text-label-md font-label-md text-on-surface-variant hover:text-on-surface flex items-center gap-1">
+<span class="material-symbols-outlined">content_copy</span>
+<span>Copy</span>
+</button>
+</div>
+<pre class="p-3 font-code-md text-code-md overflow-x-auto leading-relaxed"><code><span class="text-primary">func</span> (s *Service) <span class="text-secondary">RotateRefreshToken</span>(ctx context.Context, tokenID, nonce <span class="text-primary">string</span>) (*TokenPair, <span class="text-primary">error</span>) {
+    <span class="text-primary">if</span> ok, err := s.store.<span class="text-secondary">ConsumeNonceCAS</span>(ctx, tokenID, nonce); err != <span class="text-tertiary">nil</span> {
+        <span class="text-primary">return</span> <span class="text-tertiary">nil</span>, fmt.<span class="text-secondary">Errorf</span>(<span class="text-secondary-fixed">"consume nonce: %w"</span>, err)
+    } <span class="text-primary">else if</span> !ok {
+        <span class="text-primary">return</span> <span class="text-tertiary">nil</span>, ErrTokenReused
+    }
+    <span class="text-primary">return</span> s.<span class="text-secondary">issuePair</span>(ctx, tokenID)
+}</code></pre>
+</div>
+<!-- Inline Non-Blocking Permission Approval Card -->
+<div class="rounded-xl bg-surface-container border border-tertiary-container p-3 space-y-2.5">
+<div class="flex items-center justify-between gap-2">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-tertiary">shield_lock</span>
+<span class="text-title-md font-title-md text-on-surface">Permission Required</span>
+<span class="px-1.5 py-0.5 rounded bg-secondary/10 border border-secondary/30 text-label-md font-label-md text-secondary">Enforced by OneAgent</span>
+</div>
+<div class="flex items-center gap-1.5 px-2 py-0.5 rounded bg-surface-container-lowest border border-tertiary-container/50">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary-container animate-pulse"></span>
+<span class="font-code-md text-label-md text-tertiary" id="ttl-countdown">45s TTL</span>
+</div>
+</div>
+<div class="px-2.5 py-2 rounded-lg bg-surface-container-lowest border border-outline-variant font-code-md text-code-md text-on-surface">
+                Allow shell command: <span class="text-primary">go test -race ./internal/...</span>
+</div>
+<div class="flex items-center justify-between">
+<span class="text-body-sm font-body-sm text-on-surface-variant">Non-blocking · Other parallel threads continue running</span>
+<div class="flex items-center gap-2">
+<button class="px-3 py-1 rounded-lg bg-surface-container-low border border-outline-variant text-label-lg font-label-lg text-on-surface hover:bg-surface-container-high transition-colors">
+                    Deny <span class="text-on-surface-variant ml-1">⌘⌫</span>
+</button>
+<button class="px-3 py-1 rounded-lg bg-primary-container text-on-primary-container font-semibold text-label-lg font-label-lg hover:opacity-90 transition-opacity">
+                    Approve <span class="ml-1 opacity-75">⌘↵</span>
+</button>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<!-- Prompt Composer -->
+<div class="p-3 border-t border-outline-variant bg-surface-container-low">
+<div class="bg-surface-container-lowest border border-outline-variant rounded-xl p-2 flex items-center gap-2 focus-within:border-primary-container transition-colors">
+<span class="material-symbols-outlined text-on-surface-variant ml-1">add_circle</span>
+<input class="flex-1 bg-transparent border-0 text-body-md font-body-md text-on-surface placeholder-on-surface-variant focus:ring-0 p-1" placeholder="Message Claude Code on wt/auth-refactor..." type="text"/>
+<button class="px-2.5 py-1 rounded-lg bg-primary-container text-on-primary-container text-label-md font-label-md font-semibold">Send</button>
+</div>
+</div>
+</main>
+<!-- 3. Right Collapsible Split Pane -->
+<aside class="w-96 border-l border-outline-variant bg-surface-container-low flex flex-col shrink-0 overflow-hidden" id="right-pane">
+<!-- Top Section: Side-by-Side Git Diff -->
+<div class="flex-1 flex flex-col min-h-0 border-b border-outline-variant">
+<div class="h-10 px-3 border-b border-outline-variant flex items-center justify-between bg-surface-container/60 shrink-0">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-primary">difference</span>
+<span class="font-code-md text-label-md text-on-surface">rotation.go</span>
+</div>
+<div class="flex items-center gap-2 font-code-md text-label-md">
+<span class="text-secondary">+6</span>
+<span class="text-error">-2</span>
+</div>
+</div>
+<div class="flex-1 overflow-y-auto font-code-md text-code-md bg-surface-container-lowest">
+<!-- Diff Header -->
+<div class="px-3 py-1 bg-surface-container text-on-surface-variant text-label-md border-b border-outline-variant">
+            @@ -42,6 +42,10 @@ func (s *Service) RotateRefreshToken
+          </div>
+<!-- Side-by-Side Diff Rows -->
+<div class="divide-y divide-outline-variant/30">
+<div class="grid grid-cols-2">
+<div class="px-2 py-0.5 text-on-surface-variant border-r border-outline-variant/50 flex gap-2">
+<span class="w-5 text-right opacity-50 select-none">42</span>
+<span class="truncate">func (s *Service) Rotate...</span>
+</div>
+<div class="px-2 py-0.5 text-on-surface-variant flex gap-2">
+<span class="w-5 text-right opacity-50 select-none">42</span>
+<span class="truncate">func (s *Service) Rotate...</span>
+</div>
+</div>
+<div class="grid grid-cols-2">
+<div class="px-2 py-0.5 bg-error/10 text-error border-r border-outline-variant/50 flex gap-2">
+<span class="w-5 text-right opacity-60 select-none">43</span>
+<span class="truncate">- if !s.store.Exists(id) {</span>
+</div>
+<div class="px-2 py-0.5 bg-secondary/10 text-secondary flex gap-2">
+<span class="w-5 text-right opacity-60 select-none">43</span>
+<span class="truncate">+ if ok, err := s.store.ConsumeNonceCAS(...)</span>
+</div>
+</div>
+<div class="grid grid-cols-2">
+<div class="px-2 py-0.5 bg-error/10 text-error border-r border-outline-variant/50 flex gap-2">
+<span class="w-5 text-right opacity-60 select-none">44</span>
+<span class="truncate">-   return nil, ErrNotFound</span>
+</div>
+<div class="px-2 py-0.5 bg-secondary/10 text-secondary flex gap-2">
+<span class="w-5 text-right opacity-60 select-none">44</span>
+<span class="truncate">+   return nil, ErrTokenReused</span>
+</div>
+</div>
+</div>
+<!-- Inline Review Comment -->
+<div class="m-2 p-2.5 rounded-lg bg-surface-container border border-outline-variant space-y-1">
+<div class="flex items-center justify-between">
+<span class="text-label-md font-label-md text-primary">Codex · Review</span>
+<span class="text-label-md font-label-md text-on-surface-variant">Line 43</span>
+</div>
+<p class="text-body-sm font-body-sm text-on-surface">
+              CAS check eliminates the TOCTOU race window between existence check and revocation.
+            </p>
+</div>
+</div>
+</div>
+<!-- Bottom Section: Compact xterm.js Daemon Logs -->
+<div class="h-44 flex flex-col bg-surface-container-lowest shrink-0">
+<div class="h-8 px-3 border-b border-outline-variant bg-surface-container flex items-center justify-between">
+<span class="flex items-center gap-1.5 font-code-md text-label-md text-on-surface">
+<span class="material-symbols-outlined text-secondary">terminal</span>
+<span>oneagentd · logs</span>
+</span>
+<span class="font-code-md text-label-md text-on-surface-variant">xterm-256color</span>
+</div>
+<div class="flex-1 p-2.5 overflow-y-auto font-code-md text-code-md space-y-1 text-on-surface-variant">
+<div><span class="text-on-surface-variant/60">14:22:01</span> <span class="text-secondary">INFO</span> worktree wt/auth-refactor mounted</div>
+<div><span class="text-on-surface-variant/60">14:22:04</span> <span class="text-primary">EXEC</span> claude-code: ast.check (89ms)</div>
+<div><span class="text-on-surface-variant/60">14:22:06</span> <span class="text-tertiary">WAIT</span> approval_id=apr_9f2a ttl=45s</div>
+<div class="flex items-center gap-1">
+<span class="text-on-surface-variant/60">14:22:06</span>
+<span class="text-on-surface">awaiting user decision</span>
+<span class="w-1.5 h-3.5 bg-primary-container inline-block animate-pulse"></span>
+</div>
+</div>
+</div>
+</aside>
+</div>
+<script>
+    // Toggle left sidebar
+    const leftBtn = document.getElementById('toggle-left-pane');
+    const leftSidebar = document.getElementById('left-sidebar');
+    leftBtn?.addEventListener('click', () => {
+      leftSidebar.classList.toggle('hidden');
+    });
+
+    // Toggle right inspector
+    const rightBtn = document.getElementById('toggle-right-pane');
+    const rightPane = document.getElementById('right-pane');
+    rightBtn?.addEventListener('click', () => {
+      rightPane.classList.toggle('hidden');
+    });
+
+    // Collapsible tool-call timeline
+    const timelineBtn = document.getElementById('toggle-timeline');
+    const timelineBody = document.getElementById('timeline-body');
+    const timelineChevron = document.getElementById('timeline-chevron');
+    timelineBtn?.addEventListener('click', () => {
+      timelineBody.classList.toggle('hidden');
+      timelineChevron.classList.toggle('-rotate-90');
+    });
+
+    // Live 45s TTL countdown
+    let ttl = 45;
+    const ttlEl = document.getElementById('ttl-countdown');
+    setInterval(() => {
+      if (ttl > 0) {
+        ttl -= 1;
+        if (ttlEl) ttlEl.textContent = `${ttl}s TTL`;
+      }
+    }, 1000);
+  </script>
+</body></html>

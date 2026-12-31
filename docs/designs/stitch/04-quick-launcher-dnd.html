@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>OneAgent — macOS 15 Tray Popover</title>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=SF+Mono:wght@100..900&family=SF+Pro+Display:wght@100..900&family=SF+Pro+Text:wght@100..900&display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "surface-container-highest": "#2d3449",
+            "secondary": "#4edea3",
+            "primary-fixed-dim": "#7bd0ff",
+            "on-error-container": "#ffdad6",
+            "on-background": "#dae2fd",
+            "on-primary-container": "#004965",
+            "surface": "#0b1326",
+            "on-tertiary-fixed-variant": "#653e00",
+            "tertiary": "#ffc174",
+            "inverse-primary": "#00668a",
+            "on-primary": "#00354a",
+            "primary-container": "#38bdf8",
+            "inverse-surface": "#dae2fd",
+            "on-tertiary-container": "#613b00",
+            "surface-container-low": "#131b2e",
+            "secondary-fixed-dim": "#4edea3",
+            "error": "#ffb4ab",
+            "on-error": "#690005",
+            "on-tertiary": "#472a00",
+            "on-surface-variant": "#bdc8d1",
+            "surface-tint": "#7bd0ff",
+            "tertiary-container": "#f59e0b",
+            "on-secondary-fixed-variant": "#005236",
+            "on-secondary-fixed": "#002113",
+            "outline-variant": "#3e484f",
+            "outline": "#87929a",
+            "inverse-on-surface": "#283044",
+            "on-primary-fixed-variant": "#004c69",
+            "secondary-fixed": "#6ffbbe",
+            "surface-container-lowest": "#060e20",
+            "surface-dim": "#0b1326",
+            "on-secondary-container": "#00311f",
+            "background": "#0b1326",
+            "surface-container-high": "#222a3d",
+            "primary-fixed": "#c4e7ff",
+            "secondary-container": "#00a572",
+            "primary": "#8ed5ff",
+            "tertiary-fixed": "#ffddb8",
+            "surface-variant": "#2d3449",
+            "surface-bright": "#31394d",
+            "on-primary-fixed": "#001e2c",
+            "on-secondary": "#003824",
+            "on-surface": "#dae2fd",
+            "on-tertiary-fixed": "#2a1700",
+            "surface-container": "#171f33",
+            "error-container": "#93000a",
+            "tertiary-fixed-dim": "#ffb95f"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.125rem",
+            "lg": "0.25rem",
+            "xl": "0.5rem",
+            "full": "0.75rem"
+          },
+          "spacing": {
+            "gutter": "0.75rem",
+            "space-lg": "1rem",
+            "space-xs": "0.25rem",
+            "margin": "1rem",
+            "space-sm": "0.5rem",
+            "space-xl": "1.5rem",
+            "space-md": "0.75rem"
+          },
+          "fontFamily": {
+            "code-md": ["SF Mono"],
+            "body-lg": ["SF Pro Text"],
+            "headline-lg": ["SF Pro Display"],
+            "label-lg": ["SF Mono"],
+            "title-md": ["SF Pro Text"],
+            "headline-md": ["SF Pro Display"],
+            "headline-sm": ["SF Pro Display"],
+            "body-md": ["SF Pro Text"],
+            "body-sm": ["SF Pro Text"],
+            "title-lg": ["SF Pro Text"],
+            "label-md": ["SF Mono"]
+          },
+          "fontSize": {
+            "code-md": ["12px", { "lineHeight": "18px", "fontWeight": "400" }],
+            "body-lg": ["14px", { "lineHeight": "20px", "fontWeight": "400" }],
+            "headline-lg": ["24px", { "lineHeight": "32px", "letterSpacing": "-0.02em", "fontWeight": "600" }],
+            "label-lg": ["12px", { "lineHeight": "16px", "fontWeight": "500" }],
+            "title-md": ["13px", { "lineHeight": "18px", "fontWeight": "600" }],
+            "headline-md": ["20px", { "lineHeight": "28px", "letterSpacing": "-0.015em", "fontWeight": "600" }],
+            "headline-sm": ["16px", { "lineHeight": "24px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "body-md": ["13px", { "lineHeight": "18px", "fontWeight": "400" }],
+            "body-sm": ["12px", { "lineHeight": "16px", "fontWeight": "400" }],
+            "title-lg": ["15px", { "lineHeight": "22px", "fontWeight": "600" }],
+            "label-md": ["11px", { "lineHeight": "14px", "letterSpacing": "0.02em", "fontWeight": "500" }]
+          }
+        }
+      }
+    }
+  </script>
+</head>
+<body class="h-screen w-screen overflow-hidden relative bg-surface text-on-surface select-none">
+<!-- Dark Understated macOS 15 Desktop Wallpaper -->
+<div class="absolute inset-0 w-full h-full bg-cover bg-center opacity-80" data-alt="An understated, ultra-minimalist macOS 15 Sequoia dark desktop wallpaper featuring smooth, abstract midnight-slate and deep navy organic waves. Subtle, diffused ambient lighting creates gentle tonal depth across dark slate surfaces with restrained hints of cool sky-blue. The composition is calm, atmospheric, and uncluttered, designed to recede behind native translucent dark-mode developer windows." style="background-image: url('https://lh3.googleusercontent.com/aida-public/AB6AXuAaXaoDLcrnfZUstVVNETnusEdPlftBeT06ogXm2LhfaEGUB4mG4Al05NF3m7qfsFBvqanmGJyH0SQKqNnDQj2ygWqD2xKOOs-9lDCzDtMqeNljX8cDFkYmt6KxGpW3Y6vl67nP8zHOeOXPNIGnZ1Pcgnz0oisngv8Ijw4egl9R3GHUUQBV9BsNozRIEXcU6GosPNjNZuB92qyOFPaTDcmaJzZj-IsF39fRqk79aO-d_Yv5ql3ceI7fr_NMaUOQfik')"></div>
+<div class="absolute inset-0 bg-surface-container-lowest/40"></div>
+<!-- macOS 15 Top Menu Bar -->
+<header class="relative z-20 h-7 w-full bg-surface-container-lowest/80 backdrop-blur-xl border-b border-outline-variant/40 flex items-center justify-between px-3">
+<!-- Left System Menu Items -->
+<div class="flex items-center gap-4">
+<span class="material-symbols-outlined text-[15px] text-on-surface" data-icon="laptop_mac">laptop_mac</span>
+<span class="font-title-md text-title-md text-on-surface">Finder</span>
+<nav class="hidden sm:flex items-center gap-3.5 font-body-sm text-body-sm text-on-surface/85">
+<span class="hover:text-on-surface cursor-default">File</span>
+<span class="hover:text-on-surface cursor-default">Edit</span>
+<span class="hover:text-on-surface cursor-default">View</span>
+<span class="hover:text-on-surface cursor-default">Go</span>
+<span class="hover:text-on-surface cursor-default">Window</span>
+<span class="hover:text-on-surface cursor-default">Help</span>
+</nav>
+</div>
+<!-- Right System Tray & Active OneAgent Icon -->
+<div class="flex items-center gap-3 text-on-surface/90">
+<!-- Active OneAgent Monochrome Tray Icon -->
+<button aria-label="OneAgent Tray" class="flex items-center justify-center px-1.5 py-0.5 rounded bg-surface-container-high/90 border border-outline-variant/50 text-on-surface transition-all" type="button">
+<span class="material-symbols-outlined text-[15px]" data-icon="terminal">terminal</span>
+</button>
+<span class="material-symbols-outlined text-[15px]" data-icon="wifi">wifi</span>
+<span class="material-symbols-outlined text-[15px]" data-icon="battery_full">battery_full</span>
+<span class="material-symbols-outlined text-[15px]" data-icon="search">search</span>
+<span class="font-body-sm text-body-sm text-on-surface/90 tracking-tight">Tue 9:41 AM</span>
+</div>
+</header>
+<!-- Floating 520px OneAgent Vibrancy Popover Panel -->
+<main class="relative z-10 w-full h-[calc(100vh-1.75rem)]">
+<section aria-label="OneAgent Quick Popover" class="absolute top-2.5 right-4 w-[520px] max-w-[calc(100vw-2rem)] bg-surface-container-low/85 backdrop-blur-xl rounded-2xl border border-outline-variant/70 shadow-[0_24px_48px_rgba(0,0,0,0.65)] overflow-hidden flex flex-col">
+<!-- 1. Header -->
+<div class="px-3.5 py-2.5 border-b border-outline-variant/50 flex items-center justify-between gap-2">
+<div class="flex items-center gap-2 min-w-0">
+<!-- OneAgent Logo Mark -->
+<div class="w-6 h-6 rounded-lg bg-primary-container text-on-primary-container flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-[15px]" data-icon="terminal">terminal</span>
+</div>
+<!-- Active Agent Selector Pill -->
+<button class="flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-surface-container-high/80 border border-outline-variant/60 hover:bg-surface-bright transition-colors shrink-0" type="button">
+<span class="w-1.5 h-1.5 rounded-full bg-secondary"></span>
+<span class="font-label-md text-label-md text-on-surface">Claude Code · Enforced</span>
+<span class="material-symbols-outlined text-[13px] text-on-surface-variant" data-icon="expand_more">expand_more</span>
+</button>
+<!-- Compact Workspace Selector Pill -->
+<button class="flex items-center gap-1 px-2 py-0.5 rounded-lg bg-surface-container/80 border border-outline-variant/50 hover:bg-surface-container-high transition-colors min-w-0" type="button">
+<span class="material-symbols-outlined text-[13px] text-on-surface-variant shrink-0" data-icon="folder">folder</span>
+<span class="font-label-md text-label-md text-on-surface-variant truncate">~/workspace/toy/oneagent</span>
+</button>
+</div>
+<!-- Expand to Workbench Button -->
+<button class="flex items-center gap-1 px-2 py-1 rounded-lg bg-surface-container-high hover:bg-surface-bright border border-outline-variant/60 text-on-surface font-label-md text-label-md transition-all shrink-0" type="button">
+<span class="material-symbols-outlined text-[13px]" data-icon="open_in_full">open_in_full</span>
+<span>Expand to Workbench</span>
+</button>
+</div>
+<!-- Popover Body -->
+<div class="p-3 space-y-2.5">
+<!-- 2. Drag-and-Drop Attachment Bar -->
+<div class="border border-dashed border-outline-variant/70 bg-surface-container-lowest/50 rounded-xl p-2 flex flex-wrap items-center gap-2">
+<!-- Chip 1: stacktrace-error.png -->
+<div class="flex items-center gap-1.5 pl-1 pr-2 py-1 rounded-lg bg-surface-container-high/90 border border-outline-variant/60">
+<img class="w-5 h-5 rounded object-cover border border-outline-variant/50 shrink-0" data-alt="A tiny dark-mode terminal window screenshot showing a Go runtime panic stacktrace with highlighted red error lines and monospace text on a deep slate background, crisp developer UI aesthetic." src="https://lh3.googleusercontent.com/aida-public/AB6AXuCdM1TNG4FrAnMJ8yHqUBT6wJwLH1g1ylYz2BrrwgAXhPA4L64bZQgewUNRTjWiIPmmUUsoSU9TT_8-19qgfPvViTi546I-9b6bbB3xRrpubdBRdZFe2rVOKko2AkwDnEh0uZEL7t69wo_3kk0t9p65aiJ0co6JQd_myWNIp3AeZRqs1ohkNdxC46cWLk_Ua3Z6ZnNyszAEMexIEqax5nPw8H1ak63Zaq9-YmctOGte5DFtcO1QKzcweWzpF5dG71Q"/>
+<span class="font-label-md text-label-md text-on-surface">stacktrace-error.png</span>
+<button aria-label="Remove stacktrace-error.png" class="text-on-surface-variant hover:text-on-surface ml-0.5 flex items-center" type="button">
+<span class="material-symbols-outlined text-[13px]" data-icon="close">close</span>
+</button>
+</div>
+<!-- Chip 2: ipc_server.go -->
+<div class="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-surface-container-high/90 border border-outline-variant/60">
+<span class="material-symbols-outlined text-[14px] text-primary" data-icon="code">code</span>
+<span class="font-label-md text-label-md text-on-surface">ipc_server.go</span>
+<button aria-label="Remove ipc_server.go" class="text-on-surface-variant hover:text-on-surface ml-0.5 flex items-center" type="button">
+<span class="material-symbols-outlined text-[13px]" data-icon="close">close</span>
+</button>
+</div>
+<span class="font-label-md text-label-md text-outline ml-auto pr-1">Drop files</span>
+</div>
+<!-- 3. Prompt Input Box -->
+<div class="bg-surface-container-lowest/80 border border-outline-variant/80 focus-within:border-primary-container rounded-xl p-2.5 flex items-end justify-between gap-2 transition-colors">
+<textarea aria-label="Prompt input" class="w-full bg-transparent border-0 p-0 resize-none focus:ring-0 font-body-md text-body-md text-on-surface placeholder:text-outline" rows="2">Analyze this race condition and propose a fix in a new worktree</textarea>
+<button aria-label="Send prompt" class="shrink-0 w-7 h-7 rounded-lg bg-primary-container hover:bg-primary text-on-primary-container flex items-center justify-center transition-colors" type="button">
+<span class="material-symbols-outlined text-[16px]" data-icon="arrow_upward">arrow_upward</span>
+</button>
+</div>
+<!-- 4. Bottom Live Streaming Answer Preview -->
+<div class="bg-surface-container/70 border border-outline-variant/60 rounded-xl p-2.5 space-y-2">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-1.5">
+<span class="w-1.5 h-1.5 rounded-full bg-primary-container animate-pulse"></span>
+<span class="font-label-md text-label-md text-primary">Streaming · ipc_server.go</span>
+</div>
+<span class="font-label-md text-label-md text-outline">worktree: fix/ipc-mutex</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant">
+            Concurrent map read/write on <code class="font-code-md text-code-md text-on-surface">s.clients</code> during <code class="font-code-md text-code-md text-on-surface">Broadcast()</code>. Guarding with <code class="font-code-md text-code-md text-on-surface">sync.RWMutex</code>:
+          </p>
+<!-- Syntax-Highlighted Go Code Snippet -->
+<pre class="bg-surface-container-lowest border border-outline-variant/50 rounded-lg p-2.5 font-code-md text-code-md overflow-x-auto leading-relaxed"><code><span class="text-outline">  type IPCServer struct {</span>
+<span class="text-secondary bg-secondary/10 block px-1 -mx-1 rounded">+     mu      sync.RWMutex</span>
+<span class="text-outline">      clients map[string]net.Conn</span>
+<span class="text-outline">  }</span>
+<span class="text-outline">  func (s *IPCServer) Broadcast(msg []byte) {</span>
+<span class="text-secondary bg-secondary/10 block px-1 -mx-1 rounded">+     s.mu.RLock()</span>
+<span class="text-secondary bg-secondary/10 block px-1 -mx-1 rounded">+     defer s.mu.RUnlock()</span>
+<span class="text-primary">      for _, conn := range s.clients { ... }</span>
+<span class="text-outline">  }</span></code></pre>
+</div>
+</div>
+<!-- 5. Status Footer -->
+<footer class="bg-surface-container-lowest/60 border-t border-outline-variant/50 px-3.5 py-2 flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="w-1.5 h-1.5 rounded-full bg-secondary"></span>
+<span class="font-label-md text-label-md text-on-surface-variant">127.0.0.1 loopback bridge · connected</span>
+</div>
+<span class="font-label-md text-label-md text-outline">⌘↵ Send</span>
+</footer>
+</section>
+</main>
+</body></html>

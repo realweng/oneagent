@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>OneAgent — Concept B Keystone Monogram 生产资产总览</title>
+  <link rel="icon" type="image/svg+xml" href="web/favicon.svg" />
+  <style>
+    :root { --bg:#0b0d12; --card:#131722; --card2:#1a2030; --bd:rgba(255,255,255,.09); --tx:#f8fafc; --mu:#94a3b8; --ac:#6366f1; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter",sans-serif; background:var(--bg); color:var(--tx); line-height:1.55; }
+    .wrap { max-width:1240px; margin:0 auto; padding:36px 24px 72px; }
+    header { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:16px; border-bottom:1px solid var(--bd); padding-bottom:22px; margin-bottom:28px; }
+    .brand { display:flex; align-items:center; gap:14px; }
+    h1 { margin:0; font-size:22px; }
+    p.sub { margin:4px 0 0; color:var(--mu); font-size:13.5px; }
+    h2 { font-size:16px; margin:32px 0 14px; }
+    .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:16px; }
+    .box { background:var(--card); border:1px solid var(--bd); border-radius:14px; padding:18px; }
+    .stage { height:148px; border-radius:10px; display:flex; align-items:center; justify-content:center; margin-bottom:12px; border:1px solid var(--bd); }
+    .stage.dark { background:#0b0d12; }
+    .stage.light { background:#f8fafc; color:#0f172a; }
+    .stage.gridbg { background:repeating-conic-gradient(#1e2433 0% 25%, #141925 0% 50%) 50% / 16px 16px; }
+    .label { font-size:13.5px; font-weight:600; margin-bottom:4px; }
+    .meta { font-size:12px; color:var(--mu); }
+    .row { display:flex; align-items:center; gap:16px; flex-wrap:wrap; }
+    .swatch { display:flex; align-items:center; gap:12px; background:var(--card); border:1px solid var(--bd); border-radius:12px; padding:12px 14px; }
+    .dot { width:34px; height:34px; border-radius:9px; border:1px solid rgba(255,255,255,.15); }
+    .btn { display:inline-block; padding:7px 12px; border-radius:8px; font-size:12.5px; text-decoration:none; color:#fff; background:var(--ac); }
+    .btn.sec { background:var(--card2); border:1px solid var(--bd); color:var(--tx); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand">
+        <img src="svg/oneagent-app-icon.svg" width="46" height="46" alt="OneAgent" />
+        <div>
+          <h1>OneAgent — Keystone Monogram (OA) 生产图标与品牌套件</h1>
+          <p class="sub">包含 8 套生产矢量 SVG · 9 档高清 PNG · 16–48px 单色托盘光学加粗版 · macOS .icns · Windows .ico · Web Favicon</p>
+        </div>
+      </div>
+      <div class="row">
+        <a class="btn" href="../../stitch/index.html">返回 Stitch 全端原型总览</a>
+        <a class="btn sec" href="../brand-guidelines.md">品牌规范 (Markdown)</a>
+      </div>
+    </header>
+
+    <h2>一、核心矢量母版（SVG）</h2>
+    <div class="grid">
+      <div class="box">
+        <div class="stage dark"><img src="svg/oneagent-app-icon.svg" width="96" height="96" alt="App Icon"/></div>
+        <div class="label">桌面应用图标母版</div>
+        <div class="meta">svg/oneagent-app-icon.svg</div>
+      </div>
+      <div class="box">
+        <div class="stage dark"><img src="svg/oneagent-mark-dark.svg" width="88" height="88" alt="Dark Mark"/></div>
+        <div class="label">透明彩标（深色背景）</div>
+        <div class="meta">svg/oneagent-mark-dark.svg</div>
+      </div>
+      <div class="box">
+        <div class="stage light"><img src="svg/oneagent-mark-light.svg" width="88" height="88" alt="Light Mark"/></div>
+        <div class="label">透明彩标（浅色背景）</div>
+        <div class="meta">svg/oneagent-mark-light.svg</div>
+      </div>
+      <div class="box">
+        <div class="stage light"><img src="svg/oneagent-mark-mono-black.svg" width="88" height="88" alt="Mono Black"/></div>
+        <div class="label">纯黑单色母版</div>
+        <div class="meta">svg/oneagent-mark-mono-black.svg</div>
+      </div>
+      <div class="box">
+        <div class="stage dark"><img src="svg/oneagent-mark-mono-white.svg" width="88" height="88" alt="Mono White"/></div>
+        <div class="label">纯白反白母版</div>
+        <div class="meta">svg/oneagent-mark-mono-white.svg</div>
+      </div>
+      <div class="box">
+        <div class="stage gridbg"><img src="png/app-icon-256.png" width="96" height="96" alt="256px PNG"/></div>
+        <div class="label">多分辨率位图 / OS 打包</div>
+        <div class="meta">macos/OneAgent.icns · windows/OneAgent.ico</div>
+      </div>
+    </div>
+
+    <h2>二、横向品牌组合（Horizontal Lockup）</h2>
+    <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(360px,1fr));">
+      <div class="box">
+        <div class="stage dark"><img src="svg/oneagent-lockup-dark.svg" height="68" alt="Lockup Dark"/></div>
+        <div class="label">深色横向组合</div>
+        <div class="meta">svg/oneagent-lockup-dark.svg</div>
+      </div>
+      <div class="box">
+        <div class="stage light"><img src="svg/oneagent-lockup-light.svg" height="68" alt="Lockup Light"/></div>
+        <div class="label">浅色横向组合</div>
+        <div class="meta">svg/oneagent-lockup-light.svg</div>
+      </div>
+    </div>
+
+    <h2>三、16px / 24px / 32px 系统托盘与菜单栏光学加粗测试</h2>
+    <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(340px,1fr));">
+      <div class="box">
+        <div class="stage light" style="height:92px;gap:24px;">
+          <div style="text-align:center"><img src="png/tray-template-16.png" width="16" height="16"/><div class="meta">16px</div></div>
+          <div style="text-align:center"><img src="png/tray-template-24.png" width="24" height="24"/><div class="meta">24px</div></div>
+          <div style="text-align:center"><img src="png/tray-template-32.png" width="32" height="32"/><div class="meta">32px</div></div>
+          <div style="text-align:center"><img src="png/tray-template-48.png" width="48" height="48"/><div class="meta">48px</div></div>
+        </div>
+        <div class="label">macOS 菜单栏 Template / 浅色任务栏（纯黑）</div>
+        <div class="meta">png/tray-template-{16,24,32,48}.png</div>
+      </div>
+      <div class="box">
+        <div class="stage dark" style="height:92px;gap:24px;">
+          <div style="text-align:center"><img src="png/tray-white-16.png" width="16" height="16"/><div class="meta">16px</div></div>
+          <div style="text-align:center"><img src="png/tray-white-24.png" width="24" height="24"/><div class="meta">24px</div></div>
+          <div style="text-align:center"><img src="png/tray-white-32.png" width="32" height="32"/><div class="meta">32px</div></div>
+          <div style="text-align:center"><img src="png/tray-white-48.png" width="48" height="48"/><div class="meta">48px</div></div>
+        </div>
+        <div class="label">深色菜单栏 / Windows & Linux 托盘（纯白）</div>
+        <div class="meta">png/tray-white-{16,24,32,48}.png</div>
+      </div>
+    </div>
+
+    <h2>四、品牌色板</h2>
+    <div class="row">
+      <div class="swatch"><div class="dot" style="background:#0F172A"></div><div><div class="label">Obsidian Base</div><div class="meta">#0F172A · RGB(15, 23, 42)</div></div></div>
+      <div class="swatch"><div class="dot" style="background:#6366F1"></div><div><div class="label">OneAgent Indigo</div><div class="meta">#6366F1 · RGB(99, 102, 241)</div></div></div>
+      <div class="swatch"><div class="dot" style="background:#4F46E5"></div><div><div class="label">Indigo Light-BG</div><div class="meta">#4F46E5 · RGB(79, 70, 229)</div></div></div>
+      <div class="swatch"><div class="dot" style="background:#F8FAFC"></div><div><div class="label">Slate White</div><div class="meta">#F8FAFC · RGB(248, 250, 252)</div></div></div>
+    </div>
+  </div>
+</body>
+</html>

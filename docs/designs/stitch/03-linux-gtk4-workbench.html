@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>OneAgent — Approvals &amp; Diagnostics</title>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "error-container": "#93000a",
+            "surface-container": "#171f33",
+            "on-primary-fixed-variant": "#004c69",
+            "on-secondary-fixed": "#002113",
+            "on-error": "#690005",
+            "on-error-container": "#ffdad6",
+            "secondary-fixed-dim": "#4edea3",
+            "secondary": "#4edea3",
+            "tertiary-container": "#f59e0b",
+            "on-secondary-fixed-variant": "#005236",
+            "primary-fixed-dim": "#7bd0ff",
+            "on-surface": "#dae2fd",
+            "inverse-primary": "#00668a",
+            "outline": "#87929a",
+            "surface": "#0b1326",
+            "surface-container-high": "#222a3d",
+            "on-surface-variant": "#bdc8d1",
+            "on-primary-container": "#004965",
+            "surface-bright": "#31394d",
+            "on-primary-fixed": "#001e2c",
+            "surface-dim": "#0b1326",
+            "surface-container-lowest": "#060e20",
+            "outline-variant": "#3e484f",
+            "on-tertiary-fixed-variant": "#653e00",
+            "primary-fixed": "#c4e7ff",
+            "tertiary-fixed-dim": "#ffb95f",
+            "on-tertiary": "#472a00",
+            "on-tertiary-container": "#613b00",
+            "on-secondary-container": "#00311f",
+            "on-background": "#dae2fd",
+            "secondary-container": "#00a572",
+            "inverse-on-surface": "#283044",
+            "surface-tint": "#7bd0ff",
+            "primary": "#8ed5ff",
+            "primary-container": "#38bdf8",
+            "on-tertiary-fixed": "#2a1700",
+            "background": "#0b1326",
+            "surface-container-highest": "#2d3449",
+            "error": "#ffb4ab",
+            "tertiary": "#ffc174",
+            "on-primary": "#00354a",
+            "inverse-surface": "#dae2fd",
+            "surface-container-low": "#131b2e",
+            "on-secondary": "#003824",
+            "surface-variant": "#2d3449",
+            "tertiary-fixed": "#ffddb8",
+            "secondary-fixed": "#6ffbbe"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.125rem",
+            "lg": "0.25rem",
+            "xl": "0.5rem",
+            "full": "0.75rem"
+          },
+          "spacing": {
+            "space-sm": "0.5rem",
+            "gutter": "0.75rem",
+            "space-lg": "1rem",
+            "space-xs": "0.25rem",
+            "margin": "1rem",
+            "space-md": "0.75rem",
+            "space-xl": "1.5rem"
+          },
+          "fontFamily": {
+            "title-lg": ["SF Pro Text", "Inter", "sans-serif"],
+            "body-md": ["SF Pro Text", "Inter", "sans-serif"],
+            "headline-lg": ["SF Pro Display", "Inter", "sans-serif"],
+            "body-sm": ["SF Pro Text", "Inter", "sans-serif"],
+            "body-lg": ["SF Pro Text", "Inter", "sans-serif"],
+            "headline-sm": ["SF Pro Display", "Inter", "sans-serif"],
+            "label-lg": ["SF Mono", "JetBrains Mono", "monospace"],
+            "headline-md": ["SF Pro Display", "Inter", "sans-serif"],
+            "title-md": ["SF Pro Text", "Inter", "sans-serif"],
+            "code-md": ["SF Mono", "JetBrains Mono", "monospace"],
+            "label-md": ["SF Mono", "JetBrains Mono", "monospace"]
+          },
+          "fontSize": {
+            "title-lg": ["15px", { "lineHeight": "22px", "fontWeight": "600" }],
+            "body-md": ["13px", { "lineHeight": "18px", "fontWeight": "400" }],
+            "headline-lg": ["24px", { "lineHeight": "32px", "letterSpacing": "-0.02em", "fontWeight": "600" }],
+            "body-sm": ["12px", { "lineHeight": "16px", "fontWeight": "400" }],
+            "body-lg": ["14px", { "lineHeight": "20px", "fontWeight": "400" }],
+            "headline-sm": ["16px", { "lineHeight": "24px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "label-lg": ["12px", { "lineHeight": "16px", "fontWeight": "500" }],
+            "headline-md": ["20px", { "lineHeight": "28px", "letterSpacing": "-0.015em", "fontWeight": "600" }],
+            "title-md": ["13px", { "lineHeight": "18px", "fontWeight": "600" }],
+            "code-md": ["12px", { "lineHeight": "18px", "fontWeight": "400" }],
+            "label-md": ["11px", { "lineHeight": "14px", "letterSpacing": "0.02em", "fontWeight": "500" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20;
+      font-size: 18px;
+      line-height: 1;
+      vertical-align: middle;
+    }
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(135, 146, 154, 0.25);
+      border-radius: 3px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(135, 146, 154, 0.45);
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body-md text-body-md antialiased selection:bg-primary-container selection:text-on-primary-container overflow-hidden h-screen flex flex-col">
+<!-- GNOME 47 GTK4 libadwaita Window Headerbar -->
+<header class="bg-surface-container-low border-b border-outline-variant h-10 px-3 flex items-center justify-between select-none shrink-0">
+<div class="flex items-center gap-2">
+<div class="flex items-center gap-1.5 px-2 py-1 rounded-full bg-surface-container border border-outline-variant">
+<span class="w-2 h-2 rounded-full bg-secondary"></span>
+<span class="font-label-md text-label-md text-on-surface-variant">libadwaita · GTK4</span>
+</div>
+</div>
+<div class="font-title-md text-title-md text-on-surface font-semibold tracking-tight">
+      OneAgent — Approvals &amp; Diagnostics
+    </div>
+<div class="flex items-center">
+<button aria-label="Close window" class="w-6 h-6 rounded-full bg-surface-container-high hover:bg-error-container text-on-surface-variant hover:text-on-error-container flex items-center justify-center transition-colors duration-150" type="button">
+<span class="material-symbols-outlined" style="font-size: 14px;">close</span>
+</button>
+</div>
+</header>
+<!-- Shared Component: TopNavBar -->
+<nav class="bg-surface-container-low dark:bg-surface-container-low flex justify-between items-center w-full px-4 h-11 shrink-0">
+<div class="flex items-center gap-6">
+<span class="text-title-md font-title-md font-semibold text-on-surface dark:text-on-surface tracking-tight">OneAgent</span>
+<div class="hidden md:flex items-center gap-5">
+<a class="text-label-md font-label-md text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container-high dark:hover:bg-surface-container-high hover:text-on-surface dark:hover:text-on-surface px-2 py-1 rounded-lg transition-all duration-150 active:scale-[0.98]" href="#">Workbench</a>
+<a class="text-label-md font-label-md text-primary dark:text-primary font-semibold border-b-2 border-primary dark:border-primary pb-1 px-1 transition-all duration-150 active:scale-[0.98]" href="#">Approvals</a>
+<a class="text-label-md font-label-md text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container-high dark:hover:bg-surface-container-high hover:text-on-surface dark:hover:text-on-surface px-2 py-1 rounded-lg transition-all duration-150 active:scale-[0.98]" href="#">Worktrees</a>
+</div>
+</div>
+<div class="flex items-center gap-2">
+<div class="relative hidden sm:block">
+<span class="material-symbols-outlined absolute left-2.5 top-1/2 -translate-y-1/2 text-on-surface-variant" style="font-size: 15px;">search</span>
+<input class="bg-surface-container-lowest border border-outline-variant rounded-lg pl-8 pr-3 py-1 text-code-md font-code-md text-on-surface placeholder:text-outline focus:outline-none focus:border-primary-container w-56" placeholder="Filter trace_id or command..." type="text"/>
+</div>
+<button class="p-1.5 rounded-lg text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all duration-150 active:scale-[0.98]" title="Toggle Left Sidebar" type="button">
+<span class="material-symbols-outlined">dock_to_left</span>
+</button>
+<button class="p-1.5 rounded-lg text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all duration-150 active:scale-[0.98]" title="Toggle Inspector" type="button">
+<span class="material-symbols-outlined">dock_to_right</span>
+</button>
+<button class="p-1.5 rounded-lg text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all duration-150 active:scale-[0.98]" title="Settings" type="button">
+<span class="material-symbols-outlined">settings</span>
+</button>
+</div>
+</nav>
+<!-- Main Desktop Multi-Pane Shell -->
+<div class="flex flex-1 min-h-0 overflow-hidden">
+<!-- Shared Component: SideNavBar -->
+<aside class="bg-surface-container-low dark:bg-surface-container-low border-r border-outline-variant dark:border-outline-variant flex flex-col justify-between h-full w-64 px-2 py-3 shrink-0 overflow-y-auto">
+<div class="space-y-4">
+<!-- Sidebar Header -->
+<div class="px-2 flex items-center gap-2.5">
+<div class="w-7 h-7 rounded-lg bg-surface-container-high border border-outline-variant flex items-center justify-center text-primary">
+<span class="material-symbols-outlined" style="font-size: 16px;">hub</span>
+</div>
+<div>
+<div class="text-title-md font-title-md font-semibold text-on-surface dark:text-on-surface leading-tight">OneAgent</div>
+<div class="text-label-md font-label-md text-on-surface-variant">Local Workbench</div>
+</div>
+</div>
+<!-- Primary Nav Items -->
+<div class="space-y-0.5">
+<a class="flex items-center justify-between px-2 py-1.5 rounded-lg text-body-md font-body-md text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container-high dark:hover:bg-surface-container-high hover:text-on-surface dark:hover:text-on-surface transition-all duration-150 active:scale-[0.98]" href="#">
+<span class="flex items-center gap-2">
+<span class="material-symbols-outlined">folder</span>
+<span>Projects</span>
+</span>
+</a>
+<a class="flex items-center justify-between px-2 py-1.5 rounded-lg text-body-md font-body-md text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container-high dark:hover:bg-surface-container-high hover:text-on-surface dark:hover:text-on-surface transition-all duration-150 active:scale-[0.98]" href="#">
+<span class="flex items-center gap-2">
+<span class="material-symbols-outlined">terminal</span>
+<span>Threads</span>
+</span>
+</a>
+<a class="flex items-center justify-between py-1.5 pr-2 rounded-lg text-body-md font-body-md text-primary dark:text-primary font-semibold border-l-2 border-primary dark:border-primary pl-2 bg-surface-container/60 hover:bg-surface-container-high dark:hover:bg-surface-container-high transition-all duration-150 active:scale-[0.98]" href="#">
+<span class="flex items-center gap-2">
+<span class="material-symbols-outlined">inbox</span>
+<span>Approval Inbox</span>
+</span>
+<span class="px-1.5 py-0.5 rounded-full bg-primary-container/20 text-primary font-label-md text-label-md">3</span>
+</a>
+</div>
+<!-- PROJECTS Section -->
+<div class="pt-2 border-t border-outline-variant/60">
+<div class="px-2 pb-1.5 font-label-md text-label-md text-outline uppercase tracking-wider">PROJECTS</div>
+<div class="space-y-0.5">
+<div class="flex items-center justify-between px-2 py-1.5 rounded-lg bg-surface-container/40 text-on-surface">
+<span class="flex items-center gap-2 font-code-md text-code-md">
+<span class="w-1.5 h-1.5 rounded-full bg-secondary"></span>
+<span>oneagent</span>
+</span>
+<span class="font-label-md text-label-md text-secondary">3 active</span>
+</div>
+<div class="flex items-center justify-between px-2 py-1.5 rounded-lg text-on-surface-variant hover:bg-surface-container-high transition-colors">
+<span class="flex items-center gap-2 font-code-md text-code-md">
+<span class="w-1.5 h-1.5 rounded-full bg-outline"></span>
+<span>demo-app</span>
+</span>
+<span class="font-label-md text-label-md text-outline">idle</span>
+</div>
+</div>
+</div>
+<!-- PARALLEL THREADS Section -->
+<div class="pt-2 border-t border-outline-variant/60">
+<div class="px-2 pb-1.5 font-label-md text-label-md text-outline uppercase tracking-wider">PARALLEL THREADS</div>
+<div class="space-y-0.5">
+<div class="flex items-center justify-between px-2 py-1.5 rounded-lg hover:bg-surface-container-high transition-colors">
+<span class="flex items-center gap-2 text-body-sm font-body-sm text-on-surface">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary-container animate-pulse"></span>
+<span>Claude Code</span>
+</span>
+<span class="font-label-md text-label-md text-tertiary">waiting</span>
+</div>
+<div class="flex items-center justify-between px-2 py-1.5 rounded-lg hover:bg-surface-container-high transition-colors">
+<span class="flex items-center gap-2 text-body-sm font-body-sm text-on-surface">
+<span class="w-1.5 h-1.5 rounded-full bg-secondary"></span>
+<span>Codex</span>
+</span>
+<span class="font-label-md text-label-md text-secondary">running</span>
+</div>
+<div class="flex items-center justify-between px-2 py-1.5 rounded-lg hover:bg-surface-container-high transition-colors">
+<span class="flex items-center gap-2 text-body-sm font-body-sm text-on-surface-variant">
+<span class="w-1.5 h-1.5 rounded-full bg-outline"></span>
+<span>Kimi CLI</span>
+</span>
+<span class="font-label-md text-label-md text-outline">idle</span>
+</div>
+</div>
+</div>
+</div>
+<!-- Footer -->
+<div class="pt-2 border-t border-outline-variant/60">
+<a class="flex items-center gap-2 px-2 py-1.5 rounded-lg text-body-md font-body-md text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container-high dark:hover:bg-surface-container-high hover:text-on-surface dark:hover:text-on-surface transition-all duration-150 active:scale-[0.98]" href="#">
+<span class="material-symbols-outlined">settings</span>
+<span>Settings</span>
+</a>
+</div>
+</aside>
+<!-- Main Workspace -->
+<main class="flex-1 min-w-0 overflow-y-auto p-4 space-y-5 bg-surface">
+<!-- Top Section: Pending Fail-Closed Permission Requests -->
+<section class="space-y-3">
+<!-- Section Header & Filter Pills -->
+<div class="flex flex-wrap items-center justify-between gap-3">
+<div class="flex items-center gap-2.5">
+<h1 class="font-headline-sm text-headline-sm text-on-surface">Asynchronous Approval Inbox</h1>
+<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-tertiary-container/15 border border-tertiary-container/40 text-tertiary font-label-md text-label-md">
+<span class="material-symbols-outlined" style="font-size: 13px;">gpp_maybe</span>
+              Fail-Closed Policy
+            </span>
+</div>
+<div class="flex items-center gap-1.5" id="filter-pills">
+<button class="filter-btn px-2.5 py-1 rounded-full bg-primary-container text-on-primary-container font-label-md text-label-md font-semibold transition-all" data-filter="all" type="button">All 3</button>
+<button class="filter-btn px-2.5 py-1 rounded-full bg-surface-container border border-outline-variant text-on-surface-variant hover:text-on-surface font-label-md text-label-md transition-all" data-filter="local" type="button">Local Worktrees 2</button>
+<button class="filter-btn px-2.5 py-1 rounded-full bg-surface-container border border-outline-variant text-on-surface-variant hover:text-on-surface font-label-md text-label-md transition-all" data-filter="ssh" type="button">Remote SSH 1</button>
+</div>
+</div>
+<!-- Card 1 (Highlighted / Priority): SSH Remote MCP Dispatch -->
+<article class="approval-card bg-surface-container border border-tertiary-container/60 rounded-xl p-4 space-y-3" data-category="ssh">
+<div class="flex flex-wrap items-start justify-between gap-3">
+<div class="space-y-1.5">
+<div class="flex items-center gap-2">
+<span class="px-2 py-0.5 rounded-lg bg-tertiary-container/20 text-tertiary font-label-md text-label-md border border-tertiary-container/40">PRIORITY · SSH REMOTE MCP</span>
+<span class="font-label-md text-label-md text-on-surface-variant">trace_id: <span class="text-on-surface">4bf92f3577b34da6</span></span>
+<span class="font-label-md text-label-md text-on-surface-variant">depth: <span class="text-on-surface">1/2</span></span>
+</div>
+<div class="font-code-md text-code-md bg-surface-container-lowest border border-outline-variant rounded-lg px-3 py-2 text-primary flex items-center justify-between gap-3">
+<code>ssh host oneagent mcp-stdio</code>
+<span class="font-label-md text-label-md text-secondary flex items-center gap-1 shrink-0">
+<span class="material-symbols-outlined" style="font-size: 14px;">check_circle</span>
+                  /srv/oneagent/repos/core
+                </span>
+</div>
+</div>
+<div class="flex items-center gap-2 shrink-0">
+<button class="deny-btn px-3 py-1.5 rounded-lg bg-surface-container-high border border-outline-variant text-on-surface hover:bg-error-container hover:text-on-error-container hover:border-error/40 font-title-md text-title-md transition-colors" type="button">Deny</button>
+<button class="approve-btn px-3 py-1.5 rounded-lg bg-primary-container text-on-primary-container hover:bg-primary font-title-md text-title-md font-semibold transition-colors" type="button">Approve</button>
+</div>
+</div>
+<!-- 38s TTL Countdown Progress Bar -->
+<div class="space-y-1">
+<div class="flex items-center justify-between font-label-md text-label-md">
+<span class="text-on-surface-variant">TTL Fail-Closed Window</span>
+<span class="ttl-text text-tertiary" data-seconds="38">38s remaining</span>
+</div>
+<div class="w-full h-1.5 bg-surface-container-lowest rounded-full overflow-hidden border border-outline-variant/50">
+<div class="ttl-bar h-full bg-gradient-to-r from-tertiary-container to-primary-container rounded-full transition-all duration-1000" style="width: 63%;"></div>
+</div>
+</div>
+</article>
+<!-- Compact Grid for Card 2 & Card 3 -->
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
+<!-- Card 2: Local worktree wt/auth-refactor -->
+<article class="approval-card bg-surface-container border border-outline-variant rounded-xl p-3.5 space-y-2.5" data-category="local">
+<div class="flex items-center justify-between gap-2">
+<span class="px-2 py-0.5 rounded-lg bg-surface-container-high border border-outline-variant font-label-md text-label-md text-primary">wt/auth-refactor</span>
+<div class="flex items-center gap-2 font-label-md text-label-md text-on-surface-variant">
+<span>trace_id: 8a1c9e2044d17b02</span>
+<span>·</span>
+<span>depth: 1/2</span>
+</div>
+</div>
+<div class="font-code-md text-code-md bg-surface-container-lowest border border-outline-variant rounded-lg px-2.5 py-1.5 text-on-surface truncate">
+              go test -race ./internal/auth/...
+            </div>
+<div class="flex items-center justify-between font-label-md text-label-md">
+<span class="text-secondary flex items-center gap-1 truncate">
+<span class="material-symbols-outlined" style="font-size: 14px;">check_circle</span>
+                /home/user/oneagent/.worktrees/auth-refactor
+              </span>
+<span class="ttl-text text-on-surface-variant shrink-0" data-seconds="44">44s</span>
+</div>
+<div class="flex items-center justify-end gap-2 pt-1">
+<button class="deny-btn px-2.5 py-1 rounded-lg bg-surface-container-high border border-outline-variant text-on-surface hover:bg-error-container hover:text-on-error-container font-label-lg text-label-lg transition-colors" type="button">Deny</button>
+<button class="approve-btn px-2.5 py-1 rounded-lg bg-secondary-container text-on-secondary-container hover:bg-secondary font-label-lg text-label-lg font-semibold transition-colors" type="button">Approve</button>
+</div>
+</article>
+<!-- Card 3: Local worktree wt/review-module-a -->
+<article class="approval-card bg-surface-container border border-outline-variant rounded-xl p-3.5 space-y-2.5" data-category="local">
+<div class="flex items-center justify-between gap-2">
+<span class="px-2 py-0.5 rounded-lg bg-surface-container-high border border-outline-variant font-label-md text-label-md text-primary">wt/review-module-a</span>
+<div class="flex items-center gap-2 font-label-md text-label-md text-on-surface-variant">
+<span>trace_id: 3f7d1b9022c84e11</span>
+<span>·</span>
+<span>depth: 2/2</span>
+</div>
+</div>
+<div class="font-code-md text-code-md bg-surface-container-lowest border border-outline-variant rounded-lg px-2.5 py-1.5 text-on-surface truncate">
+              ast-grep --pattern 'func $NAME($$$) error' ./internal/module_a
+            </div>
+<div class="flex items-center justify-between font-label-md text-label-md">
+<span class="text-secondary flex items-center gap-1 truncate">
+<span class="material-symbols-outlined" style="font-size: 14px;">check_circle</span>
+                /home/user/oneagent/.worktrees/review-module-a
+              </span>
+<span class="ttl-text text-on-surface-variant shrink-0" data-seconds="51">51s</span>
+</div>
+<div class="flex items-center justify-end gap-2 pt-1">
+<button class="deny-btn px-2.5 py-1 rounded-lg bg-surface-container-high border border-outline-variant text-on-surface hover:bg-error-container hover:text-on-error-container font-label-lg text-label-lg transition-colors" type="button">Deny</button>
+<button class="approve-btn px-2.5 py-1 rounded-lg bg-secondary-container text-on-secondary-container hover:bg-secondary font-label-lg text-label-lg font-semibold transition-colors" type="button">Approve</button>
+</div>
+</article>
+</div>
+</section>
+<!-- Bottom Section: W3C Trace Orchestration DAG -->
+<section class="bg-surface-container border border-outline-variant rounded-xl p-4 space-y-4">
+<div class="flex flex-wrap items-center justify-between gap-2">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-primary">account_tree</span>
+<h2 class="font-headline-sm text-headline-sm text-on-surface">W3C Trace Orchestration DAG</h2>
+</div>
+<span class="font-label-md text-label-md text-on-surface-variant bg-surface-container-lowest border border-outline-variant px-2.5 py-1 rounded-lg">
+            traceparent: 00-4bf92f3577b34da6-00f067aa0ba902b7-01
+          </span>
+</div>
+<!-- Left-to-Right DAG Flow -->
+<div class="grid grid-cols-1 xl:grid-cols-12 gap-3 items-center">
+<!-- Node 1: Root Prompt -->
+<div class="xl:col-span-3 bg-surface-container-low border border-outline-variant rounded-xl p-3 space-y-1.5">
+<div class="flex items-center justify-between">
+<span class="font-label-md text-label-md text-primary uppercase">Root Prompt</span>
+<span class="w-2 h-2 rounded-full bg-primary-container"></span>
+</div>
+<div class="font-title-md text-title-md text-on-surface">User / Orchestrator</div>
+<div class="font-code-md text-code-md text-on-surface-variant truncate">span: 00f067aa0ba902b7</div>
+</div>
+<!-- Connector -->
+<div class="hidden xl:flex xl:col-span-1 justify-center text-outline">
+<span class="material-symbols-outlined">arrow_forward</span>
+</div>
+<!-- Node 2a & 2b: Parallel Sub-Agent Runs -->
+<div class="xl:col-span-4 space-y-2.5">
+<div class="bg-surface-container-low border border-tertiary-container/50 rounded-xl p-3 space-y-1">
+<div class="flex items-center justify-between">
+<span class="font-title-md text-title-md text-on-surface">Claude Code</span>
+<span class="font-label-md text-label-md text-tertiary">142ms · waiting on approval</span>
+</div>
+<div class="font-code-md text-code-md text-on-surface-variant">wt/auth-refactor</div>
+</div>
+<div class="bg-surface-container-low border border-secondary-container/50 rounded-xl p-3 space-y-1">
+<div class="flex items-center justify-between">
+<span class="font-title-md text-title-md text-on-surface">Codex</span>
+<span class="font-label-md text-label-md text-secondary">89ms · running</span>
+</div>
+<div class="font-code-md text-code-md text-on-surface-variant">wt/review-module-a</div>
+</div>
+</div>
+<!-- Connector -->
+<div class="hidden xl:flex xl:col-span-1 justify-center text-outline">
+<span class="material-symbols-outlined">arrow_forward</span>
+</div>
+<!-- Node 3: Isolated Sandboxed HTML Preview -->
+<div class="xl:col-span-3 bg-surface-container-low border border-secondary-container/60 rounded-xl p-3.5 space-y-2">
+<div class="flex items-center gap-2 text-secondary">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">verified_user</span>
+<span class="font-title-md text-title-md text-on-surface">Isolated Sandboxed HTML Preview</span>
+</div>
+<div class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-secondary-container/20 border border-secondary-container/40 font-label-md text-label-md text-secondary">
+<span class="material-symbols-outlined" style="font-size: 13px;">lock</span>
+              Sandboxed · No Network
+            </div>
+</div>
+</div>
+</section>
+</main>
+</div>
+<script>
+    // Filter pills interaction
+    const filterButtons = document.querySelectorAll('.filter-btn');
+    const approvalCards = document.querySelectorAll('.approval-card');
+
+    filterButtons.forEach(btn => {
+      btn.addEventListener('click', () => {
+        const filter = btn.getAttribute('data-filter');
+        filterButtons.forEach(b => {
+          b.classList.remove('bg-primary-container', 'text-on-primary-container', 'font-semibold');
+          b.classList.add('bg-surface-container', 'border', 'border-outline-variant', 'text-on-surface-variant');
+        });
+        btn.classList.add('bg-primary-container', 'text-on-primary-container', 'font-semibold');
+        btn.classList.remove('bg-surface-container', 'border', 'border-outline-variant', 'text-on-surface-variant');
+
+        approvalCards.forEach(card => {
+          if (filter === 'all' || card.getAttribute('data-category') === filter) {
+            card.classList.remove('hidden');
+          } else {
+            card.classList.add('hidden');
+          }
+        });
+      });
+    });
+
+    // Live TTL countdown simulation
+    setInterval(() => {
+      document.querySelectorAll('.ttl-text').forEach(el => {
+        let sec = parseInt(el.getAttribute('data-seconds'), 10);
+        if (sec > 1) {
+          sec -= 1;
+          el.setAttribute('data-seconds', sec);
+          el.textContent = el.textContent.includes('remaining') ? `${sec}s remaining` : `${sec}s`;
+          const card = el.closest('.approval-card');
+          const bar = card ? card.querySelector('.ttl-bar') : null;
+          if (bar) {
+            bar.style.width = `${Math.max(5, Math.round((sec / 60) * 100))}%`;
+          }
+        }
+      });
+    }, 1000);
+
+    // Approve / Deny feedback
+    document.querySelectorAll('.approve-btn, .deny-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const card = btn.closest('.approval-card');
+        const isApprove = btn.classList.contains('approve-btn');
+        card.style.opacity = '0.55';
+        const actions = btn.parentElement;
+        actions.innerHTML = `<span class="font-label-md text-label-md ${isApprove ? 'text-secondary' : 'text-error'}">${isApprove ? '✓ Approved' : '✕ Denied'}</span>`;
+      });
+    });
+  </script>
+</body></html>

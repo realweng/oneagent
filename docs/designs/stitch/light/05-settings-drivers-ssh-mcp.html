@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+
+<html class="light" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>OneAgent — Settings &amp; Diagnostics</title>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "on-tertiary-container": "#ffd2be",
+            "primary-fixed-dim": "#c3c0ff",
+            "surface-tint": "#4d44e3",
+            "on-surface": "#171c1f",
+            "surface-dim": "#d6dade",
+            "tertiary-fixed": "#ffdbcc",
+            "outline": "#777587",
+            "on-secondary": "#ffffff",
+            "on-primary-container": "#dad7ff",
+            "inverse-on-surface": "#edf1f5",
+            "surface-bright": "#f6fafe",
+            "surface-container-low": "#f0f4f8",
+            "surface-variant": "#dfe3e7",
+            "on-primary-fixed-variant": "#3323cc",
+            "surface-container-high": "#e4e9ed",
+            "surface": "#f6fafe",
+            "primary-container": "#4f46e5",
+            "inverse-surface": "#2c3134",
+            "secondary-fixed": "#d5e3fc",
+            "inverse-primary": "#c3c0ff",
+            "on-primary-fixed": "#0f0069",
+            "surface-container-highest": "#dfe3e7",
+            "on-background": "#171c1f",
+            "on-error-container": "#93000a",
+            "surface-container-lowest": "#ffffff",
+            "primary": "#3525cd",
+            "secondary-fixed-dim": "#b9c7df",
+            "on-secondary-container": "#57657a",
+            "background": "#f6fafe",
+            "error": "#ba1a1a",
+            "on-tertiary-fixed-variant": "#7b2f00",
+            "on-primary": "#ffffff",
+            "tertiary-fixed-dim": "#ffb695",
+            "primary-fixed": "#e2dfff",
+            "on-secondary-fixed-variant": "#3a485b",
+            "secondary-container": "#d5e3fc",
+            "outline-variant": "#c7c4d8",
+            "error-container": "#ffdad6",
+            "surface-container": "#eaeef2",
+            "on-error": "#ffffff",
+            "secondary": "#515f74",
+            "on-tertiary": "#ffffff",
+            "on-secondary-fixed": "#0d1c2e",
+            "on-tertiary-fixed": "#351000",
+            "tertiary": "#7e3000",
+            "tertiary-container": "#a44100",
+            "on-surface-variant": "#464555"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.125rem",
+            "lg": "0.25rem",
+            "xl": "0.5rem",
+            "full": "0.75rem"
+          },
+          "spacing": {
+            "space-xs": "0.25rem",
+            "space-sm": "0.5rem",
+            "space-lg": "1rem",
+            "space-md": "0.75rem",
+            "gutter": "0.75rem",
+            "margin": "1rem",
+            "space-xl": "1.5rem"
+          },
+          "fontFamily": {
+            "body-md": ["SF Pro", "-apple-system", "BlinkMacSystemFont", "sans-serif"],
+            "body-sm": ["SF Pro", "-apple-system", "BlinkMacSystemFont", "sans-serif"],
+            "code-sm": ["SF Mono", "ui-monospace", "SFMono-Regular", "monospace"],
+            "body-lg": ["SF Pro", "-apple-system", "BlinkMacSystemFont", "sans-serif"],
+            "code-md": ["SF Mono", "ui-monospace", "SFMono-Regular", "monospace"],
+            "headline-md": ["SF Pro", "-apple-system", "BlinkMacSystemFont", "sans-serif"],
+            "headline-sm": ["SF Pro", "-apple-system", "BlinkMacSystemFont", "sans-serif"],
+            "headline-lg": ["SF Pro", "-apple-system", "BlinkMacSystemFont", "sans-serif"],
+            "label-md": ["SF Pro", "-apple-system", "BlinkMacSystemFont", "sans-serif"],
+            "label-sm": ["SF Mono", "ui-monospace", "SFMono-Regular", "monospace"]
+          },
+          "fontSize": {
+            "body-md": ["13px", { "lineHeight": "18px", "fontWeight": "400" }],
+            "body-sm": ["12px", { "lineHeight": "16px", "fontWeight": "400" }],
+            "code-sm": ["11px", { "lineHeight": "16px", "fontWeight": "500" }],
+            "body-lg": ["14px", { "lineHeight": "20px", "fontWeight": "400" }],
+            "code-md": ["12px", { "lineHeight": "18px", "fontWeight": "400" }],
+            "headline-md": ["18px", { "lineHeight": "24px", "letterSpacing": "-0.015em", "fontWeight": "600" }],
+            "headline-sm": ["15px", { "lineHeight": "20px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "headline-lg": ["24px", { "lineHeight": "32px", "letterSpacing": "-0.02em", "fontWeight": "600" }],
+            "label-md": ["12px", { "lineHeight": "16px", "fontWeight": "500" }],
+            "label-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.02em", "fontWeight": "500" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20;
+      font-size: 18px;
+      line-height: 1;
+      vertical-align: middle;
+    }
+    .material-symbols-outlined.sm {
+      font-size: 15px;
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body-md text-body-md antialiased selection:bg-primary-fixed selection:text-on-primary-fixed h-screen overflow-hidden flex flex-col">
+<!-- macOS 15 Window Header / TopNavBar -->
+<header class="bg-surface-container-low/80 backdrop-blur-md border-b border-outline-variant flex justify-between items-center w-full px-4 h-12 shrink-0 select-none z-20">
+<div class="flex items-center gap-5">
+<!-- macOS Traffic Lights -->
+<div aria-hidden="true" class="flex items-center gap-2 pr-1">
+<span class="w-3 h-3 rounded-full bg-error/80 border border-error/20"></span>
+<span class="w-3 h-3 rounded-full bg-tertiary-fixed-dim border border-tertiary/20"></span>
+<span class="w-3 h-3 rounded-full bg-secondary-fixed-dim border border-secondary/20"></span>
+</div>
+<!-- Brand Logo -->
+<div class="flex items-center gap-2">
+<div class="w-6 h-6 rounded-lg bg-primary-container text-on-primary flex items-center justify-center font-label-sm text-label-sm font-semibold tracking-tight">
+          OA
+        </div>
+<span class="font-headline-sm text-headline-sm font-semibold text-on-surface tracking-tight">OneAgent</span>
+</div>
+<!-- Top Navigation Tabs -->
+<nav aria-label="Primary" class="hidden md:flex items-center gap-5 ml-2 h-12">
+<a class="font-label-md text-label-md text-on-surface-variant hover:bg-surface-container hover:text-on-surface px-2 py-1 rounded-lg transition-all duration-150" href="#">Workbench</a>
+<a class="font-label-md text-label-md text-on-surface-variant hover:bg-surface-container hover:text-on-surface px-2 py-1 rounded-lg transition-all duration-150" href="#">Approvals</a>
+<a class="font-label-md text-label-md text-on-surface-variant hover:bg-surface-container hover:text-on-surface px-2 py-1 rounded-lg transition-all duration-150" href="#">Worktrees</a>
+<a class="font-label-md text-label-md text-primary font-semibold border-b-2 border-primary pb-1 h-12 flex items-center" href="#">Settings</a>
+</nav>
+</div>
+<!-- Right Search & Trailing Icon Actions -->
+<div class="flex items-center gap-3">
+<div class="relative flex items-center">
+<span class="material-symbols-outlined sm text-on-surface-variant absolute left-2.5 pointer-events-none" data-icon="search">search</span>
+<input class="bg-surface-container-lowest border border-outline-variant rounded-lg pl-8 pr-12 py-1 text-body-sm font-body-sm text-on-surface placeholder:text-on-surface-variant/70 focus:outline-none focus:border-primary-container focus:ring-2 focus:ring-primary-container/15 w-64 transition-all" id="settings-search" placeholder="Filter settings or drivers..." type="text"/>
+<kbd class="absolute right-2 px-1.5 py-0.5 bg-surface-container text-on-surface-variant font-label-sm text-label-sm rounded border border-outline-variant/70 pointer-events-none">⌘K</kbd>
+</div>
+<div class="flex items-center gap-1 border-l border-outline-variant pl-3">
+<button class="p-1.5 rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface active:scale-95 transition-all duration-150" title="Daemon Terminal" type="button">
+<span class="material-symbols-outlined" data-icon="terminal">terminal</span>
+</button>
+<button class="p-1.5 rounded-lg text-primary bg-primary-fixed/60 active:scale-95 transition-all duration-150" title="Settings" type="button">
+<span class="material-symbols-outlined" data-icon="settings">settings</span>
+</button>
+</div>
+</div>
+</header>
+<!-- Main Desktop Split Workspace -->
+<div class="flex flex-1 overflow-hidden">
+<!-- Left Settings Navigation Sidebar -->
+<aside class="bg-surface-container-low/80 backdrop-blur-md border-r border-outline-variant w-64 shrink-0 flex flex-col justify-between h-full px-3 py-3 select-none">
+<div class="space-y-4">
+<div class="px-2 pt-1">
+<p class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Preferences</p>
+</div>
+<nav aria-label="Settings sections" class="space-y-1">
+<a class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all duration-150 font-label-md text-label-md" href="#">
+<span class="material-symbols-outlined sm" data-icon="tune">tune</span>
+<span>General</span>
+</a>
+<a class="flex items-center justify-between px-2.5 py-1.5 rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all duration-150 font-label-md text-label-md" href="#">
+<div class="flex items-center gap-2.5">
+<span class="material-symbols-outlined sm" data-icon="light_mode">light_mode</span>
+<span>Appearance</span>
+</div>
+<span class="px-1.5 py-0.5 rounded bg-surface-container-lowest border border-outline-variant font-label-sm text-label-sm text-on-surface-variant">Light Mode</span>
+</a>
+<a class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg bg-primary-fixed/70 text-primary font-semibold transition-all duration-150 font-label-md text-label-md border border-primary/15" href="#">
+<span class="material-symbols-outlined sm text-primary" data-icon="terminal">terminal</span>
+<span>CLI Drivers</span>
+</a>
+<a class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all duration-150 font-label-md text-label-md" href="#">
+<span class="material-symbols-outlined sm" data-icon="hub">hub</span>
+<span>Outbound MCP</span>
+</a>
+<a class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all duration-150 font-label-md text-label-md" href="#">
+<span class="material-symbols-outlined sm" data-icon="key">key</span>
+<span>SSH Remote Leases</span>
+</a>
+<a class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all duration-150 font-label-md text-label-md" href="#">
+<span class="material-symbols-outlined sm" data-icon="monitoring">monitoring</span>
+<span>Diagnostics</span>
+</a>
+</nav>
+</div>
+<!-- Sidebar Footer Status -->
+<div class="pt-3 border-t border-outline-variant px-2">
+<div class="flex items-center justify-between bg-surface-container-lowest border border-outline-variant rounded-lg px-2.5 py-2">
+<div class="flex items-center gap-2">
+<span class="w-2 h-2 rounded-full bg-emerald-600"></span>
+<span class="font-label-md text-label-md text-on-surface font-medium">Daemon Online</span>
+</div>
+<span class="font-code-sm text-code-sm text-on-surface-variant">PID 4821</span>
+</div>
+</div>
+</aside>
+<!-- Main Content Canvas -->
+<main class="flex-1 overflow-y-auto bg-surface p-6 lg:p-8">
+<div class="max-w-5xl mx-auto space-y-6">
+<!-- Main Panel Header -->
+<div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+<div>
+<h1 class="font-headline-lg text-headline-lg text-on-surface">CLI Drivers &amp; Remote Leases</h1>
+<p class="font-body-md text-body-md text-on-surface-variant mt-1">Manage local agent adapters, custom ACP profiles, and scoped SSH MCP stdio tokens.</p>
+</div>
+<div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-surface-container-lowest border border-outline-variant shrink-0 self-start sm:self-center">
+<span class="w-2 h-2 rounded-full bg-emerald-600"></span>
+<span class="font-label-md text-label-md text-on-surface">Local-First Sandbox Active</span>
+</div>
+</div>
+<!-- Card 1: Tier-1 CLI Drivers & Doctor -->
+<section class="bg-surface-container-lowest border border-outline-variant rounded-xl overflow-hidden">
+<div class="px-5 py-4 border-b border-outline-variant flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+<div>
+<h2 class="font-headline-sm text-headline-sm text-on-surface">Tier-1 CLI Drivers &amp; Doctor</h2>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">Verified native and internal adapters enforced by OneAgent runtime</p>
+</div>
+<button class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary-container text-on-primary font-label-md text-label-md hover:bg-primary active:scale-95 transition-all duration-150 shrink-0 self-start sm:self-center" id="run-doctor-btn" type="button">
+<span class="material-symbols-outlined sm" data-icon="health_and_safety">health_and_safety</span>
+<span>Run Doctor</span>
+</button>
+</div>
+<!-- Drivers Table -->
+<div class="overflow-x-auto">
+<table class="w-full text-left border-collapse">
+<thead>
+<tr class="bg-surface-container-low/60 border-b border-outline-variant">
+<th class="px-5 py-2.5 font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">DRIVER</th>
+<th class="px-5 py-2.5 font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">ADAPTER</th>
+<th class="px-5 py-2.5 font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">STATUS</th>
+<th class="px-5 py-2.5 font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">VERSION / PROTOCOL</th>
+<th class="px-5 py-2.5 font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">POLICY</th>
+</tr>
+</thead>
+<tbody class="divide-y divide-outline-variant">
+<tr class="hover:bg-surface-container-low/50 transition-colors">
+<td class="px-5 py-3 font-body-md text-body-md font-medium text-on-surface">Claude Code</td>
+<td class="px-5 py-3 font-code-md text-code-md text-on-surface-variant">internal adapter</td>
+<td class="px-5 py-3">
+<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-label-sm text-label-sm">
+<span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
+                      Ready
+                    </span>
+</td>
+<td class="px-5 py-3 font-code-md text-code-md text-on-surface">v1.0.x</td>
+<td class="px-5 py-3 font-body-sm text-body-sm text-on-surface-variant">Enforced by OneAgent</td>
+</tr>
+<tr class="hover:bg-surface-container-low/50 transition-colors">
+<td class="px-5 py-3 font-body-md text-body-md font-medium text-on-surface">Codex</td>
+<td class="px-5 py-3 font-code-md text-code-md text-on-surface-variant">internal adapter</td>
+<td class="px-5 py-3">
+<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-label-sm text-label-sm">
+<span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
+                      Ready
+                    </span>
+</td>
+<td class="px-5 py-3 font-code-md text-code-md text-on-surface-variant">—</td>
+<td class="px-5 py-3 font-body-sm text-body-sm text-on-surface-variant">Enforced by OneAgent</td>
+</tr>
+<tr class="hover:bg-surface-container-low/50 transition-colors">
+<td class="px-5 py-3 font-body-md text-body-md font-medium text-on-surface">Kimi CLI</td>
+<td class="px-5 py-3 font-code-md text-code-md text-on-surface-variant">native ACP v1</td>
+<td class="px-5 py-3">
+<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-label-sm text-label-sm">
+<span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
+                      Ready
+                    </span>
+</td>
+<td class="px-5 py-3 font-code-md text-code-md text-on-surface">ACP v1</td>
+<td class="px-5 py-3 font-body-sm text-body-sm text-on-surface-variant">Enforced by OneAgent</td>
+</tr>
+</tbody>
+</table>
+</div>
+<!-- Editable Custom ACP Profiles -->
+<div class="px-5 py-4 bg-surface-container-low/40 border-t border-outline-variant">
+<div class="flex items-center justify-between mb-3">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">EDITABLE CUSTOM ACP PROFILES</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">3 profiles configured</span>
+</div>
+<div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+<div class="bg-surface-container-lowest border border-outline-variant rounded-lg p-3 flex items-center justify-between">
+<div>
+<div class="font-code-md text-code-md font-medium text-on-surface">agy</div>
+<div class="font-label-sm text-label-sm text-on-surface-variant mt-0.5">ACP v1 • stdio</div>
+</div>
+<button class="px-2.5 py-1 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface font-label-md text-label-md hover:bg-surface-container-low active:scale-95 transition-all duration-150" type="button">Configure</button>
+</div>
+<div class="bg-surface-container-lowest border border-outline-variant rounded-lg p-3 flex items-center justify-between">
+<div>
+<div class="font-code-md text-code-md font-medium text-on-surface">pi</div>
+<div class="font-label-sm text-label-sm text-on-surface-variant mt-0.5">ACP v1 • local</div>
+</div>
+<button class="px-2.5 py-1 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface font-label-md text-label-md hover:bg-surface-container-low active:scale-95 transition-all duration-150" type="button">Configure</button>
+</div>
+<div class="bg-surface-container-lowest border border-outline-variant rounded-lg p-3 flex items-center justify-between">
+<div>
+<div class="font-code-md text-code-md font-medium text-on-surface">dsh</div>
+<div class="font-label-sm text-label-sm text-on-surface-variant mt-0.5">ACP v1 • shell</div>
+</div>
+<button class="px-2.5 py-1 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface font-label-md text-label-md hover:bg-surface-container-low active:scale-95 transition-all duration-150" type="button">Configure</button>
+</div>
+</div>
+</div>
+</section>
+<!-- Card 2: SSH Remote MCP Leases -->
+<section class="bg-surface-container-lowest border border-outline-variant rounded-xl overflow-hidden">
+<div class="px-5 py-4 border-b border-outline-variant flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+<div>
+<h2 class="font-headline-sm text-headline-sm text-on-surface">SSH Remote MCP Leases (oneagent mcp-stdio)</h2>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">Scoped ephemeral tokens for remote SSH agent tool invocation</p>
+</div>
+<button class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface font-label-md text-label-md hover:bg-surface-container-low active:scale-95 transition-all duration-150 shrink-0 self-start sm:self-center" type="button">
+<span>+ Issue Token</span>
+</button>
+</div>
+<div class="divide-y divide-outline-variant">
+<!-- Entry 1 -->
+<div class="px-5 py-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 hover:bg-surface-container-low/40 transition-colors">
+<div class="space-y-1.5">
+<div class="flex flex-wrap items-center gap-2.5">
+<code class="font-code-md text-code-md font-medium text-on-surface">mcp_lease_token_8f92a4c1...</code>
+<span class="font-code-sm text-code-sm text-on-surface-variant bg-surface-container-low border border-outline-variant px-2 py-0.5 rounded">/srv/oneagent/repos/core</span>
+</div>
+<div class="flex flex-wrap items-center gap-2">
+<span class="font-code-sm text-code-sm text-on-surface-variant bg-surface-container-low border border-outline-variant px-2 py-0.5 rounded">max_depth=2</span>
+<span class="font-code-sm text-code-sm text-on-surface-variant bg-surface-container-low border border-outline-variant px-2 py-0.5 rounded">max_turns=50</span>
+<span class="font-code-sm text-code-sm text-on-surface-variant bg-surface-container-low border border-outline-variant px-2 py-0.5 rounded">approval_ttl=45s</span>
+</div>
+</div>
+<div class="flex items-center gap-4 shrink-0">
+<label class="inline-flex items-center gap-2 cursor-pointer select-none">
+<span class="font-code-sm text-code-sm text-on-surface-variant">read_only</span>
+<button aria-checked="true" class="lease-toggle relative inline-flex h-5 w-9 items-center rounded-full bg-primary-container transition-colors focus:outline-none focus:ring-2 focus:ring-primary-container/25" role="switch" type="button">
+<span class="inline-block h-3.5 w-3.5 transform rounded-full bg-on-primary transition-transform translate-x-4"></span>
+</button>
+</label>
+<button class="px-2.5 py-1 rounded-lg bg-surface-container-lowest border border-outline-variant text-error font-label-md text-label-md hover:bg-error-container/40 active:scale-95 transition-all duration-150" type="button">Revoke</button>
+</div>
+</div>
+<!-- Entry 2 -->
+<div class="px-5 py-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 hover:bg-surface-container-low/40 transition-colors">
+<div class="space-y-1.5">
+<div class="flex flex-wrap items-center gap-2.5">
+<code class="font-code-md text-code-md font-medium text-on-surface">mcp_lease_token_3c41b9e0...</code>
+<span class="font-code-sm text-code-sm text-on-surface-variant bg-surface-container-low border border-outline-variant px-2 py-0.5 rounded">/workspace/oneagent</span>
+</div>
+<div class="flex flex-wrap items-center gap-2">
+<span class="font-code-sm text-code-sm text-on-surface-variant bg-surface-container-low border border-outline-variant px-2 py-0.5 rounded">max_depth=2</span>
+<span class="font-code-sm text-code-sm text-on-surface-variant bg-surface-container-low border border-outline-variant px-2 py-0.5 rounded">max_turns=50</span>
+<span class="font-code-sm text-code-sm text-on-surface-variant bg-surface-container-low border border-outline-variant px-2 py-0.5 rounded">approval_ttl=45s</span>
+</div>
+</div>
+<div class="flex items-center gap-4 shrink-0">
+<label class="inline-flex items-center gap-2 cursor-pointer select-none">
+<span class="font-code-sm text-code-sm text-on-surface-variant">read_only</span>
+<button aria-checked="false" class="lease-toggle relative inline-flex h-5 w-9 items-center rounded-full bg-surface-container-highest transition-colors focus:outline-none focus:ring-2 focus:ring-primary-container/25" role="switch" type="button">
+<span class="inline-block h-3.5 w-3.5 transform rounded-full bg-surface-container-lowest transition-transform translate-x-1"></span>
+</button>
+</label>
+<button class="px-2.5 py-1 rounded-lg bg-surface-container-lowest border border-outline-variant text-error font-label-md text-label-md hover:bg-error-container/40 active:scale-95 transition-all duration-150" type="button">Revoke</button>
+</div>
+</div>
+</div>
+</section>
+</div>
+</main>
+</div>
+<script>
+    document.addEventListener('keydown', (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        document.getElementById('settings-search')?.focus();
+      }
+    });
+
+    document.querySelectorAll('.lease-toggle').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const isChecked = btn.getAttribute('aria-checked') === 'true';
+        const next = !isChecked;
+        btn.setAttribute('aria-checked', String(next));
+        const knob = btn.querySelector('span');
+        if (next) {
+          btn.classList.remove('bg-surface-container-highest');
+          btn.classList.add('bg-primary-container');
+          knob.classList.remove('translate-x-1', 'bg-surface-container-lowest');
+          knob.classList.add('translate-x-4', 'bg-on-primary');
+        } else {
+          btn.classList.remove('bg-primary-container');
+          btn.classList.add('bg-surface-container-highest');
+          knob.classList.remove('translate-x-4', 'bg-on-primary');
+          knob.classList.add('translate-x-1', 'bg-surface-container-lowest');
+        }
+      });
+    });
+
+    const doctorBtn = document.getElementById('run-doctor-btn');
+    doctorBtn?.addEventListener('click', () => {
+      const label = doctorBtn.querySelector('span:last-child');
+      const original = label.textContent;
+      label.textContent = 'Verified (3/3)';
+      setTimeout(() => {
+        label.textContent = original;
+      }, 1800);
+    });
+  </script>
+</body></html>

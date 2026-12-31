@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+
+<html lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>OneAgent — Local-first Multi-Agent Coding Workbench</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "secondary": "#006c4a",
+            "tertiary": "#7e3000",
+            "surface": "#f8f9fb",
+            "outline-variant": "#c7c4d8",
+            "secondary-container": "#82f5c1",
+            "on-error-container": "#93000a",
+            "on-tertiary-container": "#ffd2be",
+            "inverse-primary": "#c3c0ff",
+            "primary-fixed-dim": "#c3c0ff",
+            "on-secondary-fixed": "#002114",
+            "on-surface-variant": "#464555",
+            "inverse-surface": "#2e3132",
+            "outline": "#777587",
+            "primary-container": "#4f46e5",
+            "on-primary-container": "#dad7ff",
+            "surface-container-low": "#f3f4f6",
+            "surface-bright": "#f8f9fb",
+            "surface-variant": "#e1e2e4",
+            "inverse-on-surface": "#f0f1f3",
+            "on-secondary-container": "#00714e",
+            "tertiary-fixed-dim": "#ffb695",
+            "tertiary-container": "#a44100",
+            "on-surface": "#191c1e",
+            "tertiary-fixed": "#ffdbcc",
+            "surface-container-lowest": "#ffffff",
+            "primary": "#3525cd",
+            "on-secondary-fixed-variant": "#005137",
+            "on-error": "#ffffff",
+            "error-container": "#ffdad6",
+            "on-secondary": "#ffffff",
+            "background": "#f8f9fb",
+            "surface-tint": "#4d44e3",
+            "surface-container": "#edeef0",
+            "secondary-fixed-dim": "#68dba9",
+            "on-tertiary-fixed": "#351000",
+            "on-primary": "#ffffff",
+            "on-primary-fixed": "#0f0069",
+            "secondary-fixed": "#85f8c4",
+            "surface-container-highest": "#e1e2e4",
+            "on-background": "#191c1e",
+            "error": "#ba1a1a",
+            "on-primary-fixed-variant": "#3323cc",
+            "on-tertiary": "#ffffff",
+            "on-tertiary-fixed-variant": "#7b2f00",
+            "surface-dim": "#d9dadc",
+            "primary-fixed": "#e2dfff",
+            "surface-container-high": "#e7e8ea"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "space-lg": "1rem",
+            "margin": "1rem",
+            "space-md": "0.75rem",
+            "space-sm": "0.5rem",
+            "gutter": "0.75rem",
+            "space-xs": "0.25rem",
+            "space-xl": "1.5rem"
+          },
+          "fontFamily": {
+            "code-sm": ["Cascadia Code", "monospace"],
+            "body-md": ["Segoe UI Variable", "Segoe UI", "sans-serif"],
+            "label-lg": ["Segoe UI Variable", "Segoe UI", "sans-serif"],
+            "headline-lg": ["Segoe UI Variable", "Segoe UI", "sans-serif"],
+            "headline-md": ["Segoe UI Variable", "Segoe UI", "sans-serif"],
+            "label-md": ["Segoe UI Variable", "Segoe UI", "sans-serif"],
+            "body-lg": ["Segoe UI Variable", "Segoe UI", "sans-serif"],
+            "code-md": ["Cascadia Code", "monospace"],
+            "label-sm": ["Segoe UI Variable", "Segoe UI", "sans-serif"],
+            "body-sm": ["Segoe UI Variable", "Segoe UI", "sans-serif"],
+            "headline-sm": ["Segoe UI Variable", "Segoe UI", "sans-serif"]
+          },
+          "fontSize": {
+            "code-sm": ["12px", { "lineHeight": "18px", "fontWeight": "400" }],
+            "body-md": ["14px", { "lineHeight": "20px", "fontWeight": "400" }],
+            "label-lg": ["13px", { "lineHeight": "18px", "fontWeight": "600" }],
+            "headline-lg": ["24px", { "lineHeight": "32px", "letterSpacing": "-0.02em", "fontWeight": "600" }],
+            "headline-md": ["20px", { "lineHeight": "28px", "letterSpacing": "-0.015em", "fontWeight": "600" }],
+            "label-md": ["12px", { "lineHeight": "16px", "fontWeight": "500" }],
+            "body-lg": ["15px", { "lineHeight": "22px", "fontWeight": "400" }],
+            "code-md": ["13px", { "lineHeight": "20px", "fontWeight": "400" }],
+            "label-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.02em", "fontWeight": "500" }],
+            "body-sm": ["13px", { "lineHeight": "18px", "fontWeight": "400" }],
+            "headline-sm": ["16px", { "lineHeight": "24px", "letterSpacing": "-0.01em", "fontWeight": "600" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20;
+      vertical-align: middle;
+    }
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #c7c4d8;
+      border-radius: 4px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #777587;
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body-md text-body-md h-screen w-screen overflow-hidden flex flex-col select-none">
+<!-- Windows 11 Mica Light TopNavBar -->
+<header class="bg-surface-container-low dark:bg-inverse-surface border-b border-outline-variant dark:border-outline flex justify-between items-center w-full px-space-lg h-10 shrink-0">
+<div class="flex items-center gap-space-sm">
+<div class="w-5 h-5 rounded bg-primary-container flex items-center justify-center text-on-primary">
+<span class="material-symbols-outlined text-[14px]">deployed_code</span>
+</div>
+<span class="text-headline-sm font-headline-sm text-on-surface dark:text-inverse-on-surface tracking-tight">OneAgent</span>
+<span class="px-1.5 py-0.5 rounded bg-surface-container text-on-surface-variant font-label-sm text-label-sm border border-outline-variant">v0.9.4-local</span>
+</div>
+<!-- Windows 11 Window Controls -->
+<div class="flex items-center h-full -mr-space-lg">
+<button aria-label="Minimize" class="h-full px-3.5 flex items-center justify-center text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all duration-150" type="button">
+<span class="material-symbols-outlined text-[16px]">minimize</span>
+</button>
+<button aria-label="Maximize" class="h-full px-3.5 flex items-center justify-center text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all duration-150" type="button">
+<span class="material-symbols-outlined text-[15px]">crop_square</span>
+</button>
+<button aria-label="Close" class="h-full px-3.5 flex items-center justify-center text-on-surface-variant hover:bg-error hover:text-on-error transition-all duration-150" type="button">
+<span class="material-symbols-outlined text-[16px]">close</span>
+</button>
+</div>
+</header>
+<!-- Main Workbench Shell -->
+<div class="flex flex-1 min-h-0 overflow-hidden">
+<!-- Left SideNavBar -->
+<aside class="bg-surface-container-low dark:bg-inverse-surface border-r border-outline-variant dark:border-outline flex flex-col justify-between h-full w-64 p-space-md shrink-0 overflow-y-auto">
+<div class="flex flex-col gap-space-md">
+<!-- Brand Header -->
+<div class="flex items-center gap-space-sm px-1">
+<div class="w-8 h-8 rounded-lg bg-primary-fixed flex items-center justify-center text-primary-container border border-outline-variant">
+<span class="material-symbols-outlined text-[18px]">hub</span>
+</div>
+<div class="flex flex-col">
+<span class="text-headline-sm font-headline-sm text-on-surface dark:text-inverse-on-surface leading-tight">OneAgent</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Local-first Workbench</span>
+</div>
+</div>
+<!-- Primary CTA -->
+<button class="w-full h-8 rounded-lg bg-primary-container text-on-primary font-label-lg text-label-lg flex items-center justify-center gap-1.5 hover:bg-primary active:scale-[0.98] transition-all duration-150" type="button">
+<span class="material-symbols-outlined text-[16px]">add</span>
+<span>New Agent Thread</span>
+</button>
+<!-- Primary Navigation -->
+<nav class="flex flex-col gap-0.5">
+<a class="flex items-center gap-space-sm h-7 px-2 rounded text-on-surface-variant dark:text-surface-variant font-label-md text-label-md hover:bg-surface-container dark:hover:bg-surface-container-high hover:text-on-surface transition-all duration-150" href="#">
+<span class="material-symbols-outlined text-[16px]">folder_open</span>
+<span>Projects</span>
+</a>
+<a class="flex items-center gap-space-sm h-7 px-2 rounded text-on-surface-variant dark:text-surface-variant font-label-md text-label-md hover:bg-surface-container dark:hover:bg-surface-container-high hover:text-on-surface transition-all duration-150" href="#">
+<span class="material-symbols-outlined text-[16px]">smart_toy</span>
+<span>Agent Threads</span>
+</a>
+<a class="flex items-center gap-space-sm h-7 px-2 rounded bg-primary-fixed text-primary-container dark:text-inverse-primary font-label-lg text-label-lg border-l-2 border-primary-container transition-all duration-150" href="#">
+<span class="material-symbols-outlined text-[16px]">account_tree</span>
+<span>Worktrees</span>
+</a>
+</nav>
+<!-- Projects Section -->
+<div class="flex flex-col gap-1">
+<span class="px-2 font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Projects</span>
+<div class="flex flex-col gap-0.5">
+<button class="flex items-center justify-between h-7 px-2 rounded bg-primary-fixed/60 text-primary-container font-label-lg text-label-lg border-l-2 border-primary-container" type="button">
+<span class="flex items-center gap-space-sm truncate">
+<span class="material-symbols-outlined text-[16px]">folder</span>
+<span class="truncate">oneagent-core</span>
+</span>
+<span class="w-1.5 h-1.5 rounded-full bg-secondary"></span>
+</button>
+<button class="flex items-center justify-between h-7 px-2 rounded text-on-surface-variant font-label-md text-label-md hover:bg-surface-container hover:text-on-surface transition-all duration-150" type="button">
+<span class="flex items-center gap-space-sm truncate">
+<span class="material-symbols-outlined text-[16px]">folder</span>
+<span class="truncate">webview-ui</span>
+</span>
+</button>
+</div>
+</div>
+<!-- Parallel Agent Threads -->
+<div class="flex flex-col gap-1">
+<span class="px-2 font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Parallel Agent Threads</span>
+<div class="flex flex-col gap-1">
+<div class="flex items-center justify-between px-2 py-1.5 rounded bg-surface-container-lowest border border-outline-variant">
+<div class="flex items-center gap-space-sm min-w-0">
+<span class="w-2 h-2 rounded-full bg-primary-container shrink-0"></span>
+<span class="font-label-md text-label-md text-on-surface truncate">Claude Code</span>
+</div>
+<span class="px-1.5 py-0.5 rounded bg-primary-fixed text-primary-container font-label-sm text-label-sm shrink-0">Editing</span>
+</div>
+<div class="flex items-center justify-between px-2 py-1.5 rounded hover:bg-surface-container transition-all duration-150">
+<div class="flex items-center gap-space-sm min-w-0">
+<span class="w-2 h-2 rounded-full bg-secondary shrink-0"></span>
+<span class="font-label-md text-label-md text-on-surface truncate">Codex</span>
+</div>
+<span class="px-1.5 py-0.5 rounded bg-secondary-container text-on-secondary-container font-label-sm text-label-sm shrink-0">Tests Pass</span>
+</div>
+<div class="flex items-center justify-between px-2 py-1.5 rounded hover:bg-surface-container transition-all duration-150">
+<div class="flex items-center gap-space-sm min-w-0">
+<span class="w-2 h-2 rounded-full bg-outline shrink-0"></span>
+<span class="font-label-md text-label-md text-on-surface-variant truncate">Kimi CLI</span>
+</div>
+<span class="px-1.5 py-0.5 rounded bg-surface-container text-on-surface-variant font-label-sm text-label-sm shrink-0">Idle</span>
+</div>
+</div>
+</div>
+<!-- Git Worktrees -->
+<div class="flex flex-col gap-1">
+<span class="px-2 font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Git Worktrees</span>
+<div class="flex flex-wrap gap-1.5 px-1">
+<button class="px-2 py-1 rounded bg-primary-fixed text-primary-container border border-primary-container/30 font-code-sm text-code-sm flex items-center gap-1" type="button">
+<span class="material-symbols-outlined text-[13px]">fork_right</span>
+<span>wt/worktree-mutex</span>
+</button>
+<button class="px-2 py-1 rounded bg-surface-container-lowest text-on-surface-variant border border-outline-variant font-code-sm text-code-sm hover:bg-surface-container transition-all duration-150" type="button">
+              wt/pty-resize
+            </button>
+<button class="px-2 py-1 rounded bg-surface-container-lowest text-on-surface-variant border border-outline-variant font-code-sm text-code-sm hover:bg-surface-container transition-all duration-150" type="button">
+              main
+            </button>
+</div>
+</div>
+</div>
+<!-- Footer Links -->
+<div class="flex flex-col gap-0.5 pt-space-md border-t border-outline-variant">
+<a class="flex items-center gap-space-sm h-7 px-2 rounded text-on-surface-variant dark:text-surface-variant font-label-md text-label-md hover:bg-surface-container dark:hover:bg-surface-container-high hover:text-on-surface transition-all duration-150" href="#">
+<span class="material-symbols-outlined text-[16px]">terminal</span>
+<span>Terminal</span>
+</a>
+<a class="flex items-center gap-space-sm h-7 px-2 rounded text-on-surface-variant dark:text-surface-variant font-label-md text-label-md hover:bg-surface-container dark:hover:bg-surface-container-high hover:text-on-surface transition-all duration-150" href="#">
+<span class="material-symbols-outlined text-[16px]">settings</span>
+<span>Settings</span>
+</a>
+</div>
+</aside>
+<!-- Main Workspace -->
+<main class="flex-1 flex flex-col min-w-0 bg-surface overflow-hidden">
+<!-- Top Diff Header -->
+<div class="bg-surface-container-lowest border-b border-outline-variant px-space-lg py-space-md flex flex-wrap items-center justify-between gap-space-md shrink-0">
+<div class="flex items-center gap-space-md flex-wrap">
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-[18px] text-primary-container">account_tree</span>
+<span class="font-code-md text-code-md font-semibold text-on-surface">wt/worktree-mutex</span>
+</div>
+<div class="flex items-center gap-1.5 font-code-sm text-code-sm">
+<span class="px-1.5 py-0.5 rounded bg-secondary-container text-on-secondary-container font-semibold">+142</span>
+<span class="px-1.5 py-0.5 rounded bg-error-container text-on-error-container font-semibold">-28</span>
+</div>
+<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-secondary-container text-on-secondary-container border border-secondary/30 font-label-md text-label-md">
+<span class="material-symbols-outlined text-[14px]">verified</span>
+<span>Race-free verified</span>
+</span>
+</div>
+<div class="flex items-center gap-space-sm">
+<button class="h-8 px-3 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface font-label-lg text-label-lg hover:bg-surface-container-low active:scale-[0.98] transition-all duration-150 flex items-center gap-1.5" type="button">
+<span class="material-symbols-outlined text-[16px] text-on-surface-variant">cleaning_services</span>
+<span>Cleanup</span>
+</button>
+<button class="h-8 px-3 rounded-lg bg-primary-container text-on-primary font-label-lg text-label-lg hover:bg-primary active:scale-[0.98] transition-all duration-150 flex items-center gap-1.5" type="button">
+<span class="material-symbols-outlined text-[16px]">merge</span>
+<span>Merge Worktree</span>
+</button>
+</div>
+</div>
+<!-- Central Split Diff Viewer -->
+<div class="flex-1 min-h-0 overflow-y-auto p-space-md flex flex-col gap-space-md">
+<div class="bg-surface-container-lowest border border-outline-variant rounded-lg overflow-hidden flex flex-col">
+<!-- File Header -->
+<div class="bg-surface-container-low border-b border-outline-variant px-space-md py-2 flex items-center justify-between">
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-[16px] text-on-surface-variant">description</span>
+<span class="font-code-md text-code-md text-on-surface font-semibold">internal/orchestrator/worktree.go</span>
+<span class="px-1.5 py-0.5 rounded bg-tertiary-fixed text-on-tertiary-fixed font-label-sm text-label-sm">Modified</span>
+</div>
+<div class="flex items-center gap-space-sm font-label-sm text-label-sm text-on-surface-variant">
+<span>Split View</span>
+<span class="text-outline-variant">|</span>
+<span>Go 1.23</span>
+</div>
+</div>
+<!-- Split Diff Grid -->
+<div class="grid grid-cols-2 divide-x divide-outline-variant font-code-md text-code-md overflow-x-auto">
+<!-- Left (Old) -->
+<div class="min-w-0">
+<div class="flex hover:bg-surface-container-low">
+<span class="w-10 shrink-0 text-right pr-2 text-on-surface-variant select-none border-r border-outline-variant bg-surface-container-low">44</span>
+<pre class="px-3 py-0.5 text-on-surface overflow-x-auto"><span class="text-primary">type</span> WorktreeManager <span class="text-primary">struct</span> {</pre>
+</div>
+<div class="flex bg-error-container/40">
+<span class="w-10 shrink-0 text-right pr-2 text-on-error-container select-none border-r border-outline-variant bg-error-container/60">45</span>
+<pre class="px-3 py-0.5 text-on-error-container overflow-x-auto">-   rootDir   <span class="text-primary">string</span></pre>
+</div>
+<div class="flex bg-error-container/40">
+<span class="w-10 shrink-0 text-right pr-2 text-on-error-container select-none border-r border-outline-variant bg-error-container/60">46</span>
+<pre class="px-3 py-0.5 text-on-error-container overflow-x-auto">-   active    <span class="text-primary">map</span>[<span class="text-primary">string</span>]*Worktree</pre>
+</div>
+<div class="flex hover:bg-surface-container-low">
+<span class="w-10 shrink-0 text-right pr-2 text-on-surface-variant select-none border-r border-outline-variant bg-surface-container-low">47</span>
+<pre class="px-3 py-0.5 text-on-surface overflow-x-auto">}</pre>
+</div>
+<div class="flex hover:bg-surface-container-low">
+<span class="w-10 shrink-0 text-right pr-2 text-on-surface-variant select-none border-r border-outline-variant bg-surface-container-low">48</span>
+<pre class="px-3 py-0.5 text-on-surface overflow-x-auto"><span class="text-primary">func</span> (m *WorktreeManager) Acquire(id <span class="text-primary">string</span>) (*Worktree, <span class="text-primary">error</span>) {</pre>
+</div>
+<div class="flex bg-error-container/40">
+<span class="w-10 shrink-0 text-right pr-2 text-on-error-container select-none border-r border-outline-variant bg-error-container/60">49</span>
+<pre class="px-3 py-0.5 text-on-error-container overflow-x-auto">-   <span class="text-primary">if</span> wt, ok := m.active[id]; ok {</pre>
+</div>
+<div class="flex hover:bg-surface-container-low">
+<span class="w-10 shrink-0 text-right pr-2 text-on-surface-variant select-none border-r border-outline-variant bg-surface-container-low">50</span>
+<pre class="px-3 py-0.5 text-on-surface overflow-x-auto">        <span class="text-primary">return</span> wt, <span class="text-primary">nil</span></pre>
+</div>
+<div class="flex hover:bg-surface-container-low">
+<span class="w-10 shrink-0 text-right pr-2 text-on-surface-variant select-none border-r border-outline-variant bg-surface-container-low">51</span>
+<pre class="px-3 py-0.5 text-on-surface overflow-x-auto">    }</pre>
+</div>
+</div>
+<!-- Right (New) -->
+<div class="min-w-0">
+<div class="flex hover:bg-surface-container-low">
+<span class="w-10 shrink-0 text-right pr-2 text-on-surface-variant select-none border-r border-outline-variant bg-surface-container-low">44</span>
+<pre class="px-3 py-0.5 text-on-surface overflow-x-auto"><span class="text-primary">type</span> WorktreeManager <span class="text-primary">struct</span> {</pre>
+</div>
+<div class="flex bg-secondary-container/35">
+<span class="w-10 shrink-0 text-right pr-2 text-on-secondary-container select-none border-r border-outline-variant bg-secondary-container/50">45</span>
+<pre class="px-3 py-0.5 text-on-secondary-container overflow-x-auto">+   mu        sync.RWMutex</pre>
+</div>
+<div class="flex bg-secondary-container/35">
+<span class="w-10 shrink-0 text-right pr-2 text-on-secondary-container select-none border-r border-outline-variant bg-secondary-container/50">46</span>
+<pre class="px-3 py-0.5 text-on-secondary-container overflow-x-auto">+   rootDir   <span class="text-primary">string</span></pre>
+</div>
+<div class="flex bg-secondary-container/35">
+<span class="w-10 shrink-0 text-right pr-2 text-on-secondary-container select-none border-r border-outline-variant bg-secondary-container/50">47</span>
+<pre class="px-3 py-0.5 text-on-secondary-container overflow-x-auto">+   active    <span class="text-primary">map</span>[<span class="text-primary">string</span>]*Worktree</pre>
+</div>
+<div class="flex hover:bg-surface-container-low">
+<span class="w-10 shrink-0 text-right pr-2 text-on-surface-variant select-none border-r border-outline-variant bg-surface-container-low">48</span>
+<pre class="px-3 py-0.5 text-on-surface overflow-x-auto"><span class="text-primary">func</span> (m *WorktreeManager) Acquire(id <span class="text-primary">string</span>) (*Worktree, <span class="text-primary">error</span>) {</pre>
+</div>
+<div class="flex bg-secondary-container/35">
+<span class="w-10 shrink-0 text-right pr-2 text-on-secondary-container select-none border-r border-outline-variant bg-secondary-container/50">49</span>
+<pre class="px-3 py-0.5 text-on-secondary-container overflow-x-auto">+   m.mu.Lock()</pre>
+</div>
+<div class="flex bg-secondary-container/35">
+<span class="w-10 shrink-0 text-right pr-2 text-on-secondary-container select-none border-r border-outline-variant bg-secondary-container/50">50</span>
+<pre class="px-3 py-0.5 text-on-secondary-container overflow-x-auto">+   <span class="text-primary">defer</span> m.mu.Unlock()</pre>
+</div>
+<div class="flex hover:bg-surface-container-low">
+<span class="w-10 shrink-0 text-right pr-2 text-on-surface-variant select-none border-r border-outline-variant bg-surface-container-low">51</span>
+<pre class="px-3 py-0.5 text-on-surface overflow-x-auto">    <span class="text-primary">if</span> wt, ok := m.active[id]; ok {</pre>
+</div>
+</div>
+</div>
+<!-- Anchored Inline Review Comment Thread -->
+<div class="border-t border-outline-variant bg-surface-container-low p-space-md">
+<div class="bg-surface-container-lowest border border-outline-variant rounded-lg p-space-md flex flex-col gap-space-sm">
+<div class="flex items-center justify-between flex-wrap gap-space-sm">
+<div class="flex items-center gap-space-sm">
+<div class="w-6 h-6 rounded-full bg-primary-fixed text-primary-container flex items-center justify-center">
+<span class="material-symbols-outlined text-[14px]">smart_toy</span>
+</div>
+<span class="font-label-lg text-label-lg text-on-surface">Claude Code</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">on line 49–50</span>
+</div>
+<span class="px-2 py-0.5 rounded bg-primary-fixed text-primary-container font-label-sm text-label-sm border border-primary-container/20">Concurrency Review</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant leading-relaxed">
+                Acquiring <code class="font-code-sm text-code-sm px-1 py-0.5 rounded bg-surface-container text-on-surface">m.mu.Lock()</code> with <code class="font-code-sm text-code-sm px-1 py-0.5 rounded bg-surface-container text-on-surface">defer m.mu.Unlock()</code> guarantees exclusive access to <code class="font-code-sm text-code-sm px-1 py-0.5 rounded bg-surface-container text-on-surface">m.active</code> during parallel agent worktree provisioning, preventing concurrent map writes under <code class="font-code-sm text-code-sm px-1 py-0.5 rounded bg-surface-container text-on-surface">-race</code>.
+              </p>
+</div>
+</div>
+</div>
+</div>
+<!-- Bottom Resizable Light-Theme xterm.js Integrated Terminal -->
+<section class="h-52 border-t border-outline-variant bg-surface-container-lowest flex flex-col shrink-0">
+<!-- Resize Handle -->
+<div class="h-1 w-full bg-surface-container-low hover:bg-primary-container/40 cursor-ns-resize transition-colors"></div>
+<!-- Terminal Header -->
+<div class="bg-surface-container-low border-b border-outline-variant px-space-md h-8 flex items-center justify-between shrink-0">
+<div class="flex items-center gap-space-md">
+<div class="flex items-center gap-1.5 border-b-2 border-primary-container h-8 px-1">
+<span class="material-symbols-outlined text-[14px] text-primary-container">terminal</span>
+<span class="font-label-lg text-label-lg text-on-surface">Terminal</span>
+</div>
+<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-secondary-container text-on-secondary-container font-label-sm text-label-sm">
+<span class="w-1.5 h-1.5 rounded-full bg-secondary"></span>
+<span>PTY Active</span>
+</span>
+</div>
+<div class="flex items-center gap-space-sm font-label-sm text-label-sm text-on-surface-variant">
+<span>pwsh 7.4 · UTF-8</span>
+</div>
+</div>
+<!-- Terminal Output -->
+<div class="flex-1 p-space-md overflow-y-auto font-code-md text-code-md text-on-surface bg-surface-container-lowest select-text space-y-1">
+<div>
+<span class="text-primary-container font-semibold">PS C:\dev\oneagent-core&gt;</span>
+<span> go test -race ./internal/orchestrator/...</span>
+</div>
+<div class="text-on-surface-variant">=== RUN   TestWorktreeManager_ParallelAcquire</div>
+<div class="flex items-center gap-2">
+<span class="px-1.5 py-0.5 rounded bg-secondary-container text-on-secondary-container font-label-sm text-label-sm font-semibold">PASS</span>
+<span class="text-on-surface">TestWorktreeManager_ParallelAcquire (0.14s)</span>
+</div>
+<div class="text-on-surface-variant">=== RUN   TestWorktreeManager_CleanupOnCancel</div>
+<div class="flex items-center gap-2">
+<span class="px-1.5 py-0.5 rounded bg-secondary-container text-on-secondary-container font-label-sm text-label-sm font-semibold">PASS</span>
+<span class="text-on-surface">TestWorktreeManager_CleanupOnCancel (0.08s)</span>
+</div>
+<div class="text-on-secondary-container font-semibold">ok  	github.com/oneagent/core/internal/orchestrator	0.231s</div>
+</div>
+</section>
+</main>
+</div>
+</body></html>

@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+
+<html lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>OneAgent // Brand Identity System — Daylight Edition</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "on-tertiary-fixed-variant": "#7b2f00",
+            "secondary-container": "#d5e3fc",
+            "surface-bright": "#f6fafe",
+            "surface-container-lowest": "#ffffff",
+            "on-primary": "#ffffff",
+            "inverse-primary": "#c3c0ff",
+            "background": "#f6fafe",
+            "on-secondary": "#ffffff",
+            "on-tertiary": "#ffffff",
+            "inverse-surface": "#2c3134",
+            "surface-container-high": "#e4e9ed",
+            "tertiary-fixed-dim": "#ffb695",
+            "outline": "#777587",
+            "secondary": "#515f74",
+            "tertiary-fixed": "#ffdbcc",
+            "on-surface-variant": "#464555",
+            "tertiary": "#7e3000",
+            "outline-variant": "#c7c4d8",
+            "on-surface": "#171c1f",
+            "primary-container": "#4f46e5",
+            "surface-dim": "#d6dade",
+            "on-background": "#171c1f",
+            "inverse-on-surface": "#edf1f5",
+            "on-tertiary-fixed": "#351000",
+            "on-primary-fixed": "#0f0069",
+            "on-tertiary-container": "#ffd2be",
+            "primary": "#3525cd",
+            "secondary-fixed": "#d5e3fc",
+            "on-primary-container": "#dad7ff",
+            "on-error-container": "#93000a",
+            "surface-container-highest": "#dfe3e7",
+            "on-secondary-fixed": "#0d1c2e",
+            "surface": "#f6fafe",
+            "surface-container": "#eaeef2",
+            "on-error": "#ffffff",
+            "on-primary-fixed-variant": "#3323cc",
+            "on-secondary-container": "#57657a",
+            "on-secondary-fixed-variant": "#3a485b",
+            "tertiary-container": "#a44100",
+            "surface-tint": "#4d44e3",
+            "surface-container-low": "#f0f4f8",
+            "primary-fixed-dim": "#c3c0ff",
+            "primary-fixed": "#e2dfff",
+            "secondary-fixed-dim": "#b9c7df",
+            "error": "#ba1a1a",
+            "error-container": "#ffdad6",
+            "surface-variant": "#dfe3e7"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.125rem",
+            "lg": "0.25rem",
+            "xl": "0.5rem",
+            "full": "0.75rem"
+          },
+          "spacing": {
+            "space-md": "0.75rem",
+            "space-sm": "0.5rem",
+            "margin": "1rem",
+            "space-xs": "0.25rem",
+            "gutter": "0.75rem",
+            "space-lg": "1rem",
+            "space-xl": "1.5rem"
+          },
+          "fontFamily": {
+            "headline-lg": ["SF Pro", "-apple-system", "BlinkMacSystemFont", "Inter", "sans-serif"],
+            "body-md": ["SF Pro", "-apple-system", "BlinkMacSystemFont", "Inter", "sans-serif"],
+            "body-lg": ["SF Pro", "-apple-system", "BlinkMacSystemFont", "Inter", "sans-serif"],
+            "label-md": ["SF Pro", "-apple-system", "BlinkMacSystemFont", "Inter", "sans-serif"],
+            "code-md": ["SF Mono", "ui-monospace", "SFMono-Regular", "Menlo", "monospace"],
+            "label-sm": ["SF Mono", "ui-monospace", "SFMono-Regular", "Menlo", "monospace"],
+            "body-sm": ["SF Pro", "-apple-system", "BlinkMacSystemFont", "Inter", "sans-serif"],
+            "headline-sm": ["SF Pro", "-apple-system", "BlinkMacSystemFont", "Inter", "sans-serif"],
+            "headline-md": ["SF Pro", "-apple-system", "BlinkMacSystemFont", "Inter", "sans-serif"],
+            "code-sm": ["SF Mono", "ui-monospace", "SFMono-Regular", "Menlo", "monospace"]
+          },
+          "fontSize": {
+            "headline-lg": ["24px", { "lineHeight": "32px", "letterSpacing": "-0.02em", "fontWeight": "600" }],
+            "body-md": ["13px", { "lineHeight": "18px", "fontWeight": "400" }],
+            "body-lg": ["14px", { "lineHeight": "20px", "fontWeight": "400" }],
+            "label-md": ["12px", { "lineHeight": "16px", "fontWeight": "500" }],
+            "code-md": ["12px", { "lineHeight": "18px", "fontWeight": "400" }],
+            "label-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.02em", "fontWeight": "500" }],
+            "body-sm": ["12px", { "lineHeight": "16px", "fontWeight": "400" }],
+            "headline-sm": ["15px", { "lineHeight": "20px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "headline-md": ["18px", { "lineHeight": "24px", "letterSpacing": "-0.015em", "fontWeight": "600" }],
+            "code-sm": ["11px", { "lineHeight": "16px", "fontWeight": "500" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .swiss-grid-bg {
+      background-image:
+        linear-gradient(to right, rgba(199, 196, 216, 0.25) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(199, 196, 216, 0.25) 1px, transparent 1px);
+      background-size: 16px 16px;
+    }
+    .pixel-grid-bg {
+      background-image:
+        linear-gradient(to right, rgba(199, 196, 216, 0.35) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(199, 196, 216, 0.35) 1px, transparent 1px);
+      background-size: 8px 8px;
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body-md text-body-md antialiased min-h-screen">
+<div class="max-w-7xl mx-auto px-6 py-8 space-y-6">
+<header class="flex flex-col sm:flex-row sm:items-center justify-between border-b border-outline-variant pb-4 gap-2">
+<div class="flex items-center gap-3">
+<span class="w-2.5 h-2.5 rounded-full bg-primary-container inline-block"></span>
+<span class="font-code-md text-code-md tracking-widest text-on-surface font-semibold">ONEAGENT // BRAND IDENTITY SYSTEM</span>
+</div>
+<div class="font-code-sm text-code-sm tracking-widest text-on-surface-variant">
+        DAYLIGHT EDITION · SPEC v1.0
+      </div>
+</header>
+<section class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+<div class="bg-surface-container-lowest border border-outline-variant rounded-xl p-10 flex flex-col justify-between min-h-[240px]">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-label-sm text-on-surface-variant tracking-widest uppercase">01 / PRIMARY LOCKUP — LIGHT</span>
+<span class="font-code-sm text-code-sm text-on-surface-variant">#FFFFFF</span>
+</div>
+<div class="flex items-center gap-5 my-auto py-6">
+<svg class="shrink-0" fill="none" height="72" viewbox="0 0 64 64" width="72" xmlns="http://www.w3.org/2000/svg">
+<circle cx="32" cy="32" r="24" stroke="#0F172A" stroke-width="6"></circle>
+<path d="M21 44L32 18L43 44" stroke="#4F46E5" stroke-linecap="square" stroke-linejoin="miter" stroke-width="5.5"></path>
+<circle cx="32" cy="35" fill="#0F172A" r="3.5"></circle>
+</svg>
+<div class="flex flex-col">
+<span class="font-headline-lg text-headline-lg text-on-surface tracking-tight text-3xl font-bold leading-none">OneAgent</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant tracking-[0.18em] mt-2 uppercase">LOCAL-FIRST MULTI-AGENT WORKBENCH</span>
+</div>
+</div>
+<div class="flex items-center justify-between border-t border-outline-variant/60 pt-3">
+<span class="font-code-sm text-code-sm text-on-surface-variant">KEYSTONE MONOGRAM OA</span>
+<span class="font-code-sm text-code-sm text-primary-container">SF PRO / SF MONO</span>
+</div>
+</div>
+<div class="bg-on-secondary-fixed border border-outline rounded-xl p-10 flex flex-col justify-between min-h-[240px]">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-label-sm text-secondary-fixed-dim tracking-widest uppercase">02 / PRIMARY LOCKUP — DARK</span>
+<span class="font-code-sm text-code-sm text-secondary-fixed-dim">#0F172A</span>
+</div>
+<div class="flex items-center gap-5 my-auto py-6">
+<svg class="shrink-0" fill="none" height="72" viewbox="0 0 64 64" width="72" xmlns="http://www.w3.org/2000/svg">
+<circle cx="32" cy="32" r="24" stroke="#F8FAFC" stroke-width="6"></circle>
+<path d="M21 44L32 18L43 44" stroke="#6366F1" stroke-linecap="square" stroke-linejoin="miter" stroke-width="5.5"></path>
+<circle cx="32" cy="35" fill="#F8FAFC" r="3.5"></circle>
+</svg>
+<div class="flex flex-col">
+<span class="font-headline-lg text-headline-lg text-surface-container-lowest tracking-tight text-3xl font-bold leading-none">OneAgent</span>
+<span class="font-label-sm text-label-sm text-secondary-fixed-dim tracking-[0.18em] mt-2 uppercase">LOCAL-FIRST MULTI-AGENT WORKBENCH</span>
+</div>
+</div>
+<div class="flex items-center justify-between border-t border-outline/40 pt-3">
+<span class="font-code-sm text-code-sm text-secondary-fixed-dim">HIGH-CONTRAST INVERSE</span>
+<span class="font-code-sm text-code-sm text-inverse-primary">INDIGO ACCENT #6366F1</span>
+</div>
+</div>
+</section>
+<section class="grid grid-cols-1 md:grid-cols-3 gap-4">
+<div class="bg-surface-container-lowest border border-outline-variant rounded-xl p-6 flex flex-col justify-between">
+<div class="flex items-center justify-between mb-4">
+<span class="font-label-sm text-label-sm text-on-surface-variant tracking-widest uppercase">03 / CLEARSPACE &amp; GEOMETRY</span>
+<span class="font-code-sm text-code-sm text-primary-container">45° APEX</span>
+</div>
+<div class="relative flex items-center justify-center py-8 swiss-grid-bg border border-outline-variant/60 rounded-lg bg-surface-container-low/40">
+<div class="relative p-6 border border-dashed border-primary-container/60">
+<span class="absolute -top-2.5 left-1/2 -translate-x-1/2 bg-surface-container-lowest px-1 font-code-sm text-code-sm text-primary-container">1x</span>
+<span class="absolute -bottom-2.5 left-1/2 -translate-x-1/2 bg-surface-container-lowest px-1 font-code-sm text-code-sm text-primary-container">1x</span>
+<span class="absolute top-1/2 -left-3 -translate-y-1/2 bg-surface-container-lowest px-1 font-code-sm text-code-sm text-primary-container">1x</span>
+<span class="absolute top-1/2 -right-3 -translate-y-1/2 bg-surface-container-lowest px-1 font-code-sm text-code-sm text-primary-container">1x</span>
+<svg fill="none" height="96" viewbox="0 0 64 64" width="96" xmlns="http://www.w3.org/2000/svg">
+<line stroke="#6366F1" stroke-dasharray="2 2" stroke-width="0.5" x1="0" x2="64" y1="32" y2="32"></line>
+<line stroke="#6366F1" stroke-dasharray="2 2" stroke-width="0.5" x1="32" x2="32" y1="0" y2="64"></line>
+<line stroke="#4F46E5" stroke-dasharray="2 2" stroke-width="0.5" x1="8" x2="56" y1="56" y2="8"></line>
+<line stroke="#4F46E5" stroke-dasharray="2 2" stroke-width="0.5" x1="8" x2="56" y1="8" y2="56"></line>
+<circle cx="32" cy="32" r="24" stroke="#0F172A" stroke-width="6"></circle>
+<path d="M21 44L32 18L43 44" stroke="#4F46E5" stroke-linecap="square" stroke-linejoin="miter" stroke-width="5.5"></path>
+<circle cx="32" cy="35" fill="#0F172A" r="3.5"></circle>
+</svg>
+</div>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-4">
+          Minimum clearspace equals 1x stroke width on all sides. Concentric O-ring encloses 45° geometric apex.
+        </p>
+</div>
+<div class="bg-surface-container-lowest border border-outline-variant rounded-xl p-6 flex flex-col justify-between">
+<div class="flex items-center justify-between mb-4">
+<span class="font-label-sm text-label-sm text-on-surface-variant tracking-widest uppercase">04 / COLOR PALETTE</span>
+<span class="font-code-sm text-code-sm text-on-surface-variant">4 TOKENS</span>
+</div>
+<div class="grid grid-cols-2 gap-3 my-auto">
+<div class="border border-outline-variant rounded-lg overflow-hidden">
+<div class="h-14 bg-on-secondary-fixed"></div>
+<div class="p-2.5 bg-surface-container-lowest">
+<div class="font-label-md text-label-md text-on-surface font-semibold">Obsidian</div>
+<div class="font-code-sm text-code-sm text-on-surface-variant">#0F172A</div>
+</div>
+</div>
+<div class="border border-outline-variant rounded-lg overflow-hidden">
+<div class="h-14 bg-primary-container"></div>
+<div class="p-2.5 bg-surface-container-lowest">
+<div class="font-label-md text-label-md text-on-surface font-semibold">OneAgent Indigo</div>
+<div class="font-code-sm text-code-sm text-on-surface-variant">#4F46E5</div>
+</div>
+</div>
+<div class="border border-outline-variant rounded-lg overflow-hidden">
+<div class="h-14 bg-surface-tint"></div>
+<div class="p-2.5 bg-surface-container-lowest">
+<div class="font-label-md text-label-md text-on-surface font-semibold">Indigo Accent</div>
+<div class="font-code-sm text-code-sm text-on-surface-variant">#6366F1</div>
+</div>
+</div>
+<div class="border border-outline-variant rounded-lg overflow-hidden">
+<div class="h-14 bg-surface-container-low border-b border-outline-variant"></div>
+<div class="p-2.5 bg-surface-container-lowest">
+<div class="font-label-md text-label-md text-on-surface font-semibold">Slate White</div>
+<div class="font-code-sm text-code-sm text-on-surface-variant">#F8FAFC</div>
+</div>
+</div>
+</div>
+</div>
+<div class="bg-surface-container-lowest border border-outline-variant rounded-xl p-6 flex flex-col justify-between">
+<div class="flex items-center justify-between mb-4">
+<span class="font-label-sm text-label-sm text-on-surface-variant tracking-widest uppercase">05 / TRAY LEGIBILITY STRIP</span>
+<span class="font-code-sm text-code-sm text-on-surface-variant">MONOCHROME</span>
+</div>
+<div class="flex items-end justify-around py-8 px-4 pixel-grid-bg border border-outline-variant/60 rounded-lg bg-surface-container-low/40">
+<div class="flex flex-col items-center gap-3">
+<div class="w-12 h-12 flex items-center justify-center bg-surface-container-lowest border border-outline-variant rounded-lg">
+<svg fill="none" height="16" viewbox="0 0 64 64" width="16" xmlns="http://www.w3.org/2000/svg">
+<circle cx="32" cy="32" r="24" stroke="#0F172A" stroke-width="7"></circle>
+<path d="M21 44L32 18L43 44" stroke="#0F172A" stroke-linecap="square" stroke-linejoin="miter" stroke-width="6.5"></path>
+<circle cx="32" cy="35" fill="#0F172A" r="4"></circle>
+</svg>
+</div>
+<span class="font-code-sm text-code-sm text-on-surface-variant">16×16px</span>
+</div>
+<div class="flex flex-col items-center gap-3">
+<div class="w-12 h-12 flex items-center justify-center bg-surface-container-lowest border border-outline-variant rounded-lg">
+<svg fill="none" height="24" viewbox="0 0 64 64" width="24" xmlns="http://www.w3.org/2000/svg">
+<circle cx="32" cy="32" r="24" stroke="#0F172A" stroke-width="6.5"></circle>
+<path d="M21 44L32 18L43 44" stroke="#0F172A" stroke-linecap="square" stroke-linejoin="miter" stroke-width="6"></path>
+<circle cx="32" cy="35" fill="#0F172A" r="3.5"></circle>
+</svg>
+</div>
+<span class="font-code-sm text-code-sm text-on-surface-variant">24×24px</span>
+</div>
+<div class="flex flex-col items-center gap-3">
+<div class="w-12 h-12 flex items-center justify-center bg-surface-container-lowest border border-outline-variant rounded-lg">
+<svg fill="none" height="32" viewbox="0 0 64 64" width="32" xmlns="http://www.w3.org/2000/svg">
+<circle cx="32" cy="32" r="24" stroke="#0F172A" stroke-width="6"></circle>
+<path d="M21 44L32 18L43 44" stroke="#0F172A" stroke-linecap="square" stroke-linejoin="miter" stroke-width="5.5"></path>
+<circle cx="32" cy="35" fill="#0F172A" r="3.5"></circle>
+</svg>
+</div>
+<span class="font-code-sm text-code-sm text-on-surface-variant">32×32px</span>
+</div>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-4">
+          Template icon stroke weight scales optically to preserve aperture clarity at 16px system tray density.
+        </p>
+</div>
+</section>
+<section class="grid grid-cols-1 md:grid-cols-3 gap-4">
+<div class="bg-surface-container-lowest border border-outline-variant rounded-xl p-6 flex flex-col justify-between">
+<div class="flex items-center justify-between mb-4">
+<span class="font-label-sm text-label-sm text-on-surface-variant tracking-widest uppercase">06 / macOS SEQUOIA LIGHT</span>
+<span class="font-code-sm text-code-sm text-on-surface-variant">MENU + DOCK</span>
+</div>
+<div class="bg-surface-container-low border border-outline-variant rounded-lg overflow-hidden flex flex-col justify-between h-44 p-3">
+<div class="bg-surface-container-lowest/80 backdrop-blur-md border border-outline-variant/80 rounded-lg px-3 py-1.5 flex items-center justify-between">
+<div class="flex items-center gap-3 font-label-sm text-label-sm text-on-surface font-semibold">
+<span></span>
+<span>OneAgent</span>
+<span class="font-normal text-on-surface-variant">File</span>
+<span class="font-normal text-on-surface-variant">Edit</span>
+</div>
+<div class="flex items-center gap-2.5">
+<svg fill="none" height="14" viewbox="0 0 64 64" width="14" xmlns="http://www.w3.org/2000/svg">
+<circle cx="32" cy="32" r="24" stroke="#0F172A" stroke-width="7"></circle>
+<path d="M21 44L32 18L43 44" stroke="#0F172A" stroke-linecap="square" stroke-linejoin="miter" stroke-width="6.5"></path>
+<circle cx="32" cy="35" fill="#0F172A" r="4"></circle>
+</svg>
+<span class="material-symbols-outlined text-on-surface text-sm">wifi</span>
+<span class="font-label-sm text-label-sm text-on-surface">9:41 AM</span>
+</div>
+</div>
+<div class="mx-auto bg-surface-container-lowest/85 backdrop-blur-md border border-outline-variant rounded-xl px-3 py-2 flex items-center gap-2.5">
+<div class="w-8 h-8 rounded-lg bg-surface-container-high border border-outline-variant flex items-center justify-center">
+<span class="material-symbols-outlined text-on-surface-variant text-base">folder</span>
+</div>
+<div class="w-8 h-8 rounded-lg bg-surface-container-high border border-outline-variant flex items-center justify-center">
+<span class="material-symbols-outlined text-on-surface-variant text-base">terminal</span>
+</div>
+<div class="w-9 h-9 rounded-lg bg-surface-container-lowest border border-outline-variant flex items-center justify-center">
+<svg fill="none" height="24" viewbox="0 0 64 64" width="24" xmlns="http://www.w3.org/2000/svg">
+<circle cx="32" cy="32" r="24" stroke="#0F172A" stroke-width="6"></circle>
+<path d="M21 44L32 18L43 44" stroke="#4F46E5" stroke-linecap="square" stroke-linejoin="miter" stroke-width="5.5"></path>
+<circle cx="32" cy="35" fill="#0F172A" r="3.5"></circle>
+</svg>
+</div>
+<div class="w-8 h-8 rounded-lg bg-surface-container-high border border-outline-variant flex items-center justify-center">
+<span class="material-symbols-outlined text-on-surface-variant text-base">settings</span>
+</div>
+</div>
+</div>
+</div>
+<div class="bg-surface-container-lowest border border-outline-variant rounded-xl p-6 flex flex-col justify-between">
+<div class="flex items-center justify-between mb-4">
+<span class="font-label-sm text-label-sm text-on-surface-variant tracking-widest uppercase">07 / WINDOWS 11 LIGHT</span>
+<span class="font-code-sm text-code-sm text-on-surface-variant">TASKBAR + TRAY</span>
+</div>
+<div class="bg-surface-container-low border border-outline-variant rounded-lg overflow-hidden flex flex-col justify-end h-44 p-3">
+<div class="bg-surface-container-lowest/90 backdrop-blur-md border border-outline-variant rounded-lg px-3 py-2 flex items-center justify-between">
+<div class="w-12"></div>
+<div class="flex items-center gap-2">
+<div class="w-7 h-7 rounded bg-surface-container-high flex items-center justify-center">
+<span class="material-symbols-outlined text-primary-container text-base">grid_view</span>
+</div>
+<div class="w-7 h-7 rounded bg-surface-container-high flex items-center justify-center">
+<span class="material-symbols-outlined text-on-surface-variant text-base">search</span>
+</div>
+<div class="w-7 h-7 rounded bg-primary-fixed border border-primary-container/40 flex items-center justify-center">
+<svg fill="none" height="18" viewbox="0 0 64 64" width="18" xmlns="http://www.w3.org/2000/svg">
+<circle cx="32" cy="32" r="24" stroke="#0F172A" stroke-width="6.5"></circle>
+<path d="M21 44L32 18L43 44" stroke="#4F46E5" stroke-linecap="square" stroke-linejoin="miter" stroke-width="6"></path>
+<circle cx="32" cy="35" fill="#0F172A" r="3.5"></circle>
+</svg>
+</div>
+<div class="w-7 h-7 rounded bg-surface-container-high flex items-center justify-center">
+<span class="material-symbols-outlined text-on-surface-variant text-base">terminal</span>
+</div>
+</div>
+<div class="flex items-center gap-2">
+<svg fill="none" height="13" viewbox="0 0 64 64" width="13" xmlns="http://www.w3.org/2000/svg">
+<circle cx="32" cy="32" r="24" stroke="#0F172A" stroke-width="7"></circle>
+<path d="M21 44L32 18L43 44" stroke="#0F172A" stroke-linecap="square" stroke-linejoin="miter" stroke-width="6.5"></path>
+<circle cx="32" cy="35" fill="#0F172A" r="4"></circle>
+</svg>
+<span class="font-label-sm text-label-sm text-on-surface">10:42</span>
+</div>
+</div>
+</div>
+</div>
+<div class="bg-surface-container-lowest border border-outline-variant rounded-xl p-6 flex flex-col justify-between">
+<div class="flex items-center justify-between mb-4">
+<span class="font-label-sm text-label-sm text-on-surface-variant tracking-widest uppercase">08 / LINUX GNOME LIGHT</span>
+<span class="font-code-sm text-code-sm text-on-surface-variant">TOP BAR + DASH</span>
+</div>
+<div class="bg-surface-container-low border border-outline-variant rounded-lg overflow-hidden flex flex-col justify-between h-44 p-3">
+<div class="bg-surface-container-lowest border border-outline-variant rounded-lg px-3 py-1.5 flex items-center justify-between">
+<span class="font-label-sm text-label-sm text-on-surface font-semibold">Activities</span>
+<span class="font-label-sm text-label-sm text-on-surface">Tue 10:42</span>
+<div class="flex items-center gap-2">
+<svg fill="none" height="13" viewbox="0 0 64 64" width="13" xmlns="http://www.w3.org/2000/svg">
+<circle cx="32" cy="32" r="24" stroke="#0F172A" stroke-width="7"></circle>
+<path d="M21 44L32 18L43 44" stroke="#0F172A" stroke-linecap="square" stroke-linejoin="miter" stroke-width="6.5"></path>
+<circle cx="32" cy="35" fill="#0F172A" r="4"></circle>
+</svg>
+<span class="material-symbols-outlined text-on-surface text-sm">volume_up</span>
+<span class="material-symbols-outlined text-on-surface text-sm">power_settings_new</span>
+</div>
+</div>
+<div class="mx-auto bg-surface-container-lowest border border-outline-variant rounded-xl px-3 py-2 flex items-center gap-2.5">
+<div class="w-8 h-8 rounded-lg bg-surface-container-high flex items-center justify-center">
+<span class="material-symbols-outlined text-on-surface-variant text-base">folder_open</span>
+</div>
+<div class="w-9 h-9 rounded-lg bg-surface-container-lowest border border-primary-container flex items-center justify-center">
+<svg fill="none" height="22" viewbox="0 0 64 64" width="22" xmlns="http://www.w3.org/2000/svg">
+<circle cx="32" cy="32" r="24" stroke="#0F172A" stroke-width="6"></circle>
+<path d="M21 44L32 18L43 44" stroke="#4F46E5" stroke-linecap="square" stroke-linejoin="miter" stroke-width="5.5"></path>
+<circle cx="32" cy="35" fill="#0F172A" r="3.5"></circle>
+</svg>
+</div>
+<div class="w-8 h-8 rounded-lg bg-surface-container-high flex items-center justify-center">
+<span class="material-symbols-outlined text-on-surface-variant text-base">code</span>
+</div>
+<div class="w-8 h-8 rounded-lg bg-surface-container-high flex items-center justify-center">
+<span class="material-symbols-outlined text-on-surface-variant text-base">apps</span>
+</div>
+</div>
+</div>
+</div>
+</section>
+</div>
+</body></html>

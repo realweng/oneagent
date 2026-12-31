@@ -1,0 +1,26 @@
+# Build outputs
+/bin/
+/coverage.out
+*.test
+
+# Go & SQLite runtime artifacts
+*.db
+*.db-wal
+*.db-shm
+
+# WebView UI
+webview-ui/node_modules/
+webview-ui/dist/
+
+# macOS Swift / old prototype build caches
+app/target/
+app/.build/
+app/.swiftpm/
+clients/macos/.build/
+clients/macos/.swiftpm/
+clients/macos/build/
+
+# Local logs & OS files
+.DS_Store
+build-activity.log
+*.log

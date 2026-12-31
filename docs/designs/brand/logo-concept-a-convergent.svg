@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <!-- Concept A: Convergent Node — Three parallel agent worktree rails converging into One unified anchor -->
+  <rect x="8" y="8" width="112" height="112" rx="28" fill="#0F172A"/>
+  <!-- Outer precision ring -->
+  <circle cx="64" cy="64" r="38" stroke="#F8FAFC" stroke-width="10"/>
+  <!-- Central unified spine (the '1' / main branch) -->
+  <path d="M64 38V90" stroke="#38BDF8" stroke-width="10" stroke-linecap="round"/>
+  <!-- Left & right agent worktree branches converging cleanly into the center -->
+  <path d="M44 50C44 60 54 64 64 64" stroke="#F8FAFC" stroke-width="8" stroke-linecap="round"/>
+  <path d="M84 50C84 60 74 64 64 64" stroke="#F8FAFC" stroke-width="8" stroke-linecap="round"/>
+  <!-- Active orchestrator focal node -->
+  <circle cx="64" cy="64" r="7" fill="#38BDF8"/>
+</svg>

@@ -1,0 +1,2471 @@
+{
+  "projectId": "15858536276887798082",
+  "results": [
+    {
+      "slug": "01-macos-workbench",
+      "label": "macOS 15+ Sequoia Native Workbench (Main Chat + Parallel Worktrees + Approval)",
+      "ok": true,
+      "sec": "80.1",
+      "raw": {
+        "projectId": "15858536276887798082",
+        "sessionId": "15359920135447167247",
+        "outputComponents": [
+          {
+            "designSystem": {
+              "name": "assets/5efde30bcc604cde99fd992b2b92caf2",
+              "designSystem": {
+                "displayName": "OneAgent Workbench",
+                "styleGuidelines": "## Brand & Style\n\nThis design system establishes a calm, ultra-sharp native macOS 15 Sequoia developer experience for a local-first multi-agent coding workbench. Designed for software engineers orchestrating concurrent autonomous coding agents, reviewing diffs, and managing local git branches, the interface prioritizes high information density, zero visual clutter, and immediate scannability.\n\nDrawing from **Minimalism** and **Native Desktop Craft**, the aesthetic pairs deep dark-slate surfaces with crisp 1px hairline borders and restrained sky-blue accents. Every pixel serves a functional purpose: muted chrome recedes so code, terminal output, and agent state transitions command attention without visual fatigue.\n\n## Layout & Spacing\n\nThe layout uses a **desktop-first fluid multi-pane architecture** tailored for macOS 15 Sequoia windows:\n\n- **Pane Structure:** A collapsible left sidebar (`240px`–`280px`) lists active agents and repositories; a fluid center canvas hosts code diffs, terminal logs, and prompt composers; an optional right inspector (`300px`–`360px`) displays file trees and approval queues.\n- **Spacing Rhythm:** Compact `4px` (`space-xs`) and `8px` (`space-sm`) increments keep dense developer controls tight, while `12px` (`gutter`) and `16px` (`margin`) separate distinct panes and card groups.\n- **Window Adaptation:** Below `1024px` window width, the right inspector collapses into a slide-over drawer. Below `768px`, the left sidebar auto-hides behind a native toolbar toggle, preserving full width for the active diff or terminal.\n\n## Elevation & Depth\n\nVisual hierarchy is achieved through **tonal layering** and **crisp 1px hairline borders** rather than heavy drop shadows:\n\n- **Surface Tiers:** The base window sits at `#0F172A`, while elevated cards, diff headers, and active list items step up to `#111827`.\n- **Hairline Borders:** Every pane boundary, card edge, and toolbar divider uses a `1px solid #1E293B` border to maintain razor-sharp separation in dark mode.\n- **Native Vibrancy:** The left navigation sidebar and floating command palette (`Cmd+K`) utilize macOS Sequoia's dark vibrancy (`backdrop-filter: blur(20px)` over translucent `#0F172A` at 85% opacity) with a `1px` `#1E293B` outer stroke and a subtle `0 16px 32px rgba(0, 0, 0, 0.45)` ambient shadow for floating overlays only.\n\n## Components\n\n- **Buttons:** Primary actions use `#38BDF8` fill with `#0F172A` semibold text and `4px` radius. Secondary actions use `#111827` fill with a `1px solid #1E293B` border and `#F8FAFC` text. Destructive actions use `#F43F5E` tint (`rgba(244, 63, 94, 0.12)`) with `#F43F5E` text and border.\n- **Chips & Branch Pills:** Rendered in `SF Mono` (`11px`), featuring a `4px` radius, `#111827` background, and `1px solid #1E293B` border. Status pills pair a `6px` semantic dot (emerald, amber, or rose) with concise uppercase or branch-name labels.\n- **Lists (Agent & File Queues):** Compact `32px` row height with `8px` horizontal padding. Active rows highlight with `rgba(56, 189, 248, 0.1)` background and a `2px` `#38BDF8` left indicator bar.\n- **Checkboxes & Radio Buttons:** `14px`–`16px` controls with `1px solid #1E293B` borders on `#0F172A` fill; checked states fill with `#38BDF8` and a `#0F172A` checkmark.\n- **Input Fields & Command Bar:** `#0F172A` recessed background, `1px solid #1E293B` border, `4px` radius, and `#38BDF8` focus ring. Monospace inputs are used for branch filters and CLI arguments.\n- **Cards & Diff Hunks:** `#111827` surface with `1px solid #1E293B` border and `8px` radius. Diff additions use `rgba(16, 185, 129, 0.12)` line highlights; deletions use `rgba(244, 63, 94, 0.12)`.\n- **Approval Countdown Banner:** A sticky `#111827` bar with a `1px` amber (`#F59E0B`) border, displaying a live `SF Mono` countdown timer alongside `Approve` (emerald) and `Deny` (rose) keyboard-shortcut-badged buttons.",
+                "theme": {
+                  "colorMode": "DARK",
+                  "roundness": "ROUND_FOUR",
+                  "customColor": "#38bdf8",
+                  "namedColors": {
+                    "surface_bright": "#31394d",
+                    "on_secondary_container": "#00311f",
+                    "on_secondary_fixed_variant": "#005236",
+                    "secondary_fixed": "#6ffbbe",
+                    "secondary": "#4edea3",
+                    "surface_variant": "#2d3449",
+                    "on_tertiary_fixed": "#2a1700",
+                    "on_surface_variant": "#bdc8d1",
+                    "secondary_fixed_dim": "#4edea3",
+                    "outline_variant": "#3e484f",
+                    "tertiary": "#ffc174",
+                    "on_error": "#690005",
+                    "tertiary_container": "#f59e0b",
+                    "on_error_container": "#ffdad6",
+                    "on_primary_fixed": "#001e2c",
+                    "surface_container": "#171f33",
+                    "on_tertiary_container": "#613b00",
+                    "on_primary_fixed_variant": "#004c69",
+                    "on_secondary": "#003824",
+                    "surface_container_high": "#222a3d",
+                    "on_tertiary_fixed_variant": "#653e00",
+                    "surface_container_lowest": "#060e20",
+                    "on_secondary_fixed": "#002113",
+                    "outline": "#87929a",
+                    "surface_dim": "#0b1326",
+                    "tertiary_fixed_dim": "#ffb95f",
+                    "surface": "#0b1326",
+                    "surface_tint": "#7bd0ff",
+                    "on_primary_container": "#004965",
+                    "inverse_surface": "#dae2fd",
+                    "on_tertiary": "#472a00",
+                    "error_container": "#93000a",
+                    "on_surface": "#dae2fd",
+                    "on_background": "#dae2fd",
+                    "primary_fixed_dim": "#7bd0ff",
+                    "inverse_on_surface": "#283044",
+                    "on_primary": "#00354a",
+                    "secondary_container": "#00a572",
+                    "primary": "#8ed5ff",
+                    "surface_container_highest": "#2d3449",
+                    "primary_container": "#38bdf8",
+                    "inverse_primary": "#00668a",
+                    "tertiary_fixed": "#ffddb8",
+                    "background": "#0b1326",
+                    "surface_container_low": "#131b2e",
+                    "primary_fixed": "#c4e7ff",
+                    "error": "#ffb4ab"
+                  },
+                  "designMd": "---\nname: OneAgent Workbench\ncolors:\n  surface: '#0b1326'\n  surface-dim: '#0b1326'\n  surface-bright: '#31394d'\n  surface-container-lowest: '#060e20'\n  surface-container-low: '#131b2e'\n  surface-container: '#171f33'\n  surface-container-high: '#222a3d'\n  surface-container-highest: '#2d3449'\n  on-surface: '#dae2fd'\n  on-surface-variant: '#bdc8d1'\n  inverse-surface: '#dae2fd'\n  inverse-on-surface: '#283044'\n  outline: '#87929a'\n  outline-variant: '#3e484f'\n  surface-tint: '#7bd0ff'\n  primary: '#8ed5ff'\n  on-primary: '#00354a'\n  primary-container: '#38bdf8'\n  on-primary-container: '#004965'\n  inverse-primary: '#00668a'\n  secondary: '#4edea3'\n  on-secondary: '#003824'\n  secondary-container: '#00a572'\n  on-secondary-container: '#00311f'\n  tertiary: '#ffc174'\n  on-tertiary: '#472a00'\n  tertiary-container: '#f59e0b'\n  on-tertiary-container: '#613b00'\n  error: '#ffb4ab'\n  on-error: '#690005'\n  error-container: '#93000a'\n  on-error-container: '#ffdad6'\n  primary-fixed: '#c4e7ff'\n  primary-fixed-dim: '#7bd0ff'\n  on-primary-fixed: '#001e2c'\n  on-primary-fixed-variant: '#004c69'\n  secondary-fixed: '#6ffbbe'\n  secondary-fixed-dim: '#4edea3'\n  on-secondary-fixed: '#002113'\n  on-secondary-fixed-variant: '#005236'\n  tertiary-fixed: '#ffddb8'\n  tertiary-fixed-dim: '#ffb95f'\n  on-tertiary-fixed: '#2a1700'\n  on-tertiary-fixed-variant: '#653e00'\n  background: '#0b1326'\n  on-background: '#dae2fd'\n  surface-variant: '#2d3449'\ntypography:\n  headline-lg:\n    fontFamily: SF Pro Display\n    fontSize: 24px\n    fontWeight: '600'\n    lineHeight: 32px\n    letterSpacing: -0.02em\n  headline-md:\n    fontFamily: SF Pro Display\n    fontSize: 20px\n    fontWeight: '600'\n    lineHeight: 28px\n    letterSpacing: -0.015em\n  headline-sm:\n    fontFamily: SF Pro Display\n    fontSize: 16px\n    fontWeight: '600'\n    lineHeight: 24px\n    letterSpacing: -0.01em\n  title-lg:\n    fontFamily: SF Pro Text\n    fontSize: 15px\n    fontWeight: '600'\n    lineHeight: 22px\n  title-md:\n    fontFamily: SF Pro Text\n    fontSize: 13px\n    fontWeight: '600'\n    lineHeight: 18px\n  body-lg:\n    fontFamily: SF Pro Text\n    fontSize: 14px\n    fontWeight: '400'\n    lineHeight: 20px\n  body-md:\n    fontFamily: SF Pro Text\n    fontSize: 13px\n    fontWeight: '400'\n    lineHeight: 18px\n  body-sm:\n    fontFamily: SF Pro Text\n    fontSize: 12px\n    fontWeight: '400'\n    lineHeight: 16px\n  label-lg:\n    fontFamily: SF Mono\n    fontSize: 12px\n    fontWeight: '500'\n    lineHeight: 16px\n  label-md:\n    fontFamily: SF Mono\n    fontSize: 11px\n    fontWeight: '500'\n    lineHeight: 14px\n    letterSpacing: 0.02em\n  code-md:\n    fontFamily: SF Mono\n    fontSize: 12px\n    fontWeight: '400'\n    lineHeight: 18px\nrounded:\n  sm: 0.125rem\n  DEFAULT: 0.25rem\n  md: 0.375rem\n  lg: 0.5rem\n  xl: 0.75rem\n  full: 9999px\nspacing:\n  gutter: 0.75rem\n  margin: 1rem\n  space-xs: 0.25rem\n  space-sm: 0.5rem\n  space-md: 0.75rem\n  space-lg: 1rem\n  space-xl: 1.5rem\n---\n\n## Brand & Style\n\nThis design system establishes a calm, ultra-sharp native macOS 15 Sequoia developer experience for a local-first multi-agent coding workbench. Designed for software engineers orchestrating concurrent autonomous coding agents, reviewing diffs, and managing local git branches, the interface prioritizes high information density, zero visual clutter, and immediate scannability.\n\nDrawing from **Minimalism** and **Native Desktop Craft**, the aesthetic pairs deep dark-slate surfaces with crisp 1px hairline borders and restrained sky-blue accents. Every pixel serves a functional purpose: muted chrome recedes so code, terminal output, and agent state transitions command attention without visual fatigue.\n\n## Colors\n\nThe palette is anchored in a dark-slate hierarchy engineered for prolonged coding sessions:\n\n- **Canvas & Surfaces:** `#0F172A` serves as the primary application background and recessed pane surface. `#111827` defines elevated panels, active cards, and floating command palettes. `#1E293B` provides crisp 1px hairline borders, dividers, and subtle hover states.\n- **Primary Accent (`#38BDF8`):** Sky-blue is reserved strictly for active focus rings, primary action buttons, selected agent tabs, and interactive links.\n- **Semantic Status:**\n  - **Approved / Clean (`#10B981`):** Emerald indicates passing checks, clean git states, and approved agent actions.\n  - **Pending / Countdown (`#F59E0B`):** Amber highlights awaiting human-in-the-loop approvals, active countdown timers, and modified states.\n  - **Deny / Deletions (`#F43F5E`):** Rose signals rejected actions, failed builds, and git diff deletions.\n- **Text Hierarchy:** Primary text uses `#F8FAFC` for maximum legibility, secondary metadata uses `#94A3B8`, and muted timestamps or line numbers use `#64748B`.\n\n## Typography\n\nThe type system pairs Apple's native **SF Pro Display** and **SF Pro Text** for interface chrome with **SF Mono** for all technical artifacts:\n\n- **UI Chrome:** `SF Pro Display` handles workspace headers and modal titles with tight negative tracking (`-0.02em`). `SF Pro Text` governs navigation, agent descriptions, and settings at compact desktop sizes (`12px`–`14px`).\n- **Technical & Monospace:** `SF Mono` is mandatory for code blocks, unified/split diffs, git branch pills, file paths, keyboard shortcuts, and streaming terminal logs, ensuring strict vertical alignment of characters and line numbers.\n\n## Layout & Spacing\n\nThe layout uses a **desktop-first fluid multi-pane architecture** tailored for macOS 15 Sequoia windows:\n\n- **Pane Structure:** A collapsible left sidebar (`240px`–`280px`) lists active agents and repositories; a fluid center canvas hosts code diffs, terminal logs, and prompt composers; an optional right inspector (`300px`–`360px`) displays file trees and approval queues.\n- **Spacing Rhythm:** Compact `4px` (`space-xs`) and `8px` (`space-sm`) increments keep dense developer controls tight, while `12px` (`gutter`) and `16px` (`margin`) separate distinct panes and card groups.\n- **Window Adaptation:** Below `1024px` window width, the right inspector collapses into a slide-over drawer. Below `768px`, the left sidebar auto-hides behind a native toolbar toggle, preserving full width for the active diff or terminal.\n\n## Elevation & Depth\n\nVisual hierarchy is achieved through **tonal layering** and **crisp 1px hairline borders** rather than heavy drop shadows:\n\n- **Surface Tiers:** The base window sits at `#0F172A`, while elevated cards, diff headers, and active list items step up to `#111827`.\n- **Hairline Borders:** Every pane boundary, card edge, and toolbar divider uses a `1px solid #1E293B` border to maintain razor-sharp separation in dark mode.\n- **Native Vibrancy:** The left navigation sidebar and floating command palette (`Cmd+K`) utilize macOS Sequoia's dark vibrancy (`backdrop-filter: blur(20px)` over translucent `#0F172A` at 85% opacity) with a `1px` `#1E293B` outer stroke and a subtle `0 16px 32px rgba(0, 0, 0, 0.45)` ambient shadow for floating overlays only.\n\n## Shapes\n\nThe shape language is **Soft-Sharp (`roundedness: 1`)**, balancing native macOS precision with subtle approachability:\n\n- **Base Controls (`0.25rem` / 4px):** Buttons, input fields, checkboxes, and branch pills use `4px` corners for a crisp, technical feel.\n- **Containers (`0.5rem` / 8px):** Diff cards, terminal panels, and agent status blocks use `rounded-lg` (`8px`).\n- **Overlays (`0.75rem` / 12px):** Floating command palettes and modal sheets use `rounded-xl` (`12px`), matching macOS Sequoia window geometry.\n\n## Components\n\n- **Buttons:** Primary actions use `#38BDF8` fill with `#0F172A` semibold text and `4px` radius. Secondary actions use `#111827` fill with a `1px solid #1E293B` border and `#F8FAFC` text. Destructive actions use `#F43F5E` tint (`rgba(244, 63, 94, 0.12)`) with `#F43F5E` text and border.\n- **Chips & Branch Pills:** Rendered in `SF Mono` (`11px`), featuring a `4px` radius, `#111827` background, and `1px solid #1E293B` border. Status pills pair a `6px` semantic dot (emerald, amber, or rose) with concise uppercase or branch-name labels.\n- **Lists (Agent & File Queues):** Compact `32px` row height with `8px` horizontal padding. Active rows highlight with `rgba(56, 189, 248, 0.1)` background and a `2px` `#38BDF8` left indicator bar.\n- **Checkboxes & Radio Buttons:** `14px`–`16px` controls with `1px solid #1E293B` borders on `#0F172A` fill; checked states fill with `#38BDF8` and a `#0F172A` checkmark.\n- **Input Fields & Command Bar:** `#0F172A` recessed background, `1px solid #1E293B` border, `4px` radius, and `#38BDF8` focus ring. Monospace inputs are used for branch filters and CLI arguments.\n- **Cards & Diff Hunks:** `#111827` surface with `1px solid #1E293B` border and `8px` radius. Diff additions use `rgba(16, 185, 129, 0.12)` line highlights; deletions use `rgba(244, 63, 94, 0.12)`.\n- **Approval Countdown Banner:** A sticky `#111827` bar with a `1px` amber (`#F59E0B`) border, displaying a live `SF Mono` countdown timer alongside `Approve` (emerald) and `Deny` (rose) keyboard-shortcut-badged buttons.",
+                  "colorVariant": "FIDELITY",
+                  "overridePrimaryColor": "#38bdf8",
+                  "overrideSecondaryColor": "#10b981",
+                  "overrideTertiaryColor": "#f59e0b",
+                  "overrideNeutralColor": "#0f172a",
+                  "spacingScale": 2,
+                  "typography": {
+                    "body-sm": {
+                      "fontFamily": "SF Pro Text",
+                      "fontSize": "12px",
+                      "fontWeight": "400",
+                      "lineHeight": "16px"
+                    },
+                    "code-md": {
+                      "fontFamily": "SF Mono",
+                      "fontSize": "12px",
+                      "fontWeight": "400",
+                      "lineHeight": "18px"
+                    },
+                    "headline-lg": {
+                      "fontFamily": "SF Pro Display",
+                      "fontSize": "24px",
+                      "fontWeight": "600",
+                      "lineHeight": "32px",
+                      "letterSpacing": "-0.02em"
+                    },
+                    "headline-sm": {
+                      "fontFamily": "SF Pro Display",
+                      "fontSize": "16px",
+                      "fontWeight": "600",
+                      "lineHeight": "24px",
+                      "letterSpacing": "-0.01em"
+                    },
+                    "label-md": {
+                      "fontFamily": "SF Mono",
+                      "fontSize": "11px",
+                      "fontWeight": "500",
+                      "lineHeight": "14px",
+                      "letterSpacing": "0.02em"
+                    },
+                    "title-md": {
+                      "fontFamily": "SF Pro Text",
+                      "fontSize": "13px",
+                      "fontWeight": "600",
+                      "lineHeight": "18px"
+                    },
+                    "title-lg": {
+                      "fontFamily": "SF Pro Text",
+                      "fontSize": "15px",
+                      "fontWeight": "600",
+                      "lineHeight": "22px"
+                    },
+                    "body-lg": {
+                      "fontFamily": "SF Pro Text",
+                      "fontSize": "14px",
+                      "fontWeight": "400",
+                      "lineHeight": "20px"
+                    },
+                    "label-lg": {
+                      "fontFamily": "SF Mono",
+                      "fontSize": "12px",
+                      "fontWeight": "500",
+                      "lineHeight": "16px"
+                    },
+                    "body-md": {
+                      "fontFamily": "SF Pro Text",
+                      "fontSize": "13px",
+                      "fontWeight": "400",
+                      "lineHeight": "18px"
+                    },
+                    "headline-md": {
+                      "fontFamily": "SF Pro Display",
+                      "fontSize": "20px",
+                      "fontWeight": "600",
+                      "lineHeight": "28px",
+                      "letterSpacing": "-0.015em"
+                    }
+                  },
+                  "spacing": {
+                    "space-xl": "1.5rem",
+                    "space-sm": "0.5rem",
+                    "space-md": "0.75rem",
+                    "gutter": "0.75rem",
+                    "margin": "1rem",
+                    "space-lg": "1rem",
+                    "space-xs": "0.25rem"
+                  },
+                  "headlineFontFamily": "SF Pro Display",
+                  "bodyFontFamily": "SF Pro Text",
+                  "labelFontFamily": "SF Mono"
+                }
+              },
+              "version": "1"
+            }
+          },
+          {
+            "design": {
+              "screens": [
+                {
+                  "screenshot": {
+                    "name": "projects/15858536276887798082/files/b1bff7ad9292416eacca08f772e1b472",
+                    "downloadUrl": "https://stitch.googleapis.com/v1/projects/15858536276887798082/files/b1bff7ad9292416eacca08f772e1b472:download"
+                  },
+                  "htmlCode": {
+                    "name": "projects/15858536276887798082/files/8edba55ade284bcdaf966532d7929bb7",
+                    "downloadUrl": "https://stitch.googleapis.com/v1/projects/15858536276887798082/files/8edba55ade284bcdaf966532d7929bb7:download",
+                    "mimeType": "text/html"
+                  },
+                  "id": "790ba6fcb2cf4197b8dfa30ac1853a53",
+                  "generatedBy": "figaro_agent",
+                  "width": "2560",
+                  "height": "2048",
+                  "title": "OneAgent macOS Workbench",
+                  "prompt": "macOS 15 Sequoia native desktop application UI for OneAgent, a local-first multi-agent coding workbench.\n\nAuthentic macOS window frame with traffic light buttons (red, yellow, green) on the top-left, subtle dark slate vibrancy (#0F172A / #111827) with crisp 1px borders (#1E293B) and sky-blue accent (#38BDF8), SF Pro and SF Mono typography.\n\nThree-pane developer workbench layout:\n1. Left sidebar (250px wide):\n   - Projects section showing \"oneagent\" and \"demo-app\"\n   - Parallel Threads with agent badges: \"Claude Code\", \"Codex\", \"Kimi CLI\"\n   - Git worktree branch pills in SF Mono: \"wt/auth-refactor\", \"wt/review-module-a\"\n   - Capability badges: \"Enforced by OneAgent\" vs \"Delegated to CLI\"\n   - An \"Approval Inbox\" tab with a badge \"(2)\"\n\n2. Center main pane:\n   - Streaming multi-agent coding conversation with clean Markdown code blocks (syntax-highlighted Go/TypeScript)\n   - Collapsible tool-call timeline showing agent steps (e.g., file reads, AST checks, worktree status)\n   - An inline non-blocking Permission Approval Card: \"Allow shell command: go test -race ./internal/...\" with a 45s TTL countdown indicator, primary \"Approve\" button (#38BDF8), and secondary \"Deny\" button.\n\n3. Right collapsible split pane:\n   - Top section: Clean side-by-side Git Diff with line numbers, red/green diff highlights, and an inline review comment\n   - Bottom section: Compact xterm.js terminal running oneagent daemon logs in SF Mono.\n\nCalm, ultra-sharp native developer craft inspired by Linear, Ghostty, and T3 Code.",
+                  "name": "projects/15858536276887798082/screens/790ba6fcb2cf4197b8dfa30ac1853a53",
+                  "theme": {
+                    "colorMode": "DARK",
+                    "roundness": "ROUND_FOUR",
+                    "customColor": "#38bdf8",
+                    "namedColors": {
+                      "primary_fixed_dim": "#7bd0ff",
+                      "on_primary_fixed": "#001e2c",
+                      "primary": "#8ed5ff",
+                      "secondary_fixed_dim": "#4edea3",
+                      "error_container": "#93000a",
+                      "surface": "#0b1326",
+                      "outline": "#87929a",
+                      "surface_container_highest": "#2d3449",
+                      "secondary": "#4edea3",
+                      "background": "#0b1326",
+                      "inverse_primary": "#00668a",
+                      "on_secondary_container": "#00311f",
+                      "tertiary_fixed_dim": "#ffb95f",
+                      "surface_bright": "#31394d",
+                      "surface_container": "#171f33",
+                      "on_surface_variant": "#bdc8d1",
+                      "on_surface": "#dae2fd",
+                      "on_secondary_fixed_variant": "#005236",
+                      "on_primary": "#00354a",
+                      "on_secondary": "#003824",
+                      "surface_variant": "#2d3449",
+                      "inverse_surface": "#dae2fd",
+                      "on_error": "#690005",
+                      "on_tertiary_fixed_variant": "#653e00",
+                      "secondary_container": "#00a572",
+                      "primary_container": "#38bdf8",
+                      "surface_tint": "#7bd0ff",
+                      "error": "#ffb4ab",
+                      "surface_container_lowest": "#060e20",
+                      "tertiary_container": "#f59e0b",
+                      "secondary_fixed": "#6ffbbe",
+                      "on_error_container": "#ffdad6",
+                      "on_tertiary": "#472a00",
+                      "surface_container_low": "#131b2e",
+                      "on_tertiary_container": "#613b00",
+                      "tertiary": "#ffc174",
+                      "surface_dim": "#0b1326",
+                      "on_tertiary_fixed": "#2a1700",
+                      "on_primary_fixed_variant": "#004c69",
+                      "tertiary_fixed": "#ffddb8",
+                      "surface_container_high": "#222a3d",
+                      "outline_variant": "#3e484f",
+                      "primary_fixed": "#c4e7ff",
+                      "on_primary_container": "#004965",
+                      "inverse_on_surface": "#283044",
+                      "on_background": "#dae2fd",
+                      "on_secondary_fixed": "#002113"
+                    },
+                    "colorVariant": "FIDELITY",
+                    "overridePrimaryColor": "#38bdf8",
+                    "overrideSecondaryColor": "#10b981",
+                    "overrideTertiaryColor": "#f59e0b",
+                    "overrideNeutralColor": "#0f172a",
+                    "spacingScale": 2,
+                    "typography": {
+                      "body-md": {
+                        "fontFamily": "SF Pro Text",
+                        "fontSize": "13px",
+                        "fontWeight": "400",
+                        "lineHeight": "18px"
+                      },
+                      "body-lg": {
+                        "fontFamily": "SF Pro Text",
+                        "fontSize": "14px",
+                        "fontWeight": "400",
+                        "lineHeight": "20px"
+                      },
+                      "code-md": {
+                        "fontFamily": "SF Mono",
+                        "fontSize": "12px",
+                        "fontWeight": "400",
+                        "lineHeight": "18px"
+                      },
+                      "body-sm": {
+                        "fontFamily": "SF Pro Text",
+                        "fontSize": "12px",
+                        "fontWeight": "400",
+                        "lineHeight": "16px"
+                      },
+                      "label-lg": {
+                        "fontFamily": "SF Mono",
+                        "fontSize": "12px",
+                        "fontWeight": "500",
+                        "lineHeight": "16px"
+                      },
+                      "label-md": {
+                        "fontFamily": "SF Mono",
+                        "fontSize": "11px",
+                        "fontWeight": "500",
+                        "lineHeight": "14px",
+                        "letterSpacing": "0.02em"
+                      },
+                      "headline-lg": {
+                        "fontFamily": "SF Pro Display",
+                        "fontSize": "24px",
+                        "fontWeight": "600",
+                        "lineHeight": "32px",
+                        "letterSpacing": "-0.02em"
+                      },
+                      "title-lg": {
+                        "fontFamily": "SF Pro Text",
+                        "fontSize": "15px",
+                        "fontWeight": "600",
+                        "lineHeight": "22px"
+                      },
+                      "title-md": {
+                        "fontFamily": "SF Pro Text",
+                        "fontSize": "13px",
+                        "fontWeight": "600",
+                        "lineHeight": "18px"
+                      },
+                      "headline-md": {
+                        "fontFamily": "SF Pro Display",
+                        "fontSize": "20px",
+                        "fontWeight": "600",
+                        "lineHeight": "28px",
+                        "letterSpacing": "-0.015em"
+                      },
+                      "headline-sm": {
+                        "fontFamily": "SF Pro Display",
+                        "fontSize": "16px",
+                        "fontWeight": "600",
+                        "lineHeight": "24px",
+                        "letterSpacing": "-0.01em"
+                      }
+                    },
+                    "spacing": {
+                      "margin": "1rem",
+                      "space-md": "0.75rem",
+                      "space-lg": "1rem",
+                      "space-sm": "0.5rem",
+                      "gutter": "0.75rem",
+                      "space-xs": "0.25rem",
+                      "space-xl": "1.5rem"
+                    },
+                    "headlineFontFamily": "SF Pro Display",
+                    "bodyFontFamily": "SF Pro Text",
+                    "labelFontFamily": "SF Mono"
+                  },
+                  "deviceType": "DESKTOP",
+                  "screenType": "DESIGN",
+                  "screenMetadata": {
+                    "agentType": "PRO_AGENT",
+                    "status": "COMPLETE"
+                  },
+                  "designSystem": {
+                    "name": "assets/5efde30bcc604cde99fd992b2b92caf2",
+                    "designSystem": {
+                      "displayName": "OneAgent Workbench",
+                      "styleGuidelines": "## Brand & Style\n\nThis design system establishes a calm, ultra-sharp native macOS 15 Sequoia developer experience for a local-first multi-agent coding workbench. Designed for software engineers orchestrating concurrent autonomous coding agents, reviewing diffs, and managing local git branches, the interface prioritizes high information density, zero visual clutter, and immediate scannability.\n\nDrawing from **Minimalism** and **Native Desktop Craft**, the aesthetic pairs deep dark-slate surfaces with crisp 1px hairline borders and restrained sky-blue accents. Every pixel serves a functional purpose: muted chrome recedes so code, terminal output, and agent state transitions command attention without visual fatigue.\n\n## Layout & Spacing\n\nThe layout uses a **desktop-first fluid multi-pane architecture** tailored for macOS 15 Sequoia windows:\n\n- **Pane Structure:** A collapsible left sidebar (`240px`–`280px`) lists active agents and repositories; a fluid center canvas hosts code diffs, terminal logs, and prompt composers; an optional right inspector (`300px`–`360px`) displays file trees and approval queues.\n- **Spacing Rhythm:** Compact `4px` (`space-xs`) and `8px` (`space-sm`) increments keep dense developer controls tight, while `12px` (`gutter`) and `16px` (`margin`) separate distinct panes and card groups.\n- **Window Adaptation:** Below `1024px` window width, the right inspector collapses into a slide-over drawer. Below `768px`, the left sidebar auto-hides behind a native toolbar toggle, preserving full width for the active diff or terminal.\n\n## Elevation & Depth\n\nVisual hierarchy is achieved through **tonal layering** and **crisp 1px hairline borders** rather than heavy drop shadows:\n\n- **Surface Tiers:** The base window sits at `#0F172A`, while elevated cards, diff headers, and active list items step up to `#111827`.\n- **Hairline Borders:** Every pane boundary, card edge, and toolbar divider uses a `1px solid #1E293B` border to maintain razor-sharp separation in dark mode.\n- **Native Vibrancy:** The left navigation sidebar and floating command palette (`Cmd+K`) utilize macOS Sequoia's dark vibrancy (`backdrop-filter: blur(20px)` over translucent `#0F172A` at 85% opacity) with a `1px` `#1E293B` outer stroke and a subtle `0 16px 32px rgba(0, 0, 0, 0.45)` ambient shadow for floating overlays only.\n\n## Components\n\n- **Buttons:** Primary actions use `#38BDF8` fill with `#0F172A` semibold text and `4px` radius. Secondary actions use `#111827` fill with a `1px solid #1E293B` border and `#F8FAFC` text. Destructive actions use `#F43F5E` tint (`rgba(244, 63, 94, 0.12)`) with `#F43F5E` text and border.\n- **Chips & Branch Pills:** Rendered in `SF Mono` (`11px`), featuring a `4px` radius, `#111827` background, and `1px solid #1E293B` border. Status pills pair a `6px` semantic dot (emerald, amber, or rose) with concise uppercase or branch-name labels.\n- **Lists (Agent & File Queues):** Compact `32px` row height with `8px` horizontal padding. Active rows highlight with `rgba(56, 189, 248, 0.1)` background and a `2px` `#38BDF8` left indicator bar.\n- **Checkboxes & Radio Buttons:** `14px`–`16px` controls with `1px solid #1E293B` borders on `#0F172A` fill; checked states fill with `#38BDF8` and a `#0F172A` checkmark.\n- **Input Fields & Command Bar:** `#0F172A` recessed background, `1px solid #1E293B` border, `4px` radius, and `#38BDF8` focus ring. Monospace inputs are used for branch filters and CLI arguments.\n- **Cards & Diff Hunks:** `#111827` surface with `1px solid #1E293B` border and `8px` radius. Diff additions use `rgba(16, 185, 129, 0.12)` line highlights; deletions use `rgba(244, 63, 94, 0.12)`.\n- **Approval Countdown Banner:** A sticky `#111827` bar with a `1px` amber (`#F59E0B`) border, displaying a live `SF Mono` countdown timer alongside `Approve` (emerald) and `Deny` (rose) keyboard-shortcut-badged buttons.",
+                      "theme": {
+                        "colorMode": "DARK",
+                        "roundness": "ROUND_FOUR",
+                        "customColor": "#38bdf8",
+                        "namedColors": {
+                          "tertiary_container": "#f59e0b",
+                          "on_tertiary_fixed_variant": "#653e00",
+                          "background": "#0b1326",
+                          "surface_container_high": "#222a3d",
+                          "on_error": "#690005",
+                          "on_error_container": "#ffdad6",
+                          "on_secondary_fixed_variant": "#005236",
+                          "on_tertiary_fixed": "#2a1700",
+                          "secondary_fixed": "#6ffbbe",
+                          "on_tertiary": "#472a00",
+                          "primary_container": "#38bdf8",
+                          "on_primary_fixed": "#001e2c",
+                          "on_secondary_fixed": "#002113",
+                          "on_secondary": "#003824",
+                          "on_primary_container": "#004965",
+                          "surface_container_highest": "#2d3449",
+                          "tertiary": "#ffc174",
+                          "inverse_surface": "#dae2fd",
+                          "secondary_fixed_dim": "#4edea3",
+                          "surface": "#0b1326",
+                          "surface_tint": "#7bd0ff",
+                          "on_tertiary_container": "#613b00",
+                          "on_secondary_container": "#00311f",
+                          "on_background": "#dae2fd",
+                          "primary_fixed": "#c4e7ff",
+                          "on_primary": "#00354a",
+                          "secondary_container": "#00a572",
+                          "surface_container": "#171f33",
+                          "secondary": "#4edea3",
+                          "on_surface_variant": "#bdc8d1",
+                          "on_surface": "#dae2fd",
+                          "outline": "#87929a",
+                          "inverse_on_surface": "#283044",
+                          "primary_fixed_dim": "#7bd0ff",
+                          "tertiary_fixed_dim": "#ffb95f",
+                          "tertiary_fixed": "#ffddb8",
+                          "error_container": "#93000a",
+                          "on_primary_fixed_variant": "#004c69",
+                          "surface_container_low": "#131b2e",
+                          "outline_variant": "#3e484f",
+                          "surface_variant": "#2d3449",
+                          "surface_dim": "#0b1326",
+                          "error": "#ffb4ab",
+                          "primary": "#8ed5ff",
+                          "surface_container_lowest": "#060e20",
+                          "surface_bright": "#31394d",
+                          "inverse_primary": "#00668a"
+                        },
+                        "colorVariant": "FIDELITY",
+                        "overridePrimaryColor": "#38bdf8",
+                        "overrideSecondaryColor": "#10b981",
+                        "overrideTertiaryColor": "#f59e0b",
+                        "overrideNeutralColor": "#0f172a",
+                        "spacingScale": 2,
+                        "typography": {
+                          "body-sm": {
+                            "fontFamily": "SF Pro Text",
+                            "fontSize": "12px",
+                            "fontWeight": "400",
+                            "lineHeight": "16px"
+                          },
+                          "headline-lg": {
+                            "fontFamily": "SF Pro Display",
+                            "fontSize": "24px",
+                            "fontWeight": "600",
+                            "lineHeight": "32px",
+                            "letterSpacing": "-0.02em"
+                          },
+                          "headline-md": {
+                            "fontFamily": "SF Pro Display",
+                            "fontSize": "20px",
+                            "fontWeight": "600",
+                            "lineHeight": "28px",
+                            "letterSpacing": "-0.015em"
+                          },
+                          "title-lg": {
+                            "fontFamily": "SF Pro Text",
+                            "fontSize": "15px",
+                            "fontWeight": "600",
+                            "lineHeight": "22px"
+                          },
+                          "code-md": {
+                            "fontFamily": "SF Mono",
+                            "fontSize": "12px",
+                            "fontWeight": "400",
+                            "lineHeight": "18px"
+                          },
+                          "label-lg": {
+                            "fontFamily": "SF Mono",
+                            "fontSize": "12px",
+                            "fontWeight": "500",
+                            "lineHeight": "16px"
+                          },
+                          "label-md": {
+                            "fontFamily": "SF Mono",
+                            "fontSize": "11px",
+                            "fontWeight": "500",
+                            "lineHeight": "14px",
+                            "letterSpacing": "0.02em"
+                          },
+                          "title-md": {
+                            "fontFamily": "SF Pro Text",
+                            "fontSize": "13px",
+                            "fontWeight": "600",
+                            "lineHeight": "18px"
+                          },
+                          "body-lg": {
+                            "fontFamily": "SF Pro Text",
+                            "fontSize": "14px",
+                            "fontWeight": "400",
+                            "lineHeight": "20px"
+                          },
+                          "headline-sm": {
+                            "fontFamily": "SF Pro Display",
+                            "fontSize": "16px",
+                            "fontWeight": "600",
+                            "lineHeight": "24px",
+                            "letterSpacing": "-0.01em"
+                          },
+                          "body-md": {
+                            "fontFamily": "SF Pro Text",
+                            "fontSize": "13px",
+                            "fontWeight": "400",
+                            "lineHeight": "18px"
+                          }
+                        },
+                        "spacing": {
+                          "margin": "1rem",
+                          "space-xl": "1.5rem",
+                          "space-xs": "0.25rem",
+                          "space-md": "0.75rem",
+                          "gutter": "0.75rem",
+                          "space-sm": "0.5rem",
+                          "space-lg": "1rem"
+                        },
+                        "headlineFontFamily": "SF Pro Display",
+                        "bodyFontFamily": "SF Pro Text",
+                        "labelFontFamily": "SF Mono"
+                      }
+                    },
+                    "version": "1"
+                  }
+                }
+              ],
+              "theme": {}
+            }
+          },
+          {
+            "text": "I've designed the **OneAgent macOS 15 Sequoia** native desktop workbench:\n\n- **Window & Visual System**: Authentic macOS traffic lights (`#FF5F56`, `#FFBD2E`, `#27C93F`), dark slate vibrancy (`#0F172A` / `#111827`), crisp `1px` `#1E293B` hairline borders, `#38BDF8` sky-blue accents, and SF Pro / SF Mono typography.\n- **Left Sidebar (250px)**: Projects (`oneagent`, `demo-app`), parallel threads with agent badges (`Claude Code`, `Codex`, `Kimi CLI`), Git worktree branch pills (`wt/auth-refactor`, `wt/review-module-a`), capability badges (`Enforced by OneAgent` vs `Delegated to CLI`), and the `Approval Inbox` tab with a `(2)` badge.\n- **Center Main Pane**: Streaming multi-agent coding conversation with a collapsible tool-call timeline, syntax-highlighted Markdown code blocks, and an inline non-blocking **Permission Approval Card** (`Allow shell command: go test -race ./internal/...`) featuring a `45s` TTL countdown, primary `Approve` button, and secondary `Deny` button.\n- **Right Collapsible Split Pane**: Side-by-side Git diff with an inline review comment on top, paired with a compact `xterm.js` terminal running `oneagent` daemon logs below."
+          },
+          {
+            "suggestion": "Design the Approval Inbox view"
+          },
+          {
+            "suggestion": "Show the Worktrees management view"
+          },
+          {
+            "suggestion": "Adjust spacing or diff density"
+          }
+        ]
+      }
+    },
+    {
+      "slug": "02-windows11-workbench",
+      "label": "Windows 11 Native Workbench (Mica Chrome + Diff Review + xterm.js Terminal)",
+      "ok": true,
+      "sec": "72.0",
+      "raw": {
+        "projectId": "15858536276887798082",
+        "sessionId": "589835658492907662",
+        "outputComponents": [
+          {
+            "designSystem": {
+              "name": "assets/6cfa8384006f4450938028b912407d24",
+              "designSystem": {
+                "displayName": "OneAgent",
+                "styleGuidelines": "## Brand & Style\n\nThis design system establishes a precision Windows 11 native developer workbench aesthetic for a local-first multi-agent coding environment. The interface is built for software engineers who demand high information density, deterministic clarity, and zero-latency visual feedback when orchestrating parallel AI coding agents, reviewing diffs, and running local test suites.\n\nThe visual language blends **Windows 11 Fluent Design** with **Corporate / Modern** minimalism:\n- **Authentic Mica & Acrylic Chrome:** The outer window frame leverages subtle translucent Mica dark materials to anchor the application in the Windows 11 desktop shell, while inner workspace panes remain opaque and high-contrast for prolonged code reading.\n- **Crisp Structural Hierarchy:** Clean 1px hairline borders, disciplined 8px/4px Fluent corner radii, and restrained elevation separate multi-agent chat threads, file trees, diff viewers, and integrated terminals without visual clutter.\n- **Semantic Precision:** Color is reserved strictly for interactive focus, agent status, and code-diff/test-execution telemetry, ensuring that syntax and structural state remain immediately scannable.\n\n## Layout & Spacing\n\nThis design system uses a **fluid multi-pane workbench grid** anchored by a fixed-width Windows 11 title bar and activity rail, with resizable splitters between the file/agent sidebar, primary diff/editor canvas, and bottom terminal drawer.\n\n- **Compact 4px/8px Rhythm:** Desktop developer tools require high density. Standard component padding uses `space-sm` (`8px`) and `space-md` (`12px`), while tight inline clusters (icon + label, badge groups) use `space-xs` (`4px`).\n- **Pane Gutters & Margins:** Split panes are separated by `gutter` (`8px`) or crisp 1px splitter handles, while outer modal and panel content maintains `margin` (`16px`) breathing room.\n- **Responsive Window Resizing:**\n  - **Wide Desktop (`>= 1280px`):** Full 3-column workbench (Agent/File Sidebar + Primary Diff/Code Canvas + Inspector/Chat) with optional bottom terminal.\n  - **Compact Window (`< 1280px`):** Secondary inspector collapses into a tabbed drawer; sidebar auto-compacts to icon-only rail (`48px`) to preserve horizontal space for code diffs.\n\n## Elevation & Depth\n\nDepth is communicated through **tonal surface layering** and **crisp 1px low-contrast borders**, augmented by subtle Windows 11 Mica translucency on the outer window frame:\n\n- **Base Chrome (Mica Dark):** The outermost window title bar and navigation rail sample the desktop wallpaper subtly through Mica dark material.\n- **Recessed Wells (`#0F172A`):** Code editors, diff viewers, and terminal panes sit slightly darker than the `#111827` canvas to create a focused reading well.\n- **Elevated Panels (`#1E293B`):** Floating command palettes, context menus, and agent status cards step up to `#1E293B` with a crisp `1px` border (`rgba(148, 163, 184, 0.18)`) and a restrained ambient drop shadow (`0 8px 24px rgba(0, 0, 0, 0.45)`) for clear separation.\n\n## Components\n\n- **Buttons:** Primary actions use `#38BDF8` fill with `#0F172A` high-contrast semibold text and `4px` radius. Secondary/ghost buttons use transparent backgrounds with `#1E293B` hover states and `1px` `#334155` borders. Destructive actions use `#F43F5E`.\n- **Chips & Status Badges:** Compact `20px–24px` height pills with `4px` radius. Passing test badges use `#10B981` at 15% opacity background with `#10B981` text; failing/deletion badges use `#F43F5E` at 15% opacity; active agent badges pulse subtly with `#38BDF8`.\n- **Lists & File Trees:** Dense `28px` row height with `8px` horizontal padding. Selected rows feature a `3px` vertical `#38BDF8` Fluent pill indicator on the leading edge and `#1E293B` background.\n- **Checkboxes & Radio Buttons:** `16px` controls with `1px` `#475569` borders in unchecked state, transitioning to `#38BDF8` fill with `#0F172A` checkmark/dot when active.\n- **Input Fields:** `#0F172A` recessed background, `1px` `#334155` border, `4px` radius, and a `2px` `#38BDF8` bottom/outer focus ring on active input.\n- **Cards (Agent & Diff Cards):** `#1E293B` surface, `1px` subtle border, `8px` radius, and `12px` (`space-md`) internal padding. Header rows pair `Segoe UI Variable` titles with `Cascadia Code` branch/file-path metadata.\n- **Diff Viewer & Terminal:** Recessed `#0F172A` surface using `Cascadia Code`. Additions highlight with `rgba(16, 185, 129, 0.14)` line tint and `#10B981` gutter `+` markers; deletions highlight with `rgba(244, 63, 94, 0.14)` line tint and `#F43F5E` gutter `-` markers.",
+                "theme": {
+                  "colorMode": "DARK",
+                  "roundness": "ROUND_FOUR",
+                  "customColor": "#38bdf8",
+                  "namedColors": {
+                    "on_primary_fixed": "#001e2c",
+                    "secondary_container": "#00a572",
+                    "on_surface": "#dce2f7",
+                    "on_tertiary_fixed": "#40000d",
+                    "surface_container_lowest": "#070e1d",
+                    "inverse_surface": "#dce2f7",
+                    "primary": "#8ed5ff",
+                    "primary_fixed_dim": "#7bd0ff",
+                    "secondary": "#4edea3",
+                    "surface_tint": "#7bd0ff",
+                    "on_primary_container": "#004965",
+                    "surface_dim": "#0c1322",
+                    "secondary_fixed_dim": "#4edea3",
+                    "on_secondary_fixed_variant": "#005236",
+                    "surface_container": "#191f2f",
+                    "tertiary_fixed": "#ffdadb",
+                    "primary_container": "#38bdf8",
+                    "background": "#0c1322",
+                    "inverse_on_surface": "#293040",
+                    "on_surface_variant": "#bdc8d1",
+                    "on_tertiary": "#67001b",
+                    "tertiary_fixed_dim": "#ffb2b7",
+                    "on_background": "#dce2f7",
+                    "surface_container_high": "#232a3a",
+                    "on_primary": "#00354a",
+                    "on_error_container": "#ffdad6",
+                    "error_container": "#93000a",
+                    "surface": "#0c1322",
+                    "error": "#ffb4ab",
+                    "outline": "#87929a",
+                    "surface_bright": "#323949",
+                    "surface_container_highest": "#2e3545",
+                    "on_tertiary_container": "#8c0028",
+                    "on_secondary_container": "#00311f",
+                    "outline_variant": "#3e484f",
+                    "surface_container_low": "#141b2b",
+                    "inverse_primary": "#00668a",
+                    "on_secondary_fixed": "#002113",
+                    "surface_variant": "#2e3545",
+                    "primary_fixed": "#c4e7ff",
+                    "tertiary": "#ffbcbf",
+                    "on_error": "#690005",
+                    "on_tertiary_fixed_variant": "#92002a",
+                    "tertiary_container": "#ff929a",
+                    "secondary_fixed": "#6ffbbe",
+                    "on_primary_fixed_variant": "#004c69",
+                    "on_secondary": "#003824"
+                  },
+                  "designMd": "---\nname: OneAgent\ncolors:\n  surface: '#0c1322'\n  surface-dim: '#0c1322'\n  surface-bright: '#323949'\n  surface-container-lowest: '#070e1d'\n  surface-container-low: '#141b2b'\n  surface-container: '#191f2f'\n  surface-container-high: '#232a3a'\n  surface-container-highest: '#2e3545'\n  on-surface: '#dce2f7'\n  on-surface-variant: '#bdc8d1'\n  inverse-surface: '#dce2f7'\n  inverse-on-surface: '#293040'\n  outline: '#87929a'\n  outline-variant: '#3e484f'\n  surface-tint: '#7bd0ff'\n  primary: '#8ed5ff'\n  on-primary: '#00354a'\n  primary-container: '#38bdf8'\n  on-primary-container: '#004965'\n  inverse-primary: '#00668a'\n  secondary: '#4edea3'\n  on-secondary: '#003824'\n  secondary-container: '#00a572'\n  on-secondary-container: '#00311f'\n  tertiary: '#ffbcbf'\n  on-tertiary: '#67001b'\n  tertiary-container: '#ff929a'\n  on-tertiary-container: '#8c0028'\n  error: '#ffb4ab'\n  on-error: '#690005'\n  error-container: '#93000a'\n  on-error-container: '#ffdad6'\n  primary-fixed: '#c4e7ff'\n  primary-fixed-dim: '#7bd0ff'\n  on-primary-fixed: '#001e2c'\n  on-primary-fixed-variant: '#004c69'\n  secondary-fixed: '#6ffbbe'\n  secondary-fixed-dim: '#4edea3'\n  on-secondary-fixed: '#002113'\n  on-secondary-fixed-variant: '#005236'\n  tertiary-fixed: '#ffdadb'\n  tertiary-fixed-dim: '#ffb2b7'\n  on-tertiary-fixed: '#40000d'\n  on-tertiary-fixed-variant: '#92002a'\n  background: '#0c1322'\n  on-background: '#dce2f7'\n  surface-variant: '#2e3545'\ntypography:\n  headline-lg:\n    fontFamily: Segoe UI Variable\n    fontSize: 24px\n    fontWeight: '600'\n    lineHeight: 32px\n    letterSpacing: -0.01em\n  headline-md:\n    fontFamily: Segoe UI Variable\n    fontSize: 18px\n    fontWeight: '600'\n    lineHeight: 24px\n    letterSpacing: -0.005em\n  headline-sm:\n    fontFamily: Segoe UI Variable\n    fontSize: 15px\n    fontWeight: '600'\n    lineHeight: 20px\n  body-lg:\n    fontFamily: Segoe UI Variable\n    fontSize: 14px\n    fontWeight: '400'\n    lineHeight: 20px\n  body-md:\n    fontFamily: Segoe UI Variable\n    fontSize: 13px\n    fontWeight: '400'\n    lineHeight: 18px\n  body-sm:\n    fontFamily: Segoe UI Variable\n    fontSize: 12px\n    fontWeight: '400'\n    lineHeight: 16px\n  label-md:\n    fontFamily: Segoe UI Variable\n    fontSize: 12px\n    fontWeight: '600'\n    lineHeight: 16px\n    letterSpacing: 0.01em\n  label-sm:\n    fontFamily: Segoe UI Variable\n    fontSize: 11px\n    fontWeight: '600'\n    lineHeight: 14px\n    letterSpacing: 0.02em\n  code-md:\n    fontFamily: Cascadia Code\n    fontSize: 13px\n    fontWeight: '400'\n    lineHeight: 20px\n  code-sm:\n    fontFamily: Cascadia Code\n    fontSize: 12px\n    fontWeight: '400'\n    lineHeight: 18px\nrounded:\n  sm: 0.125rem\n  DEFAULT: 0.25rem\n  md: 0.375rem\n  lg: 0.5rem\n  xl: 0.75rem\n  full: 9999px\nspacing:\n  gutter: 0.5rem\n  margin: 1rem\n  space-xs: 0.25rem\n  space-sm: 0.5rem\n  space-md: 0.75rem\n  space-lg: 1rem\n  space-xl: 1.5rem\n---\n\n## Brand & Style\n\nThis design system establishes a precision Windows 11 native developer workbench aesthetic for a local-first multi-agent coding environment. The interface is built for software engineers who demand high information density, deterministic clarity, and zero-latency visual feedback when orchestrating parallel AI coding agents, reviewing diffs, and running local test suites.\n\nThe visual language blends **Windows 11 Fluent Design** with **Corporate / Modern** minimalism:\n- **Authentic Mica & Acrylic Chrome:** The outer window frame leverages subtle translucent Mica dark materials to anchor the application in the Windows 11 desktop shell, while inner workspace panes remain opaque and high-contrast for prolonged code reading.\n- **Crisp Structural Hierarchy:** Clean 1px hairline borders, disciplined 8px/4px Fluent corner radii, and restrained elevation separate multi-agent chat threads, file trees, diff viewers, and integrated terminals without visual clutter.\n- **Semantic Precision:** Color is reserved strictly for interactive focus, agent status, and code-diff/test-execution telemetry, ensuring that syntax and structural state remain immediately scannable.\n\n## Colors\n\nThe palette is engineered for dark-mode developer ergonomics, pairing a deep graphite canvas with elevated slate surfaces and high-clarity semantic accents.\n\n- **Primary (`#38BDF8` — Sky Blue):** Used for active agent indicators, primary action buttons, focus rings, active tab underlines, and selected file/branch states.\n- **Secondary (`#10B981` — Emerald Green):** Reserved for passing test badges, successful agent completions, and unified/split diff additions.\n- **Tertiary (`#F43F5E` — Rose Red):** Reserved for failing test indicators, destructive actions, error states, and diff deletions.\n- **Neutral (`#111827` — Dark Graphite):** The base application canvas. Elevated panels, sidebars, and modal surfaces step up to `#1E293B` (Slate 800) or down to `#0F172A` (Slate 900) for recessed terminal and code-editor wells.\n- **Text & Borders:** Primary text uses `#F8FAFC` for crisp legibility; secondary metadata and inactive labels use `#94A3B8`. Structural 1px borders use `#334155` at subtle opacity (`rgba(148, 163, 184, 0.16)`) to define panes without harshness.\n\n## Typography\n\nThe typographic hierarchy pairs **Segoe UI Variable** for all native Windows 11 chrome, navigation, headings, and prose with **Cascadia Code** for monospace technical content.\n\n- **UI Chrome & Hierarchy:** `Segoe UI Variable` leverages optical sizing and tight, balanced line heights (`18px–24px`) to keep multi-pane toolbars, agent cards, and settings dialogs compact and legible.\n- **Monospace Precision:** `Cascadia Code` is used exclusively for code diffs, inline file paths, git branch names, commit hashes, and integrated terminal output. Ligatures may be enabled in the code editor and diff viewer, while remaining disabled in raw terminal logs for character-exact clarity.\n- **Desktop-First Scale:** Because this is a native Windows 11 desktop application, all type roles are tuned for 100%–150% DPI desktop monitors rather than mobile viewports.\n\n## Layout & Spacing\n\nThis design system uses a **fluid multi-pane workbench grid** anchored by a fixed-width Windows 11 title bar and activity rail, with resizable splitters between the file/agent sidebar, primary diff/editor canvas, and bottom terminal drawer.\n\n- **Compact 4px/8px Rhythm:** Desktop developer tools require high density. Standard component padding uses `space-sm` (`8px`) and `space-md` (`12px`), while tight inline clusters (icon + label, badge groups) use `space-xs` (`4px`).\n- **Pane Gutters & Margins:** Split panes are separated by `gutter` (`8px`) or crisp 1px splitter handles, while outer modal and panel content maintains `margin` (`16px`) breathing room.\n- **Responsive Window Resizing:**\n  - **Wide Desktop (`>= 1280px`):** Full 3-column workbench (Agent/File Sidebar + Primary Diff/Code Canvas + Inspector/Chat) with optional bottom terminal.\n  - **Compact Window (`< 1280px`):** Secondary inspector collapses into a tabbed drawer; sidebar auto-compacts to icon-only rail (`48px`) to preserve horizontal space for code diffs.\n\n## Elevation & Depth\n\nDepth is communicated through **tonal surface layering** and **crisp 1px low-contrast borders**, augmented by subtle Windows 11 Mica translucency on the outer window frame:\n\n- **Base Chrome (Mica Dark):** The outermost window title bar and navigation rail sample the desktop wallpaper subtly through Mica dark material.\n- **Recessed Wells (`#0F172A`):** Code editors, diff viewers, and terminal panes sit slightly darker than the `#111827` canvas to create a focused reading well.\n- **Elevated Panels (`#1E293B`):** Floating command palettes, context menus, and agent status cards step up to `#1E293B` with a crisp `1px` border (`rgba(148, 163, 184, 0.18)`) and a restrained ambient drop shadow (`0 8px 24px rgba(0, 0, 0, 0.45)`) for clear separation.\n\n## Shapes\n\nThe shape language follows **Windows 11 Fluent Design** soft-corner geometry (`roundedness: 1`):\n\n- **Controls & Inputs (`0.25rem` / `4px`):** Buttons, text inputs, checkboxes, and compact status chips use `4px` corners for a crisp, technical feel.\n- **Panels & Cards (`0.5rem` / `8px`):** Agent task cards, split-pane containers, and dropdown menus use `rounded-lg` (`8px`) to match native Windows 11 window and flyout geometry.\n- **Modals & Command Palette (`0.75rem` / `12px`):** Top-level dialogs and the global command palette use `rounded-xl` (`12px`).\n\n## Components\n\n- **Buttons:** Primary actions use `#38BDF8` fill with `#0F172A` high-contrast semibold text and `4px` radius. Secondary/ghost buttons use transparent backgrounds with `#1E293B` hover states and `1px` `#334155` borders. Destructive actions use `#F43F5E`.\n- **Chips & Status Badges:** Compact `20px–24px` height pills with `4px` radius. Passing test badges use `#10B981` at 15% opacity background with `#10B981` text; failing/deletion badges use `#F43F5E` at 15% opacity; active agent badges pulse subtly with `#38BDF8`.\n- **Lists & File Trees:** Dense `28px` row height with `8px` horizontal padding. Selected rows feature a `3px` vertical `#38BDF8` Fluent pill indicator on the leading edge and `#1E293B` background.\n- **Checkboxes & Radio Buttons:** `16px` controls with `1px` `#475569` borders in unchecked state, transitioning to `#38BDF8` fill with `#0F172A` checkmark/dot when active.\n- **Input Fields:** `#0F172A` recessed background, `1px` `#334155` border, `4px` radius, and a `2px` `#38BDF8` bottom/outer focus ring on active input.\n- **Cards (Agent & Diff Cards):** `#1E293B` surface, `1px` subtle border, `8px` radius, and `12px` (`space-md`) internal padding. Header rows pair `Segoe UI Variable` titles with `Cascadia Code` branch/file-path metadata.\n- **Diff Viewer & Terminal:** Recessed `#0F172A` surface using `Cascadia Code`. Additions highlight with `rgba(16, 185, 129, 0.14)` line tint and `#10B981` gutter `+` markers; deletions highlight with `rgba(244, 63, 94, 0.14)` line tint and `#F43F5E` gutter `-` markers.",
+                  "colorVariant": "FIDELITY",
+                  "overridePrimaryColor": "#38bdf8",
+                  "overrideSecondaryColor": "#10b981",
+                  "overrideTertiaryColor": "#f43f5e",
+                  "overrideNeutralColor": "#111827",
+                  "spacingScale": 2,
+                  "typography": {
+                    "headline-md": {
+                      "fontFamily": "Segoe UI Variable",
+                      "fontSize": "18px",
+                      "fontWeight": "600",
+                      "lineHeight": "24px",
+                      "letterSpacing": "-0.005em"
+                    },
+                    "code-sm": {
+                      "fontFamily": "Cascadia Code",
+                      "fontSize": "12px",
+                      "fontWeight": "400",
+                      "lineHeight": "18px"
+                    },
+                    "body-lg": {
+                      "fontFamily": "Segoe UI Variable",
+                      "fontSize": "14px",
+                      "fontWeight": "400",
+                      "lineHeight": "20px"
+                    },
+                    "body-sm": {
+                      "fontFamily": "Segoe UI Variable",
+                      "fontSize": "12px",
+                      "fontWeight": "400",
+                      "lineHeight": "16px"
+                    },
+                    "code-md": {
+                      "fontFamily": "Cascadia Code",
+                      "fontSize": "13px",
+                      "fontWeight": "400",
+                      "lineHeight": "20px"
+                    },
+                    "label-sm": {
+                      "fontFamily": "Segoe UI Variable",
+                      "fontSize": "11px",
+                      "fontWeight": "600",
+                      "lineHeight": "14px",
+                      "letterSpacing": "0.02em"
+                    },
+                    "label-md": {
+                      "fontFamily": "Segoe UI Variable",
+                      "fontSize": "12px",
+                      "fontWeight": "600",
+                      "lineHeight": "16px",
+                      "letterSpacing": "0.01em"
+                    },
+                    "headline-sm": {
+                      "fontFamily": "Segoe UI Variable",
+                      "fontSize": "15px",
+                      "fontWeight": "600",
+                      "lineHeight": "20px"
+                    },
+                    "body-md": {
+                      "fontFamily": "Segoe UI Variable",
+                      "fontSize": "13px",
+                      "fontWeight": "400",
+                      "lineHeight": "18px"
+                    },
+                    "headline-lg": {
+                      "fontFamily": "Segoe UI Variable",
+                      "fontSize": "24px",
+                      "fontWeight": "600",
+                      "lineHeight": "32px",
+                      "letterSpacing": "-0.01em"
+                    }
+                  },
+                  "spacing": {
+                    "space-md": "0.75rem",
+                    "space-sm": "0.5rem",
+                    "space-xs": "0.25rem",
+                    "space-lg": "1rem",
+                    "gutter": "0.5rem",
+                    "margin": "1rem",
+                    "space-xl": "1.5rem"
+                  },
+                  "headlineFontFamily": "Segoe UI Variable",
+                  "bodyFontFamily": "Segoe UI Variable",
+                  "labelFontFamily": "Segoe UI Variable"
+                }
+              },
+              "version": "1"
+            }
+          },
+          {
+            "design": {
+              "screens": [
+                {
+                  "screenshot": {
+                    "name": "projects/15858536276887798082/files/1f6816f907964584bcb2b008fb8986a6",
+                    "downloadUrl": "https://stitch.googleapis.com/v1/projects/15858536276887798082/files/1f6816f907964584bcb2b008fb8986a6:download"
+                  },
+                  "htmlCode": {
+                    "name": "projects/15858536276887798082/files/742c906ff6294dfeafe52d9e9f8d33eb",
+                    "downloadUrl": "https://stitch.googleapis.com/v1/projects/15858536276887798082/files/742c906ff6294dfeafe52d9e9f8d33eb:download",
+                    "mimeType": "text/html"
+                  },
+                  "id": "c39cb65878ab4704a9e29f6db9d9d9c0",
+                  "generatedBy": "figaro_agent",
+                  "width": "2560",
+                  "height": "2048",
+                  "title": "OneAgent — Windows 11 Desktop Workbench",
+                  "prompt": "Windows 11 native desktop application UI for OneAgent, a local-first multi-agent coding workbench.\n\nWindow Chrome & Aesthetic:\n- Authentic Windows 11 Mica dark window chrome with subtle Fluent Design rounded corners, crisp 1px borders, dark graphite surface (#111827), and sky-blue accent (#38BDF8).\n- Top titlebar with OneAgent app icon + title on the left, and authentic Windows 11 top-right minimize, maximize, and close window control buttons.\n- Typography: Segoe UI Variable for UI chrome and Cascadia Code for code, branch names, and terminal output.\n\nLeft Sidebar (shared webview-ui interior):\n- Projects section (e.g., \"oneagent-core\", \"webview-ui\").\n- Parallel Agent Threads section showing active/parallel agents: \"Claude Code\", \"Codex\", and \"Kimi CLI\" with status indicators.\n- Git worktree pills (e.g., \"wt/worktree-mutex\" active, \"wt/pty-resize\", \"main\").\n\nMain Workspace (Code Diff Review & Terminal Verification):\n- Top Diff Header: Shows branch \"wt/worktree-mutex\" in Cascadia Code, diff stats \"+142 -28\" (green/red), and primary action buttons \"Merge Worktree\" (sky-blue accent) and \"Cleanup\" (subtle secondary).\n- Split Git Diff Viewer: Clean syntax-highlighted side-by-side (split) Git Diff for a Go file (e.g., internal/orchestrator/worktree.go) showing mutex locking changes, line numbers, red/green diff highlighting, and an anchored inline review comment thread attached to a changed line.\n- Bottom Resizable Integrated Terminal (xterm.js): Separated by a crisp 1px resize handle. Header bar with \"Terminal\" tab, active PTY indicator (green dot + \"PTY Active\"), and shell info. Terminal body running \"go test -race ./internal/orchestrator/...\" with realistic green \"PASS\" output and timing.",
+                  "name": "projects/15858536276887798082/screens/c39cb65878ab4704a9e29f6db9d9d9c0",
+                  "theme": {
+                    "colorMode": "DARK",
+                    "roundness": "ROUND_FOUR",
+                    "customColor": "#38bdf8",
+                    "namedColors": {
+                      "secondary": "#4edea3",
+                      "on_secondary_fixed_variant": "#005236",
+                      "background": "#0c1322",
+                      "surface_bright": "#323949",
+                      "on_tertiary_container": "#8c0028",
+                      "primary": "#8ed5ff",
+                      "on_background": "#dce2f7",
+                      "error": "#ffb4ab",
+                      "on_secondary_fixed": "#002113",
+                      "surface_dim": "#0c1322",
+                      "inverse_on_surface": "#293040",
+                      "on_surface": "#dce2f7",
+                      "surface": "#0c1322",
+                      "on_primary": "#00354a",
+                      "inverse_primary": "#00668a",
+                      "secondary_container": "#00a572",
+                      "tertiary_container": "#ff929a",
+                      "surface_container_low": "#141b2b",
+                      "inverse_surface": "#dce2f7",
+                      "surface_variant": "#2e3545",
+                      "tertiary_fixed": "#ffdadb",
+                      "on_secondary_container": "#00311f",
+                      "on_primary_fixed": "#001e2c",
+                      "surface_container": "#191f2f",
+                      "on_secondary": "#003824",
+                      "primary_fixed_dim": "#7bd0ff",
+                      "on_tertiary": "#67001b",
+                      "secondary_fixed": "#6ffbbe",
+                      "tertiary_fixed_dim": "#ffb2b7",
+                      "surface_container_lowest": "#070e1d",
+                      "surface_container_high": "#232a3a",
+                      "on_primary_container": "#004965",
+                      "on_tertiary_fixed_variant": "#92002a",
+                      "error_container": "#93000a",
+                      "on_tertiary_fixed": "#40000d",
+                      "secondary_fixed_dim": "#4edea3",
+                      "on_error_container": "#ffdad6",
+                      "on_primary_fixed_variant": "#004c69",
+                      "on_error": "#690005",
+                      "primary_fixed": "#c4e7ff",
+                      "surface_container_highest": "#2e3545",
+                      "tertiary": "#ffbcbf",
+                      "surface_tint": "#7bd0ff",
+                      "outline_variant": "#3e484f",
+                      "on_surface_variant": "#bdc8d1",
+                      "primary_container": "#38bdf8",
+                      "outline": "#87929a"
+                    },
+                    "colorVariant": "FIDELITY",
+                    "overridePrimaryColor": "#38bdf8",
+                    "overrideSecondaryColor": "#10b981",
+                    "overrideTertiaryColor": "#f43f5e",
+                    "overrideNeutralColor": "#111827",
+                    "spacingScale": 2,
+                    "typography": {
+                      "label-md": {
+                        "fontFamily": "Segoe UI Variable",
+                        "fontSize": "12px",
+                        "fontWeight": "600",
+                        "lineHeight": "16px",
+                        "letterSpacing": "0.01em"
+                      },
+                      "headline-md": {
+                        "fontFamily": "Segoe UI Variable",
+                        "fontSize": "18px",
+                        "fontWeight": "600",
+                        "lineHeight": "24px",
+                        "letterSpacing": "-0.005em"
+                      },
+                      "label-sm": {
+                        "fontFamily": "Segoe UI Variable",
+                        "fontSize": "11px",
+                        "fontWeight": "600",
+                        "lineHeight": "14px",
+                        "letterSpacing": "0.02em"
+                      },
+                      "body-lg": {
+                        "fontFamily": "Segoe UI Variable",
+                        "fontSize": "14px",
+                        "fontWeight": "400",
+                        "lineHeight": "20px"
+                      },
+                      "headline-sm": {
+                        "fontFamily": "Segoe UI Variable",
+                        "fontSize": "15px",
+                        "fontWeight": "600",
+                        "lineHeight": "20px"
+                      },
+                      "code-md": {
+                        "fontFamily": "Cascadia Code",
+                        "fontSize": "13px",
+                        "fontWeight": "400",
+                        "lineHeight": "20px"
+                      },
+                      "body-sm": {
+                        "fontFamily": "Segoe UI Variable",
+                        "fontSize": "12px",
+                        "fontWeight": "400",
+                        "lineHeight": "16px"
+                      },
+                      "body-md": {
+                        "fontFamily": "Segoe UI Variable",
+                        "fontSize": "13px",
+                        "fontWeight": "400",
+                        "lineHeight": "18px"
+                      },
+                      "headline-lg": {
+                        "fontFamily": "Segoe UI Variable",
+                        "fontSize": "24px",
+                        "fontWeight": "600",
+                        "lineHeight": "32px",
+                        "letterSpacing": "-0.01em"
+                      },
+                      "code-sm": {
+                        "fontFamily": "Cascadia Code",
+                        "fontSize": "12px",
+                        "fontWeight": "400",
+                        "lineHeight": "18px"
+                      }
+                    },
+                    "spacing": {
+                      "space-sm": "0.5rem",
+                      "space-xs": "0.25rem",
+                      "space-xl": "1.5rem",
+                      "space-lg": "1rem",
+                      "space-md": "0.75rem",
+                      "margin": "1rem",
+                      "gutter": "0.5rem"
+                    },
+                    "headlineFontFamily": "Segoe UI Variable",
+                    "bodyFontFamily": "Segoe UI Variable",
+                    "labelFontFamily": "Segoe UI Variable"
+                  },
+                  "deviceType": "DESKTOP",
+                  "screenType": "DESIGN",
+                  "screenMetadata": {
+                    "agentType": "PRO_AGENT",
+                    "status": "COMPLETE"
+                  },
+                  "designSystem": {
+                    "name": "assets/6cfa8384006f4450938028b912407d24",
+                    "designSystem": {
+                      "displayName": "OneAgent",
+                      "styleGuidelines": "## Brand & Style\n\nThis design system establishes a precision Windows 11 native developer workbench aesthetic for a local-first multi-agent coding environment. The interface is built for software engineers who demand high information density, deterministic clarity, and zero-latency visual feedback when orchestrating parallel AI coding agents, reviewing diffs, and running local test suites.\n\nThe visual language blends **Windows 11 Fluent Design** with **Corporate / Modern** minimalism:\n- **Authentic Mica & Acrylic Chrome:** The outer window frame leverages subtle translucent Mica dark materials to anchor the application in the Windows 11 desktop shell, while inner workspace panes remain opaque and high-contrast for prolonged code reading.\n- **Crisp Structural Hierarchy:** Clean 1px hairline borders, disciplined 8px/4px Fluent corner radii, and restrained elevation separate multi-agent chat threads, file trees, diff viewers, and integrated terminals without visual clutter.\n- **Semantic Precision:** Color is reserved strictly for interactive focus, agent status, and code-diff/test-execution telemetry, ensuring that syntax and structural state remain immediately scannable.\n\n## Layout & Spacing\n\nThis design system uses a **fluid multi-pane workbench grid** anchored by a fixed-width Windows 11 title bar and activity rail, with resizable splitters between the file/agent sidebar, primary diff/editor canvas, and bottom terminal drawer.\n\n- **Compact 4px/8px Rhythm:** Desktop developer tools require high density. Standard component padding uses `space-sm` (`8px`) and `space-md` (`12px`), while tight inline clusters (icon + label, badge groups) use `space-xs` (`4px`).\n- **Pane Gutters & Margins:** Split panes are separated by `gutter` (`8px`) or crisp 1px splitter handles, while outer modal and panel content maintains `margin` (`16px`) breathing room.\n- **Responsive Window Resizing:**\n  - **Wide Desktop (`>= 1280px`):** Full 3-column workbench (Agent/File Sidebar + Primary Diff/Code Canvas + Inspector/Chat) with optional bottom terminal.\n  - **Compact Window (`< 1280px`):** Secondary inspector collapses into a tabbed drawer; sidebar auto-compacts to icon-only rail (`48px`) to preserve horizontal space for code diffs.\n\n## Elevation & Depth\n\nDepth is communicated through **tonal surface layering** and **crisp 1px low-contrast borders**, augmented by subtle Windows 11 Mica translucency on the outer window frame:\n\n- **Base Chrome (Mica Dark):** The outermost window title bar and navigation rail sample the desktop wallpaper subtly through Mica dark material.\n- **Recessed Wells (`#0F172A`):** Code editors, diff viewers, and terminal panes sit slightly darker than the `#111827` canvas to create a focused reading well.\n- **Elevated Panels (`#1E293B`):** Floating command palettes, context menus, and agent status cards step up to `#1E293B` with a crisp `1px` border (`rgba(148, 163, 184, 0.18)`) and a restrained ambient drop shadow (`0 8px 24px rgba(0, 0, 0, 0.45)`) for clear separation.\n\n## Components\n\n- **Buttons:** Primary actions use `#38BDF8` fill with `#0F172A` high-contrast semibold text and `4px` radius. Secondary/ghost buttons use transparent backgrounds with `#1E293B` hover states and `1px` `#334155` borders. Destructive actions use `#F43F5E`.\n- **Chips & Status Badges:** Compact `20px–24px` height pills with `4px` radius. Passing test badges use `#10B981` at 15% opacity background with `#10B981` text; failing/deletion badges use `#F43F5E` at 15% opacity; active agent badges pulse subtly with `#38BDF8`.\n- **Lists & File Trees:** Dense `28px` row height with `8px` horizontal padding. Selected rows feature a `3px` vertical `#38BDF8` Fluent pill indicator on the leading edge and `#1E293B` background.\n- **Checkboxes & Radio Buttons:** `16px` controls with `1px` `#475569` borders in unchecked state, transitioning to `#38BDF8` fill with `#0F172A` checkmark/dot when active.\n- **Input Fields:** `#0F172A` recessed background, `1px` `#334155` border, `4px` radius, and a `2px` `#38BDF8` bottom/outer focus ring on active input.\n- **Cards (Agent & Diff Cards):** `#1E293B` surface, `1px` subtle border, `8px` radius, and `12px` (`space-md`) internal padding. Header rows pair `Segoe UI Variable` titles with `Cascadia Code` branch/file-path metadata.\n- **Diff Viewer & Terminal:** Recessed `#0F172A` surface using `Cascadia Code`. Additions highlight with `rgba(16, 185, 129, 0.14)` line tint and `#10B981` gutter `+` markers; deletions highlight with `rgba(244, 63, 94, 0.14)` line tint and `#F43F5E` gutter `-` markers.",
+                      "theme": {
+                        "colorMode": "DARK",
+                        "roundness": "ROUND_FOUR",
+                        "customColor": "#38bdf8",
+                        "namedColors": {
+                          "primary_container": "#38bdf8",
+                          "secondary_container": "#00a572",
+                          "inverse_on_surface": "#293040",
+                          "inverse_primary": "#00668a",
+                          "on_tertiary": "#67001b",
+                          "primary_fixed_dim": "#7bd0ff",
+                          "error": "#ffb4ab",
+                          "surface_container_highest": "#2e3545",
+                          "on_secondary_fixed": "#002113",
+                          "on_primary_fixed": "#001e2c",
+                          "surface_tint": "#7bd0ff",
+                          "on_primary_container": "#004965",
+                          "primary": "#8ed5ff",
+                          "tertiary_container": "#ff929a",
+                          "tertiary_fixed": "#ffdadb",
+                          "on_surface": "#dce2f7",
+                          "secondary": "#4edea3",
+                          "secondary_fixed_dim": "#4edea3",
+                          "surface_container_lowest": "#070e1d",
+                          "on_secondary_fixed_variant": "#005236",
+                          "on_background": "#dce2f7",
+                          "inverse_surface": "#dce2f7",
+                          "error_container": "#93000a",
+                          "on_secondary": "#003824",
+                          "primary_fixed": "#c4e7ff",
+                          "surface_variant": "#2e3545",
+                          "on_error": "#690005",
+                          "on_secondary_container": "#00311f",
+                          "surface_dim": "#0c1322",
+                          "on_error_container": "#ffdad6",
+                          "surface_container_low": "#141b2b",
+                          "tertiary_fixed_dim": "#ffb2b7",
+                          "on_tertiary_container": "#8c0028",
+                          "surface_container_high": "#232a3a",
+                          "surface_bright": "#323949",
+                          "tertiary": "#ffbcbf",
+                          "on_primary_fixed_variant": "#004c69",
+                          "surface_container": "#191f2f",
+                          "outline": "#87929a",
+                          "on_primary": "#00354a",
+                          "on_tertiary_fixed": "#40000d",
+                          "outline_variant": "#3e484f",
+                          "on_surface_variant": "#bdc8d1",
+                          "on_tertiary_fixed_variant": "#92002a",
+                          "surface": "#0c1322",
+                          "background": "#0c1322",
+                          "secondary_fixed": "#6ffbbe"
+                        },
+                        "colorVariant": "FIDELITY",
+                        "overridePrimaryColor": "#38bdf8",
+                        "overrideSecondaryColor": "#10b981",
+                        "overrideTertiaryColor": "#f43f5e",
+                        "overrideNeutralColor": "#111827",
+                        "spacingScale": 2,
+                        "typography": {
+                          "label-sm": {
+                            "fontFamily": "Segoe UI Variable",
+                            "fontSize": "11px",
+                            "fontWeight": "600",
+                            "lineHeight": "14px",
+                            "letterSpacing": "0.02em"
+                          },
+                          "body-lg": {
+                            "fontFamily": "Segoe UI Variable",
+                            "fontSize": "14px",
+                            "fontWeight": "400",
+                            "lineHeight": "20px"
+                          },
+                          "headline-lg": {
+                            "fontFamily": "Segoe UI Variable",
+                            "fontSize": "24px",
+                            "fontWeight": "600",
+                            "lineHeight": "32px",
+                            "letterSpacing": "-0.01em"
+                          },
+                          "label-md": {
+                            "fontFamily": "Segoe UI Variable",
+                            "fontSize": "12px",
+                            "fontWeight": "600",
+                            "lineHeight": "16px",
+                            "letterSpacing": "0.01em"
+                          },
+                          "code-sm": {
+                            "fontFamily": "Cascadia Code",
+                            "fontSize": "12px",
+                            "fontWeight": "400",
+                            "lineHeight": "18px"
+                          },
+                          "headline-sm": {
+                            "fontFamily": "Segoe UI Variable",
+                            "fontSize": "15px",
+                            "fontWeight": "600",
+                            "lineHeight": "20px"
+                          },
+                          "body-sm": {
+                            "fontFamily": "Segoe UI Variable",
+                            "fontSize": "12px",
+                            "fontWeight": "400",
+                            "lineHeight": "16px"
+                          },
+                          "headline-md": {
+                            "fontFamily": "Segoe UI Variable",
+                            "fontSize": "18px",
+                            "fontWeight": "600",
+                            "lineHeight": "24px",
+                            "letterSpacing": "-0.005em"
+                          },
+                          "body-md": {
+                            "fontFamily": "Segoe UI Variable",
+                            "fontSize": "13px",
+                            "fontWeight": "400",
+                            "lineHeight": "18px"
+                          },
+                          "code-md": {
+                            "fontFamily": "Cascadia Code",
+                            "fontSize": "13px",
+                            "fontWeight": "400",
+                            "lineHeight": "20px"
+                          }
+                        },
+                        "spacing": {
+                          "space-md": "0.75rem",
+                          "space-lg": "1rem",
+                          "gutter": "0.5rem",
+                          "space-xl": "1.5rem",
+                          "space-sm": "0.5rem",
+                          "margin": "1rem",
+                          "space-xs": "0.25rem"
+                        },
+                        "headlineFontFamily": "Segoe UI Variable",
+                        "bodyFontFamily": "Segoe UI Variable",
+                        "labelFontFamily": "Segoe UI Variable"
+                      }
+                    },
+                    "version": "1"
+                  }
+                }
+              ],
+              "theme": {}
+            }
+          },
+          {
+            "text": "I've designed the **OneAgent — Windows 11 Desktop Workbench** (`OneAgent — Windows 11 Desktop Workbench`) with a matching Fluent Design system (`[Design_System]`).\n\n### Key Design Highlights\n- **Windows 11 Native Chrome:** Authentic Mica dark titlebar with top-right minimize, maximize, and close controls, subtle Fluent rounded corners, crisp 1px borders, and a dark graphite surface (`#111827`) paired with sky-blue (`#38BDF8`) accents.\n- **Shared `webview-ui` Sidebar:** Displays **Projects**, parallel **Agent Threads** (*Claude Code*, *Codex*, *Kimi CLI*) with live status indicators, and **Git Worktree** pills (`wt/worktree-mutex` active).\n- **Code Diff Review Workspace:** Top diff header for `wt/worktree-mutex` with `+142 -28` stats and **Merge Worktree** / **Cleanup** actions, above a syntax-highlighted split Git diff (`internal/orchestrator/worktree.go`) featuring an anchored inline review comment thread.\n- **Integrated xterm.js Terminal:** Resizable bottom pane with an active **PTY Active** indicator running `go test -race ./internal/orchestrator/...` and green `PASS` output in Cascadia Code."
+          },
+          {
+            "suggestion": "Show the macOS counterpart for comparison"
+          },
+          {
+            "suggestion": "Add a multi-file diff tree on the right"
+          },
+          {
+            "suggestion": "Switch to a light mode Fluent theme"
+          }
+        ]
+      }
+    },
+    {
+      "slug": "03-linux-gtk4-workbench",
+      "label": "Linux GNOME 47 GTK4 libadwaita Workbench (Approval Inbox + Trace DAG)",
+      "ok": true,
+      "sec": "48.9",
+      "raw": {
+        "projectId": "15858536276887798082",
+        "sessionId": "2314243882479094987",
+        "outputComponents": [
+          {
+            "design": {
+              "screens": [
+                {
+                  "screenshot": {
+                    "name": "projects/15858536276887798082/files/98e80ac7ed53447bbc3df2a800d180b2",
+                    "downloadUrl": "https://stitch.googleapis.com/v1/projects/15858536276887798082/files/98e80ac7ed53447bbc3df2a800d180b2:download"
+                  },
+                  "htmlCode": {
+                    "name": "projects/15858536276887798082/files/ab6e5f9933f547c5b067266e5f425591",
+                    "downloadUrl": "https://stitch.googleapis.com/v1/projects/15858536276887798082/files/ab6e5f9933f547c5b067266e5f425591:download",
+                    "mimeType": "text/html"
+                  },
+                  "id": "99f40d216f1448d19ff949979ad791eb",
+                  "generatedBy": "figaro_agent",
+                  "width": "2560",
+                  "height": "2048",
+                  "title": "OneAgent — GNOME 47 Linux Workbench",
+                  "prompt": "Linux GNOME 47 GTK4 libadwaita native desktop application UI for OneAgent, a local-first multi-agent coding workbench.\n\nWindow & Chrome:\n- Authentic libadwaita dark headerbar (#1E1E24) with flat pill controls, subtle 1px bottom border, centered title \"OneAgent — Approvals & Diagnostics\", and a single circular close button (×) on the top-right (no minimize/maximize buttons, authentic GNOME 47 style).\n- Typography: Inter for UI labels and JetBrains Mono for code, trace IDs, paths, and commands.\n- Color palette: dark charcoal workspace (#111318), elevated card surfaces (#181B22 / #1E222B), sky-blue (#38BDF8) and emerald (#10B981) accents, amber/coral for pending/TTL warnings.\n\nLeft Sidebar:\n- Shared webview-ui interior:\n  - Header: OneAgent / Local Workbench\n  - Primary nav items: Projects, Threads, and \"Approvals (3)\" actively selected with sky-blue accent.\n  - PROJECTS section: oneagent (3 active), demo-app (idle).\n  - PARALLEL THREADS section: Claude Code (waiting), Codex (running), Kimi CLI (idle).\n  - Footer: Settings.\n\nMain Workspace — Asynchronous Approval Inbox & Diagnostics DAG:\n1. Top Section: Pending Fail-Closed Permission Requests\n   - Header with \"Asynchronous Approval Inbox\" title, \"Fail-Closed Policy\" badge, and filter pills (All 3, Local Worktrees 2, Remote SSH 1).\n   - Card 1 (Highlighted / Priority): SSH Remote MCP Dispatch\n     - Command: `ssh host oneagent mcp-stdio`\n     - Metadata badges: `trace_id: 4bf92f3577b34da6`, `depth: 1/2`, `SSH Remote MCP`\n     - Target path check: `✓ /srv/oneagent/repos/core` (verified)\n     - 38s TTL countdown progress bar (e.g. 38s remaining, amber/sky-blue bar)\n     - Action buttons: \"Deny\" (flat secondary) and \"Approve\" (emerald/sky-blue primary).\n   - Card 2 & Card 3 (Compact pending cards from local worktrees):\n     - Local worktree `wt/auth-refactor`: `go test -race ./internal/auth/...` with `trace_id`, `depth: 1/2`, target path check, TTL bar, Approve / Deny buttons.\n     - Local worktree `wt/review-module-a`: `git diff --staged` or `ast-grep` check with `trace_id`, `depth: 2/2`, Approve / Deny buttons.\n\n2. Bottom Section: W3C Trace Orchestration DAG\n   - Clean, structured W3C trace orchestration DAG panel:\n   - Visualizing flow from left to right:\n     - Node 1: `Root Prompt` (User / Orchestrator, traceparent)\n     - Branches into parallel sub-agent runs:\n       - Node 2a: `Claude Code` (wt/auth-refactor, 142ms, waiting on approval)\n       - Node 2b: `Codex` (wt/review-module-a, 89ms, running)\n     - Converges/leads to:\n       - Node 3: `Isolated Sandboxed HTML Preview` badge (emerald verified shield/lock icon, \"Sandboxed · No Network\").\n   - Clean, native Linux GNOME workstation aesthetic with crisp borders and high-contrast monospace telemetry.",
+                  "name": "projects/15858536276887798082/screens/99f40d216f1448d19ff949979ad791eb",
+                  "theme": {
+                    "colorMode": "DARK",
+                    "roundness": "ROUND_FOUR",
+                    "customColor": "#38bdf8",
+                    "namedColors": {
+                      "on_tertiary_fixed": "#2a1700",
+                      "on_tertiary_container": "#613b00",
+                      "surface_container_lowest": "#060e20",
+                      "on_tertiary": "#472a00",
+                      "secondary": "#4edea3",
+                      "surface": "#0b1326",
+                      "primary_container": "#38bdf8",
+                      "tertiary": "#ffc174",
+                      "on_primary_container": "#004965",
+                      "surface_dim": "#0b1326",
+                      "surface_container_high": "#222a3d",
+                      "on_background": "#dae2fd",
+                      "inverse_on_surface": "#283044",
+                      "on_tertiary_fixed_variant": "#653e00",
+                      "background": "#0b1326",
+                      "tertiary_fixed_dim": "#ffb95f",
+                      "on_secondary_fixed_variant": "#005236",
+                      "surface_container_highest": "#2d3449",
+                      "on_surface_variant": "#bdc8d1",
+                      "on_surface": "#dae2fd",
+                      "outline_variant": "#3e484f",
+                      "tertiary_fixed": "#ffddb8",
+                      "error_container": "#93000a",
+                      "on_error_container": "#ffdad6",
+                      "surface_container": "#171f33",
+                      "surface_variant": "#2d3449",
+                      "inverse_surface": "#dae2fd",
+                      "on_primary_fixed_variant": "#004c69",
+                      "on_primary": "#00354a",
+                      "on_secondary_container": "#00311f",
+                      "outline": "#87929a",
+                      "on_secondary_fixed": "#002113",
+                      "on_secondary": "#003824",
+                      "inverse_primary": "#00668a",
+                      "secondary_fixed_dim": "#4edea3",
+                      "surface_tint": "#7bd0ff",
+                      "on_error": "#690005",
+                      "secondary_container": "#00a572",
+                      "primary": "#8ed5ff",
+                      "primary_fixed": "#c4e7ff",
+                      "tertiary_container": "#f59e0b",
+                      "on_primary_fixed": "#001e2c",
+                      "error": "#ffb4ab",
+                      "secondary_fixed": "#6ffbbe",
+                      "primary_fixed_dim": "#7bd0ff",
+                      "surface_bright": "#31394d",
+                      "surface_container_low": "#131b2e"
+                    },
+                    "colorVariant": "FIDELITY",
+                    "overridePrimaryColor": "#38bdf8",
+                    "overrideSecondaryColor": "#10b981",
+                    "overrideTertiaryColor": "#f59e0b",
+                    "overrideNeutralColor": "#0f172a",
+                    "spacingScale": 2,
+                    "typography": {
+                      "headline-lg": {
+                        "fontFamily": "SF Pro Display",
+                        "fontSize": "24px",
+                        "fontWeight": "600",
+                        "lineHeight": "32px",
+                        "letterSpacing": "-0.02em"
+                      },
+                      "body-lg": {
+                        "fontFamily": "SF Pro Text",
+                        "fontSize": "14px",
+                        "fontWeight": "400",
+                        "lineHeight": "20px"
+                      },
+                      "title-md": {
+                        "fontFamily": "SF Pro Text",
+                        "fontSize": "13px",
+                        "fontWeight": "600",
+                        "lineHeight": "18px"
+                      },
+                      "body-sm": {
+                        "fontFamily": "SF Pro Text",
+                        "fontSize": "12px",
+                        "fontWeight": "400",
+                        "lineHeight": "16px"
+                      },
+                      "headline-md": {
+                        "fontFamily": "SF Pro Display",
+                        "fontSize": "20px",
+                        "fontWeight": "600",
+                        "lineHeight": "28px",
+                        "letterSpacing": "-0.015em"
+                      },
+                      "title-lg": {
+                        "fontFamily": "SF Pro Text",
+                        "fontSize": "15px",
+                        "fontWeight": "600",
+                        "lineHeight": "22px"
+                      },
+                      "body-md": {
+                        "fontFamily": "SF Pro Text",
+                        "fontSize": "13px",
+                        "fontWeight": "400",
+                        "lineHeight": "18px"
+                      },
+                      "label-lg": {
+                        "fontFamily": "SF Mono",
+                        "fontSize": "12px",
+                        "fontWeight": "500",
+                        "lineHeight": "16px"
+                      },
+                      "label-md": {
+                        "fontFamily": "SF Mono",
+                        "fontSize": "11px",
+                        "fontWeight": "500",
+                        "lineHeight": "14px",
+                        "letterSpacing": "0.02em"
+                      },
+                      "headline-sm": {
+                        "fontFamily": "SF Pro Display",
+                        "fontSize": "16px",
+                        "fontWeight": "600",
+                        "lineHeight": "24px",
+                        "letterSpacing": "-0.01em"
+                      },
+                      "code-md": {
+                        "fontFamily": "SF Mono",
+                        "fontSize": "12px",
+                        "fontWeight": "400",
+                        "lineHeight": "18px"
+                      }
+                    },
+                    "spacing": {
+                      "space-lg": "1rem",
+                      "margin": "1rem",
+                      "space-sm": "0.5rem",
+                      "gutter": "0.75rem",
+                      "space-xs": "0.25rem",
+                      "space-md": "0.75rem",
+                      "space-xl": "1.5rem"
+                    },
+                    "headlineFontFamily": "SF Pro Display",
+                    "bodyFontFamily": "SF Pro Text",
+                    "labelFontFamily": "SF Mono"
+                  },
+                  "deviceType": "DESKTOP",
+                  "screenType": "DESIGN",
+                  "screenMetadata": {
+                    "agentType": "PRO_AGENT",
+                    "status": "COMPLETE"
+                  },
+                  "designSystem": {
+                    "name": "assets/5efde30bcc604cde99fd992b2b92caf2",
+                    "designSystem": {
+                      "displayName": "OneAgent Workbench",
+                      "styleGuidelines": "## Brand & Style\n\nThis design system establishes a calm, ultra-sharp native macOS 15 Sequoia developer experience for a local-first multi-agent coding workbench. Designed for software engineers orchestrating concurrent autonomous coding agents, reviewing diffs, and managing local git branches, the interface prioritizes high information density, zero visual clutter, and immediate scannability.\n\nDrawing from **Minimalism** and **Native Desktop Craft**, the aesthetic pairs deep dark-slate surfaces with crisp 1px hairline borders and restrained sky-blue accents. Every pixel serves a functional purpose: muted chrome recedes so code, terminal output, and agent state transitions command attention without visual fatigue.\n\n## Layout & Spacing\n\nThe layout uses a **desktop-first fluid multi-pane architecture** tailored for macOS 15 Sequoia windows:\n\n- **Pane Structure:** A collapsible left sidebar (`240px`–`280px`) lists active agents and repositories; a fluid center canvas hosts code diffs, terminal logs, and prompt composers; an optional right inspector (`300px`–`360px`) displays file trees and approval queues.\n- **Spacing Rhythm:** Compact `4px` (`space-xs`) and `8px` (`space-sm`) increments keep dense developer controls tight, while `12px` (`gutter`) and `16px` (`margin`) separate distinct panes and card groups.\n- **Window Adaptation:** Below `1024px` window width, the right inspector collapses into a slide-over drawer. Below `768px`, the left sidebar auto-hides behind a native toolbar toggle, preserving full width for the active diff or terminal.\n\n## Elevation & Depth\n\nVisual hierarchy is achieved through **tonal layering** and **crisp 1px hairline borders** rather than heavy drop shadows:\n\n- **Surface Tiers:** The base window sits at `#0F172A`, while elevated cards, diff headers, and active list items step up to `#111827`.\n- **Hairline Borders:** Every pane boundary, card edge, and toolbar divider uses a `1px solid #1E293B` border to maintain razor-sharp separation in dark mode.\n- **Native Vibrancy:** The left navigation sidebar and floating command palette (`Cmd+K`) utilize macOS Sequoia's dark vibrancy (`backdrop-filter: blur(20px)` over translucent `#0F172A` at 85% opacity) with a `1px` `#1E293B` outer stroke and a subtle `0 16px 32px rgba(0, 0, 0, 0.45)` ambient shadow for floating overlays only.\n\n## Components\n\n- **Buttons:** Primary actions use `#38BDF8` fill with `#0F172A` semibold text and `4px` radius. Secondary actions use `#111827` fill with a `1px solid #1E293B` border and `#F8FAFC` text. Destructive actions use `#F43F5E` tint (`rgba(244, 63, 94, 0.12)`) with `#F43F5E` text and border.\n- **Chips & Branch Pills:** Rendered in `SF Mono` (`11px`), featuring a `4px` radius, `#111827` background, and `1px solid #1E293B` border. Status pills pair a `6px` semantic dot (emerald, amber, or rose) with concise uppercase or branch-name labels.\n- **Lists (Agent & File Queues):** Compact `32px` row height with `8px` horizontal padding. Active rows highlight with `rgba(56, 189, 248, 0.1)` background and a `2px` `#38BDF8` left indicator bar.\n- **Checkboxes & Radio Buttons:** `14px`–`16px` controls with `1px solid #1E293B` borders on `#0F172A` fill; checked states fill with `#38BDF8` and a `#0F172A` checkmark.\n- **Input Fields & Command Bar:** `#0F172A` recessed background, `1px solid #1E293B` border, `4px` radius, and `#38BDF8` focus ring. Monospace inputs are used for branch filters and CLI arguments.\n- **Cards & Diff Hunks:** `#111827` surface with `1px solid #1E293B` border and `8px` radius. Diff additions use `rgba(16, 185, 129, 0.12)` line highlights; deletions use `rgba(244, 63, 94, 0.12)`.\n- **Approval Countdown Banner:** A sticky `#111827` bar with a `1px` amber (`#F59E0B`) border, displaying a live `SF Mono` countdown timer alongside `Approve` (emerald) and `Deny` (rose) keyboard-shortcut-badged buttons.",
+                      "theme": {
+                        "colorMode": "DARK",
+                        "roundness": "ROUND_FOUR",
+                        "customColor": "#38bdf8",
+                        "namedColors": {
+                          "surface_bright": "#31394d",
+                          "on_primary_fixed_variant": "#004c69",
+                          "primary_fixed_dim": "#7bd0ff",
+                          "error": "#ffb4ab",
+                          "inverse_on_surface": "#283044",
+                          "outline_variant": "#3e484f",
+                          "surface_variant": "#2d3449",
+                          "on_error": "#690005",
+                          "on_error_container": "#ffdad6",
+                          "surface_dim": "#0b1326",
+                          "on_tertiary_container": "#613b00",
+                          "on_tertiary_fixed": "#2a1700",
+                          "background": "#0b1326",
+                          "on_secondary": "#003824",
+                          "error_container": "#93000a",
+                          "tertiary_fixed_dim": "#ffb95f",
+                          "tertiary": "#ffc174",
+                          "secondary": "#4edea3",
+                          "surface_container_lowest": "#060e20",
+                          "on_secondary_container": "#00311f",
+                          "outline": "#87929a",
+                          "inverse_surface": "#dae2fd",
+                          "inverse_primary": "#00668a",
+                          "on_surface": "#dae2fd",
+                          "surface": "#0b1326",
+                          "tertiary_container": "#f59e0b",
+                          "secondary_fixed": "#6ffbbe",
+                          "on_secondary_fixed": "#002113",
+                          "surface_tint": "#7bd0ff",
+                          "primary_fixed": "#c4e7ff",
+                          "primary_container": "#38bdf8",
+                          "on_background": "#dae2fd",
+                          "secondary_fixed_dim": "#4edea3",
+                          "on_primary_fixed": "#001e2c",
+                          "secondary_container": "#00a572",
+                          "surface_container_low": "#131b2e",
+                          "on_secondary_fixed_variant": "#005236",
+                          "surface_container_high": "#222a3d",
+                          "on_primary": "#00354a",
+                          "surface_container": "#171f33",
+                          "on_tertiary": "#472a00",
+                          "on_primary_container": "#004965",
+                          "tertiary_fixed": "#ffddb8",
+                          "surface_container_highest": "#2d3449",
+                          "primary": "#8ed5ff",
+                          "on_surface_variant": "#bdc8d1",
+                          "on_tertiary_fixed_variant": "#653e00"
+                        },
+                        "colorVariant": "FIDELITY",
+                        "overridePrimaryColor": "#38bdf8",
+                        "overrideSecondaryColor": "#10b981",
+                        "overrideTertiaryColor": "#f59e0b",
+                        "overrideNeutralColor": "#0f172a",
+                        "spacingScale": 2,
+                        "typography": {
+                          "headline-sm": {
+                            "fontFamily": "SF Pro Display",
+                            "fontSize": "16px",
+                            "fontWeight": "600",
+                            "lineHeight": "24px",
+                            "letterSpacing": "-0.01em"
+                          },
+                          "label-md": {
+                            "fontFamily": "SF Mono",
+                            "fontSize": "11px",
+                            "fontWeight": "500",
+                            "lineHeight": "14px",
+                            "letterSpacing": "0.02em"
+                          },
+                          "code-md": {
+                            "fontFamily": "SF Mono",
+                            "fontSize": "12px",
+                            "fontWeight": "400",
+                            "lineHeight": "18px"
+                          },
+                          "body-md": {
+                            "fontFamily": "SF Pro Text",
+                            "fontSize": "13px",
+                            "fontWeight": "400",
+                            "lineHeight": "18px"
+                          },
+                          "label-lg": {
+                            "fontFamily": "SF Mono",
+                            "fontSize": "12px",
+                            "fontWeight": "500",
+                            "lineHeight": "16px"
+                          },
+                          "body-lg": {
+                            "fontFamily": "SF Pro Text",
+                            "fontSize": "14px",
+                            "fontWeight": "400",
+                            "lineHeight": "20px"
+                          },
+                          "headline-md": {
+                            "fontFamily": "SF Pro Display",
+                            "fontSize": "20px",
+                            "fontWeight": "600",
+                            "lineHeight": "28px",
+                            "letterSpacing": "-0.015em"
+                          },
+                          "title-md": {
+                            "fontFamily": "SF Pro Text",
+                            "fontSize": "13px",
+                            "fontWeight": "600",
+                            "lineHeight": "18px"
+                          },
+                          "headline-lg": {
+                            "fontFamily": "SF Pro Display",
+                            "fontSize": "24px",
+                            "fontWeight": "600",
+                            "lineHeight": "32px",
+                            "letterSpacing": "-0.02em"
+                          },
+                          "body-sm": {
+                            "fontFamily": "SF Pro Text",
+                            "fontSize": "12px",
+                            "fontWeight": "400",
+                            "lineHeight": "16px"
+                          },
+                          "title-lg": {
+                            "fontFamily": "SF Pro Text",
+                            "fontSize": "15px",
+                            "fontWeight": "600",
+                            "lineHeight": "22px"
+                          }
+                        },
+                        "spacing": {
+                          "gutter": "0.75rem",
+                          "space-xl": "1.5rem",
+                          "margin": "1rem",
+                          "space-lg": "1rem",
+                          "space-md": "0.75rem",
+                          "space-xs": "0.25rem",
+                          "space-sm": "0.5rem"
+                        },
+                        "headlineFontFamily": "SF Pro Display",
+                        "bodyFontFamily": "SF Pro Text",
+                        "labelFontFamily": "SF Mono"
+                      }
+                    },
+                    "version": "1"
+                  }
+                }
+              ],
+              "theme": {}
+            }
+          },
+          {
+            "text": "I've created the **OneAgent — GNOME 47 Linux Workbench** (`OneAgent — GNOME 47 Linux Workbench`) with a native GTK4 / libadwaita dark workstation aesthetic.\n\n### Key Design Highlights\n- **Authentic GNOME 47 / libadwaita Chrome**: Dark `#1E1E24` headerbar with flat pill controls, centered window title, and a single circular close button on the top-right.\n- **Shared `webview-ui` Sidebar**: Projects (`oneagent`, `demo-app`), parallel agent threads (`Claude Code`, `Codex`, `Kimi CLI`), and **Approvals (3)** actively selected.\n- **Asynchronous Approval Inbox**:\n  - **SSH Remote MCP Dispatch** (`ssh host oneagent mcp-stdio`) featuring `trace_id`, `depth: 1/2`, verified target path check (`/srv/oneagent/repos/core`), a 38s TTL countdown bar, and **Approve / Deny** actions.\n  - Pending **Fail-Closed** permission requests from local worktrees (`wt/auth-refactor`, `wt/review-module-a`).\n- **W3C Trace Orchestration DAG**: Left-to-right execution graph visualizing `Root Prompt` → parallel `Claude Code` & `Codex` sub-agent runs → `Isolated Sandboxed HTML Preview` badge."
+          },
+          {
+            "suggestion": "Inspect trace span details on click"
+          },
+          {
+            "suggestion": "Add a dark/light GNOME theme toggle"
+          },
+          {
+            "suggestion": "Show the Worktrees view for Linux"
+          }
+        ]
+      }
+    },
+    {
+      "slug": "04-quick-launcher-dnd",
+      "label": "Menu Bar / System Tray Quick Launcher & File Drag-Drop (CUJ 2)",
+      "ok": true,
+      "sec": "49.1",
+      "raw": {
+        "projectId": "15858536276887798082",
+        "sessionId": "8519769282449853090",
+        "outputComponents": [
+          {
+            "design": {
+              "screens": [
+                {
+                  "screenshot": {
+                    "name": "projects/15858536276887798082/files/9fc7580ddadb4f17827ef8b12872234d",
+                    "downloadUrl": "https://stitch.googleapis.com/v1/projects/15858536276887798082/files/9fc7580ddadb4f17827ef8b12872234d:download"
+                  },
+                  "htmlCode": {
+                    "name": "projects/15858536276887798082/files/985c58c83276438dbd72dc6e5f3c8d74",
+                    "downloadUrl": "https://stitch.googleapis.com/v1/projects/15858536276887798082/files/985c58c83276438dbd72dc6e5f3c8d74:download",
+                    "mimeType": "text/html"
+                  },
+                  "id": "a359b262355d4824a35d5f1b08cd4292",
+                  "generatedBy": "figaro_agent",
+                  "width": "2560",
+                  "height": "2048",
+                  "title": "OneAgent macOS 15 Menu Bar Popover",
+                  "prompt": "A macOS 15 desktop screen featuring a sleek macOS top menu bar at the very top (showing subtle system menu items on the left, and Wi-Fi, battery, clock, Spotlight, and the minimalist OneAgent monochrome tray icon active on the right) over a dark, understated macOS desktop wallpaper. Floating directly below the OneAgent tray icon is a 520px-wide dark translucent vibrancy popover panel (rounded-2xl, crisp 1px border, subtle backdrop-blur-xl, deep elevation shadow) in a Spotlight / PopAgent native utility style.\n\nInside the 520px floating popover card:\n1. Header: OneAgent logo mark, an active agent selector pill reading \"Claude Code · Enforced\", a compact workspace selector pill reading \"~/workspace/toy/oneagent\", and an \"Expand to Workbench\" button.\n2. Drag-and-drop attachment bar: A subtle dashed drop-zone highlight containing two attached chips: \"stacktrace-error.png\" (with a small dark terminal/stacktrace thumbnail preview) and \"ipc_server.go\" (code file chip with a Go/code icon).\n3. Prompt input box: Clean, focused input area containing the prompt text \"Analyze this race condition and propose a fix in a new worktree\" with a subtle send/submit action.\n4. Bottom live streaming answer preview: A compact streaming response area with a syntax-highlighted Go code snippet (showing a concise mutex/race-condition fix in ipc_server.go) and a subtle streaming indicator.\n5. Status footer: Ultra-clean bottom bar reading \"127.0.0.1 loopback bridge · connected\" with a subtle green status dot.\n\nUltra-clean, lightweight native macOS utility feel with crisp typography, tight spacing, and high-contrast dark mode legibility.",
+                  "name": "projects/15858536276887798082/screens/a359b262355d4824a35d5f1b08cd4292",
+                  "theme": {
+                    "colorMode": "DARK",
+                    "roundness": "ROUND_FOUR",
+                    "customColor": "#38bdf8",
+                    "namedColors": {
+                      "on_tertiary_container": "#613b00",
+                      "surface_container": "#171f33",
+                      "surface_variant": "#2d3449",
+                      "on_secondary_fixed_variant": "#005236",
+                      "on_background": "#dae2fd",
+                      "on_primary": "#00354a",
+                      "primary_fixed_dim": "#7bd0ff",
+                      "on_secondary_container": "#00311f",
+                      "on_primary_container": "#004965",
+                      "inverse_on_surface": "#283044",
+                      "tertiary_fixed": "#ffddb8",
+                      "on_tertiary_fixed_variant": "#653e00",
+                      "secondary_fixed_dim": "#4edea3",
+                      "on_tertiary_fixed": "#2a1700",
+                      "on_primary_fixed": "#001e2c",
+                      "inverse_surface": "#dae2fd",
+                      "surface_dim": "#0b1326",
+                      "surface_tint": "#7bd0ff",
+                      "secondary_fixed": "#6ffbbe",
+                      "on_error": "#690005",
+                      "primary": "#8ed5ff",
+                      "on_surface": "#dae2fd",
+                      "secondary": "#4edea3",
+                      "surface": "#0b1326",
+                      "surface_container_highest": "#2d3449",
+                      "background": "#0b1326",
+                      "secondary_container": "#00a572",
+                      "surface_bright": "#31394d",
+                      "error": "#ffb4ab",
+                      "surface_container_lowest": "#060e20",
+                      "on_surface_variant": "#bdc8d1",
+                      "surface_container_high": "#222a3d",
+                      "on_tertiary": "#472a00",
+                      "outline_variant": "#3e484f",
+                      "outline": "#87929a",
+                      "surface_container_low": "#131b2e",
+                      "primary_fixed": "#c4e7ff",
+                      "inverse_primary": "#00668a",
+                      "on_primary_fixed_variant": "#004c69",
+                      "error_container": "#93000a",
+                      "on_secondary": "#003824",
+                      "tertiary_container": "#f59e0b",
+                      "tertiary_fixed_dim": "#ffb95f",
+                      "primary_container": "#38bdf8",
+                      "tertiary": "#ffc174",
+                      "on_secondary_fixed": "#002113",
+                      "on_error_container": "#ffdad6"
+                    },
+                    "colorVariant": "FIDELITY",
+                    "overridePrimaryColor": "#38bdf8",
+                    "overrideSecondaryColor": "#10b981",
+                    "overrideTertiaryColor": "#f59e0b",
+                    "overrideNeutralColor": "#0f172a",
+                    "spacingScale": 2,
+                    "typography": {
+                      "body-sm": {
+                        "fontFamily": "SF Pro Text",
+                        "fontSize": "12px",
+                        "fontWeight": "400",
+                        "lineHeight": "16px"
+                      },
+                      "title-lg": {
+                        "fontFamily": "SF Pro Text",
+                        "fontSize": "15px",
+                        "fontWeight": "600",
+                        "lineHeight": "22px"
+                      },
+                      "label-lg": {
+                        "fontFamily": "SF Mono",
+                        "fontSize": "12px",
+                        "fontWeight": "500",
+                        "lineHeight": "16px"
+                      },
+                      "headline-lg": {
+                        "fontFamily": "SF Pro Display",
+                        "fontSize": "24px",
+                        "fontWeight": "600",
+                        "lineHeight": "32px",
+                        "letterSpacing": "-0.02em"
+                      },
+                      "body-md": {
+                        "fontFamily": "SF Pro Text",
+                        "fontSize": "13px",
+                        "fontWeight": "400",
+                        "lineHeight": "18px"
+                      },
+                      "code-md": {
+                        "fontFamily": "SF Mono",
+                        "fontSize": "12px",
+                        "fontWeight": "400",
+                        "lineHeight": "18px"
+                      },
+                      "body-lg": {
+                        "fontFamily": "SF Pro Text",
+                        "fontSize": "14px",
+                        "fontWeight": "400",
+                        "lineHeight": "20px"
+                      },
+                      "title-md": {
+                        "fontFamily": "SF Pro Text",
+                        "fontSize": "13px",
+                        "fontWeight": "600",
+                        "lineHeight": "18px"
+                      },
+                      "headline-md": {
+                        "fontFamily": "SF Pro Display",
+                        "fontSize": "20px",
+                        "fontWeight": "600",
+                        "lineHeight": "28px",
+                        "letterSpacing": "-0.015em"
+                      },
+                      "headline-sm": {
+                        "fontFamily": "SF Pro Display",
+                        "fontSize": "16px",
+                        "fontWeight": "600",
+                        "lineHeight": "24px",
+                        "letterSpacing": "-0.01em"
+                      },
+                      "label-md": {
+                        "fontFamily": "SF Mono",
+                        "fontSize": "11px",
+                        "fontWeight": "500",
+                        "lineHeight": "14px",
+                        "letterSpacing": "0.02em"
+                      }
+                    },
+                    "spacing": {
+                      "space-xs": "0.25rem",
+                      "space-xl": "1.5rem",
+                      "space-lg": "1rem",
+                      "space-sm": "0.5rem",
+                      "space-md": "0.75rem",
+                      "margin": "1rem",
+                      "gutter": "0.75rem"
+                    },
+                    "headlineFontFamily": "SF Pro Display",
+                    "bodyFontFamily": "SF Pro Text",
+                    "labelFontFamily": "SF Mono"
+                  },
+                  "deviceType": "DESKTOP",
+                  "screenType": "DESIGN",
+                  "screenMetadata": {
+                    "agentType": "PRO_AGENT",
+                    "status": "COMPLETE"
+                  },
+                  "designSystem": {
+                    "name": "assets/5efde30bcc604cde99fd992b2b92caf2",
+                    "designSystem": {
+                      "displayName": "OneAgent Workbench",
+                      "styleGuidelines": "## Brand & Style\n\nThis design system establishes a calm, ultra-sharp native macOS 15 Sequoia developer experience for a local-first multi-agent coding workbench. Designed for software engineers orchestrating concurrent autonomous coding agents, reviewing diffs, and managing local git branches, the interface prioritizes high information density, zero visual clutter, and immediate scannability.\n\nDrawing from **Minimalism** and **Native Desktop Craft**, the aesthetic pairs deep dark-slate surfaces with crisp 1px hairline borders and restrained sky-blue accents. Every pixel serves a functional purpose: muted chrome recedes so code, terminal output, and agent state transitions command attention without visual fatigue.\n\n## Layout & Spacing\n\nThe layout uses a **desktop-first fluid multi-pane architecture** tailored for macOS 15 Sequoia windows:\n\n- **Pane Structure:** A collapsible left sidebar (`240px`–`280px`) lists active agents and repositories; a fluid center canvas hosts code diffs, terminal logs, and prompt composers; an optional right inspector (`300px`–`360px`) displays file trees and approval queues.\n- **Spacing Rhythm:** Compact `4px` (`space-xs`) and `8px` (`space-sm`) increments keep dense developer controls tight, while `12px` (`gutter`) and `16px` (`margin`) separate distinct panes and card groups.\n- **Window Adaptation:** Below `1024px` window width, the right inspector collapses into a slide-over drawer. Below `768px`, the left sidebar auto-hides behind a native toolbar toggle, preserving full width for the active diff or terminal.\n\n## Elevation & Depth\n\nVisual hierarchy is achieved through **tonal layering** and **crisp 1px hairline borders** rather than heavy drop shadows:\n\n- **Surface Tiers:** The base window sits at `#0F172A`, while elevated cards, diff headers, and active list items step up to `#111827`.\n- **Hairline Borders:** Every pane boundary, card edge, and toolbar divider uses a `1px solid #1E293B` border to maintain razor-sharp separation in dark mode.\n- **Native Vibrancy:** The left navigation sidebar and floating command palette (`Cmd+K`) utilize macOS Sequoia's dark vibrancy (`backdrop-filter: blur(20px)` over translucent `#0F172A` at 85% opacity) with a `1px` `#1E293B` outer stroke and a subtle `0 16px 32px rgba(0, 0, 0, 0.45)` ambient shadow for floating overlays only.\n\n## Components\n\n- **Buttons:** Primary actions use `#38BDF8` fill with `#0F172A` semibold text and `4px` radius. Secondary actions use `#111827` fill with a `1px solid #1E293B` border and `#F8FAFC` text. Destructive actions use `#F43F5E` tint (`rgba(244, 63, 94, 0.12)`) with `#F43F5E` text and border.\n- **Chips & Branch Pills:** Rendered in `SF Mono` (`11px`), featuring a `4px` radius, `#111827` background, and `1px solid #1E293B` border. Status pills pair a `6px` semantic dot (emerald, amber, or rose) with concise uppercase or branch-name labels.\n- **Lists (Agent & File Queues):** Compact `32px` row height with `8px` horizontal padding. Active rows highlight with `rgba(56, 189, 248, 0.1)` background and a `2px` `#38BDF8` left indicator bar.\n- **Checkboxes & Radio Buttons:** `14px`–`16px` controls with `1px solid #1E293B` borders on `#0F172A` fill; checked states fill with `#38BDF8` and a `#0F172A` checkmark.\n- **Input Fields & Command Bar:** `#0F172A` recessed background, `1px solid #1E293B` border, `4px` radius, and `#38BDF8` focus ring. Monospace inputs are used for branch filters and CLI arguments.\n- **Cards & Diff Hunks:** `#111827` surface with `1px solid #1E293B` border and `8px` radius. Diff additions use `rgba(16, 185, 129, 0.12)` line highlights; deletions use `rgba(244, 63, 94, 0.12)`.\n- **Approval Countdown Banner:** A sticky `#111827` bar with a `1px` amber (`#F59E0B`) border, displaying a live `SF Mono` countdown timer alongside `Approve` (emerald) and `Deny` (rose) keyboard-shortcut-badged buttons.",
+                      "theme": {
+                        "colorMode": "DARK",
+                        "roundness": "ROUND_FOUR",
+                        "customColor": "#38bdf8",
+                        "namedColors": {
+                          "surface_container_high": "#222a3d",
+                          "primary_fixed": "#c4e7ff",
+                          "secondary_fixed_dim": "#4edea3",
+                          "primary_container": "#38bdf8",
+                          "tertiary_fixed_dim": "#ffb95f",
+                          "on_primary_fixed_variant": "#004c69",
+                          "inverse_primary": "#00668a",
+                          "secondary": "#4edea3",
+                          "outline": "#87929a",
+                          "on_tertiary_container": "#613b00",
+                          "surface_bright": "#31394d",
+                          "error_container": "#93000a",
+                          "surface_dim": "#0b1326",
+                          "on_surface": "#dae2fd",
+                          "secondary_container": "#00a572",
+                          "tertiary_fixed": "#ffddb8",
+                          "surface_variant": "#2d3449",
+                          "surface_tint": "#7bd0ff",
+                          "primary_fixed_dim": "#7bd0ff",
+                          "surface_container_low": "#131b2e",
+                          "inverse_surface": "#dae2fd",
+                          "outline_variant": "#3e484f",
+                          "error": "#ffb4ab",
+                          "on_primary_container": "#004965",
+                          "on_secondary_fixed": "#002113",
+                          "tertiary_container": "#f59e0b",
+                          "surface": "#0b1326",
+                          "on_tertiary_fixed_variant": "#653e00",
+                          "surface_container": "#171f33",
+                          "surface_container_lowest": "#060e20",
+                          "on_tertiary": "#472a00",
+                          "on_tertiary_fixed": "#2a1700",
+                          "tertiary": "#ffc174",
+                          "on_primary": "#00354a",
+                          "background": "#0b1326",
+                          "on_secondary": "#003824",
+                          "on_secondary_fixed_variant": "#005236",
+                          "secondary_fixed": "#6ffbbe",
+                          "on_error": "#690005",
+                          "on_error_container": "#ffdad6",
+                          "on_background": "#dae2fd",
+                          "on_surface_variant": "#bdc8d1",
+                          "inverse_on_surface": "#283044",
+                          "on_primary_fixed": "#001e2c",
+                          "on_secondary_container": "#00311f",
+                          "surface_container_highest": "#2d3449",
+                          "primary": "#8ed5ff"
+                        },
+                        "colorVariant": "FIDELITY",
+                        "overridePrimaryColor": "#38bdf8",
+                        "overrideSecondaryColor": "#10b981",
+                        "overrideTertiaryColor": "#f59e0b",
+                        "overrideNeutralColor": "#0f172a",
+                        "spacingScale": 2,
+                        "typography": {
+                          "body-lg": {
+                            "fontFamily": "SF Pro Text",
+                            "fontSize": "14px",
+                            "fontWeight": "400",
+                            "lineHeight": "20px"
+                          },
+                          "label-lg": {
+                            "fontFamily": "SF Mono",
+                            "fontSize": "12px",
+                            "fontWeight": "500",
+                            "lineHeight": "16px"
+                          },
+                          "code-md": {
+                            "fontFamily": "SF Mono",
+                            "fontSize": "12px",
+                            "fontWeight": "400",
+                            "lineHeight": "18px"
+                          },
+                          "label-md": {
+                            "fontFamily": "SF Mono",
+                            "fontSize": "11px",
+                            "fontWeight": "500",
+                            "lineHeight": "14px",
+                            "letterSpacing": "0.02em"
+                          },
+                          "body-md": {
+                            "fontFamily": "SF Pro Text",
+                            "fontSize": "13px",
+                            "fontWeight": "400",
+                            "lineHeight": "18px"
+                          },
+                          "title-lg": {
+                            "fontFamily": "SF Pro Text",
+                            "fontSize": "15px",
+                            "fontWeight": "600",
+                            "lineHeight": "22px"
+                          },
+                          "body-sm": {
+                            "fontFamily": "SF Pro Text",
+                            "fontSize": "12px",
+                            "fontWeight": "400",
+                            "lineHeight": "16px"
+                          },
+                          "headline-lg": {
+                            "fontFamily": "SF Pro Display",
+                            "fontSize": "24px",
+                            "fontWeight": "600",
+                            "lineHeight": "32px",
+                            "letterSpacing": "-0.02em"
+                          },
+                          "headline-sm": {
+                            "fontFamily": "SF Pro Display",
+                            "fontSize": "16px",
+                            "fontWeight": "600",
+                            "lineHeight": "24px",
+                            "letterSpacing": "-0.01em"
+                          },
+                          "headline-md": {
+                            "fontFamily": "SF Pro Display",
+                            "fontSize": "20px",
+                            "fontWeight": "600",
+                            "lineHeight": "28px",
+                            "letterSpacing": "-0.015em"
+                          },
+                          "title-md": {
+                            "fontFamily": "SF Pro Text",
+                            "fontSize": "13px",
+                            "fontWeight": "600",
+                            "lineHeight": "18px"
+                          }
+                        },
+                        "spacing": {
+                          "gutter": "0.75rem",
+                          "space-xl": "1.5rem",
+                          "margin": "1rem",
+                          "space-xs": "0.25rem",
+                          "space-md": "0.75rem",
+                          "space-lg": "1rem",
+                          "space-sm": "0.5rem"
+                        },
+                        "headlineFontFamily": "SF Pro Display",
+                        "bodyFontFamily": "SF Pro Text",
+                        "labelFontFamily": "SF Mono"
+                      }
+                    },
+                    "version": "1"
+                  }
+                }
+              ],
+              "theme": {}
+            }
+          },
+          {
+            "text": "I've designed the **OneAgent macOS 15 Menu Bar Popover** (`OneAgent macOS 15 Menu Bar Popover`) using your existing **OneAgent Workbench** design system.\n\n### Key Design Highlights\n- **macOS 15 Menu Bar & Backdrop**: A sleek top menu bar with the minimalist OneAgent monochrome tray icon active on the right, anchoring the floating popover over a dark desktop wallpaper.\n- **520px Translucent Vibrancy Card**: `rounded-2xl` container with a crisp 1px border, deep elevation, and dark-mode contrast.\n- **Header**: Includes the OneAgent logo mark, the **\"Claude Code · Enforced\"** agent selector pill, **\"~/workspace/toy/oneagent\"** workspace selector, and **\"Expand to Workbench\"** action button.\n- **Drag-and-Drop Attachment Bar**: Subtle dashed drop-zone highlight with attached chips for **`stacktrace-error.png`** (thumbnail preview) and **`ipc_server.go`** (code chip).\n- **Prompt & Live Streaming Preview**: Displays your prompt (*\"Analyze this race condition and propose a fix in a new worktree\"*), a live streaming answer preview with a syntax-highlighted Go snippet, and the **\"127.0.0.1 loopback bridge · connected\"** status footer."
+          },
+          {
+            "suggestion": "Refine the streaming Go diff preview"
+          },
+          {
+            "suggestion": "Add a keyboard shortcut hint bar (⌘K, ⌘↵)"
+          },
+          {
+            "suggestion": "Create a light-mode vibrancy variant"
+          }
+        ]
+      }
+    },
+    {
+      "slug": "05-settings-drivers-ssh-mcp",
+      "label": "Settings, Tier-1 CLI Driver Doctor & SSH Remote MCP Leases (CUJ 3)",
+      "ok": true,
+      "sec": "53.2",
+      "raw": {
+        "projectId": "15858536276887798082",
+        "sessionId": "2431863923368868524",
+        "outputComponents": [
+          {
+            "design": {
+              "screens": [
+                {
+                  "screenshot": {
+                    "name": "projects/15858536276887798082/files/7b45a18bd00c4977b398e284fcc5f89b",
+                    "downloadUrl": "https://stitch.googleapis.com/v1/projects/15858536276887798082/files/7b45a18bd00c4977b398e284fcc5f89b:download"
+                  },
+                  "htmlCode": {
+                    "name": "projects/15858536276887798082/files/6cbe786a302143d8ab127f670d0bbb4c",
+                    "downloadUrl": "https://stitch.googleapis.com/v1/projects/15858536276887798082/files/6cbe786a302143d8ab127f670d0bbb4c:download",
+                    "mimeType": "text/html"
+                  },
+                  "id": "4e997d5e63a44445a8d5bdbefa24f2a3",
+                  "generatedBy": "figaro_agent",
+                  "width": "2560",
+                  "height": "2048",
+                  "title": "OneAgent — Settings & Diagnostics",
+                  "prompt": "Create a clean desktop Settings & Diagnostics screen inside OneAgent with a macOS 15 dark slate theme (#0F172A background, sky-blue #38BDF8 and emerald #10B981 accents, subtle borders, zero clutter, developer-grade clarity).\n\nInclude a macOS-style top window bar with traffic lights, OneAgent branding, and top navigation tabs (Workbench, Approvals, Worktrees, Settings active).\n\nLeft settings navigation sidebar with items:\n- General\n- Appearance\n- CLI Drivers (active/selected)\n- Outbound MCP\n- SSH Remote Leases\n- Diagnostics\n\nMain panel split into two clean cards:\n1. \"Tier-1 CLI Drivers & Doctor\" card with a \"Run Doctor\" button in the header. Inside, a clean table listing:\n   - Claude Code: internal adapter, status \"Ready\" (emerald badge), v1.0.x, \"Enforced by OneAgent\"\n   - Codex: internal adapter, status \"Ready\" (emerald badge), \"Enforced by OneAgent\"\n   - Kimi CLI: native ACP v1, status \"Ready\" (emerald badge), \"Enforced by OneAgent\"\n   - Editable custom ACP profiles section/rows for: agy, pi, dsh (with edit/configure actions).\n\n2. \"SSH Remote MCP Leases (oneagent mcp-stdio)\" card with an \"Issue Token\" button in the header. Inside, a list/table of issued mcp_lease_token entries showing:\n   - Token ID (e.g. mcp_lease_token_8f92a...)\n   - Repo path scope (e.g. /srv/oneagent/repos/core, /workspace/oneagent)\n   - Constraints: max_depth=2, max_turns=50, approval_ttl=45s\n   - read_only toggle switch\n   - \"Revoke\" button for each entry.",
+                  "name": "projects/15858536276887798082/screens/4e997d5e63a44445a8d5bdbefa24f2a3",
+                  "theme": {
+                    "colorMode": "DARK",
+                    "roundness": "ROUND_FOUR",
+                    "customColor": "#38bdf8",
+                    "namedColors": {
+                      "surface_variant": "#2d3449",
+                      "on_tertiary_fixed": "#2a1700",
+                      "surface": "#0b1326",
+                      "on_secondary_fixed": "#002113",
+                      "inverse_surface": "#dae2fd",
+                      "on_tertiary": "#472a00",
+                      "on_primary_fixed_variant": "#004c69",
+                      "on_primary": "#00354a",
+                      "primary_container": "#38bdf8",
+                      "on_error": "#690005",
+                      "secondary_container": "#00a572",
+                      "surface_bright": "#31394d",
+                      "on_tertiary_fixed_variant": "#653e00",
+                      "tertiary_container": "#f59e0b",
+                      "on_background": "#dae2fd",
+                      "on_primary_container": "#004965",
+                      "error": "#ffb4ab",
+                      "on_primary_fixed": "#001e2c",
+                      "on_surface_variant": "#bdc8d1",
+                      "on_error_container": "#ffdad6",
+                      "tertiary_fixed": "#ffddb8",
+                      "tertiary_fixed_dim": "#ffb95f",
+                      "outline_variant": "#3e484f",
+                      "background": "#0b1326",
+                      "inverse_primary": "#00668a",
+                      "surface_container_low": "#131b2e",
+                      "tertiary": "#ffc174",
+                      "on_secondary_fixed_variant": "#005236",
+                      "surface_container_high": "#222a3d",
+                      "primary": "#8ed5ff",
+                      "surface_dim": "#0b1326",
+                      "primary_fixed": "#c4e7ff",
+                      "outline": "#87929a",
+                      "error_container": "#93000a",
+                      "on_surface": "#dae2fd",
+                      "on_secondary": "#003824",
+                      "inverse_on_surface": "#283044",
+                      "surface_tint": "#7bd0ff",
+                      "secondary_fixed_dim": "#4edea3",
+                      "surface_container_lowest": "#060e20",
+                      "secondary_fixed": "#6ffbbe",
+                      "surface_container": "#171f33",
+                      "secondary": "#4edea3",
+                      "on_secondary_container": "#00311f",
+                      "surface_container_highest": "#2d3449",
+                      "on_tertiary_container": "#613b00",
+                      "primary_fixed_dim": "#7bd0ff"
+                    },
+                    "colorVariant": "FIDELITY",
+                    "overridePrimaryColor": "#38bdf8",
+                    "overrideSecondaryColor": "#10b981",
+                    "overrideTertiaryColor": "#f59e0b",
+                    "overrideNeutralColor": "#0f172a",
+                    "spacingScale": 2,
+                    "typography": {
+                      "body-lg": {
+                        "fontFamily": "SF Pro Text",
+                        "fontSize": "14px",
+                        "fontWeight": "400",
+                        "lineHeight": "20px"
+                      },
+                      "label-md": {
+                        "fontFamily": "SF Mono",
+                        "fontSize": "11px",
+                        "fontWeight": "500",
+                        "lineHeight": "14px",
+                        "letterSpacing": "0.02em"
+                      },
+                      "body-sm": {
+                        "fontFamily": "SF Pro Text",
+                        "fontSize": "12px",
+                        "fontWeight": "400",
+                        "lineHeight": "16px"
+                      },
+                      "body-md": {
+                        "fontFamily": "SF Pro Text",
+                        "fontSize": "13px",
+                        "fontWeight": "400",
+                        "lineHeight": "18px"
+                      },
+                      "headline-lg": {
+                        "fontFamily": "SF Pro Display",
+                        "fontSize": "24px",
+                        "fontWeight": "600",
+                        "lineHeight": "32px",
+                        "letterSpacing": "-0.02em"
+                      },
+                      "label-lg": {
+                        "fontFamily": "SF Mono",
+                        "fontSize": "12px",
+                        "fontWeight": "500",
+                        "lineHeight": "16px"
+                      },
+                      "title-lg": {
+                        "fontFamily": "SF Pro Text",
+                        "fontSize": "15px",
+                        "fontWeight": "600",
+                        "lineHeight": "22px"
+                      },
+                      "headline-md": {
+                        "fontFamily": "SF Pro Display",
+                        "fontSize": "20px",
+                        "fontWeight": "600",
+                        "lineHeight": "28px",
+                        "letterSpacing": "-0.015em"
+                      },
+                      "headline-sm": {
+                        "fontFamily": "SF Pro Display",
+                        "fontSize": "16px",
+                        "fontWeight": "600",
+                        "lineHeight": "24px",
+                        "letterSpacing": "-0.01em"
+                      },
+                      "code-md": {
+                        "fontFamily": "SF Mono",
+                        "fontSize": "12px",
+                        "fontWeight": "400",
+                        "lineHeight": "18px"
+                      },
+                      "title-md": {
+                        "fontFamily": "SF Pro Text",
+                        "fontSize": "13px",
+                        "fontWeight": "600",
+                        "lineHeight": "18px"
+                      }
+                    },
+                    "spacing": {
+                      "margin": "1rem",
+                      "space-sm": "0.5rem",
+                      "gutter": "0.75rem",
+                      "space-xs": "0.25rem",
+                      "space-lg": "1rem",
+                      "space-md": "0.75rem",
+                      "space-xl": "1.5rem"
+                    },
+                    "headlineFontFamily": "SF Pro Display",
+                    "bodyFontFamily": "SF Pro Text",
+                    "labelFontFamily": "SF Mono"
+                  },
+                  "deviceType": "DESKTOP",
+                  "screenType": "DESIGN",
+                  "screenMetadata": {
+                    "agentType": "PRO_AGENT",
+                    "status": "COMPLETE"
+                  },
+                  "designSystem": {
+                    "name": "assets/5efde30bcc604cde99fd992b2b92caf2",
+                    "designSystem": {
+                      "displayName": "OneAgent Workbench",
+                      "styleGuidelines": "## Brand & Style\n\nThis design system establishes a calm, ultra-sharp native macOS 15 Sequoia developer experience for a local-first multi-agent coding workbench. Designed for software engineers orchestrating concurrent autonomous coding agents, reviewing diffs, and managing local git branches, the interface prioritizes high information density, zero visual clutter, and immediate scannability.\n\nDrawing from **Minimalism** and **Native Desktop Craft**, the aesthetic pairs deep dark-slate surfaces with crisp 1px hairline borders and restrained sky-blue accents. Every pixel serves a functional purpose: muted chrome recedes so code, terminal output, and agent state transitions command attention without visual fatigue.\n\n## Layout & Spacing\n\nThe layout uses a **desktop-first fluid multi-pane architecture** tailored for macOS 15 Sequoia windows:\n\n- **Pane Structure:** A collapsible left sidebar (`240px`–`280px`) lists active agents and repositories; a fluid center canvas hosts code diffs, terminal logs, and prompt composers; an optional right inspector (`300px`–`360px`) displays file trees and approval queues.\n- **Spacing Rhythm:** Compact `4px` (`space-xs`) and `8px` (`space-sm`) increments keep dense developer controls tight, while `12px` (`gutter`) and `16px` (`margin`) separate distinct panes and card groups.\n- **Window Adaptation:** Below `1024px` window width, the right inspector collapses into a slide-over drawer. Below `768px`, the left sidebar auto-hides behind a native toolbar toggle, preserving full width for the active diff or terminal.\n\n## Elevation & Depth\n\nVisual hierarchy is achieved through **tonal layering** and **crisp 1px hairline borders** rather than heavy drop shadows:\n\n- **Surface Tiers:** The base window sits at `#0F172A`, while elevated cards, diff headers, and active list items step up to `#111827`.\n- **Hairline Borders:** Every pane boundary, card edge, and toolbar divider uses a `1px solid #1E293B` border to maintain razor-sharp separation in dark mode.\n- **Native Vibrancy:** The left navigation sidebar and floating command palette (`Cmd+K`) utilize macOS Sequoia's dark vibrancy (`backdrop-filter: blur(20px)` over translucent `#0F172A` at 85% opacity) with a `1px` `#1E293B` outer stroke and a subtle `0 16px 32px rgba(0, 0, 0, 0.45)` ambient shadow for floating overlays only.\n\n## Components\n\n- **Buttons:** Primary actions use `#38BDF8` fill with `#0F172A` semibold text and `4px` radius. Secondary actions use `#111827` fill with a `1px solid #1E293B` border and `#F8FAFC` text. Destructive actions use `#F43F5E` tint (`rgba(244, 63, 94, 0.12)`) with `#F43F5E` text and border.\n- **Chips & Branch Pills:** Rendered in `SF Mono` (`11px`), featuring a `4px` radius, `#111827` background, and `1px solid #1E293B` border. Status pills pair a `6px` semantic dot (emerald, amber, or rose) with concise uppercase or branch-name labels.\n- **Lists (Agent & File Queues):** Compact `32px` row height with `8px` horizontal padding. Active rows highlight with `rgba(56, 189, 248, 0.1)` background and a `2px` `#38BDF8` left indicator bar.\n- **Checkboxes & Radio Buttons:** `14px`–`16px` controls with `1px solid #1E293B` borders on `#0F172A` fill; checked states fill with `#38BDF8` and a `#0F172A` checkmark.\n- **Input Fields & Command Bar:** `#0F172A` recessed background, `1px solid #1E293B` border, `4px` radius, and `#38BDF8` focus ring. Monospace inputs are used for branch filters and CLI arguments.\n- **Cards & Diff Hunks:** `#111827` surface with `1px solid #1E293B` border and `8px` radius. Diff additions use `rgba(16, 185, 129, 0.12)` line highlights; deletions use `rgba(244, 63, 94, 0.12)`.\n- **Approval Countdown Banner:** A sticky `#111827` bar with a `1px` amber (`#F59E0B`) border, displaying a live `SF Mono` countdown timer alongside `Approve` (emerald) and `Deny` (rose) keyboard-shortcut-badged buttons.",
+                      "theme": {
+                        "colorMode": "DARK",
+                        "roundness": "ROUND_FOUR",
+                        "customColor": "#38bdf8",
+                        "namedColors": {
+                          "surface_container_high": "#222a3d",
+                          "background": "#0b1326",
+                          "on_tertiary": "#472a00",
+                          "inverse_primary": "#00668a",
+                          "on_background": "#dae2fd",
+                          "secondary": "#4edea3",
+                          "on_error": "#690005",
+                          "secondary_fixed_dim": "#4edea3",
+                          "primary_container": "#38bdf8",
+                          "surface_container_low": "#131b2e",
+                          "outline": "#87929a",
+                          "on_tertiary_fixed_variant": "#653e00",
+                          "error_container": "#93000a",
+                          "on_secondary_container": "#00311f",
+                          "tertiary": "#ffc174",
+                          "on_secondary": "#003824",
+                          "surface_variant": "#2d3449",
+                          "primary_fixed_dim": "#7bd0ff",
+                          "on_surface_variant": "#bdc8d1",
+                          "surface_container_highest": "#2d3449",
+                          "on_primary_fixed": "#001e2c",
+                          "surface_tint": "#7bd0ff",
+                          "on_primary_container": "#004965",
+                          "on_surface": "#dae2fd",
+                          "on_secondary_fixed": "#002113",
+                          "surface_bright": "#31394d",
+                          "outline_variant": "#3e484f",
+                          "surface": "#0b1326",
+                          "primary": "#8ed5ff",
+                          "on_error_container": "#ffdad6",
+                          "surface_dim": "#0b1326",
+                          "error": "#ffb4ab",
+                          "surface_container_lowest": "#060e20",
+                          "primary_fixed": "#c4e7ff",
+                          "on_tertiary_fixed": "#2a1700",
+                          "secondary_fixed": "#6ffbbe",
+                          "on_secondary_fixed_variant": "#005236",
+                          "on_primary": "#00354a",
+                          "tertiary_container": "#f59e0b",
+                          "on_primary_fixed_variant": "#004c69",
+                          "tertiary_fixed": "#ffddb8",
+                          "inverse_surface": "#dae2fd",
+                          "on_tertiary_container": "#613b00",
+                          "surface_container": "#171f33",
+                          "secondary_container": "#00a572",
+                          "inverse_on_surface": "#283044",
+                          "tertiary_fixed_dim": "#ffb95f"
+                        },
+                        "colorVariant": "FIDELITY",
+                        "overridePrimaryColor": "#38bdf8",
+                        "overrideSecondaryColor": "#10b981",
+                        "overrideTertiaryColor": "#f59e0b",
+                        "overrideNeutralColor": "#0f172a",
+                        "spacingScale": 2,
+                        "typography": {
+                          "body-lg": {
+                            "fontFamily": "SF Pro Text",
+                            "fontSize": "14px",
+                            "fontWeight": "400",
+                            "lineHeight": "20px"
+                          },
+                          "label-lg": {
+                            "fontFamily": "SF Mono",
+                            "fontSize": "12px",
+                            "fontWeight": "500",
+                            "lineHeight": "16px"
+                          },
+                          "body-sm": {
+                            "fontFamily": "SF Pro Text",
+                            "fontSize": "12px",
+                            "fontWeight": "400",
+                            "lineHeight": "16px"
+                          },
+                          "title-lg": {
+                            "fontFamily": "SF Pro Text",
+                            "fontSize": "15px",
+                            "fontWeight": "600",
+                            "lineHeight": "22px"
+                          },
+                          "headline-sm": {
+                            "fontFamily": "SF Pro Display",
+                            "fontSize": "16px",
+                            "fontWeight": "600",
+                            "lineHeight": "24px",
+                            "letterSpacing": "-0.01em"
+                          },
+                          "title-md": {
+                            "fontFamily": "SF Pro Text",
+                            "fontSize": "13px",
+                            "fontWeight": "600",
+                            "lineHeight": "18px"
+                          },
+                          "body-md": {
+                            "fontFamily": "SF Pro Text",
+                            "fontSize": "13px",
+                            "fontWeight": "400",
+                            "lineHeight": "18px"
+                          },
+                          "code-md": {
+                            "fontFamily": "SF Mono",
+                            "fontSize": "12px",
+                            "fontWeight": "400",
+                            "lineHeight": "18px"
+                          },
+                          "label-md": {
+                            "fontFamily": "SF Mono",
+                            "fontSize": "11px",
+                            "fontWeight": "500",
+                            "lineHeight": "14px",
+                            "letterSpacing": "0.02em"
+                          },
+                          "headline-lg": {
+                            "fontFamily": "SF Pro Display",
+                            "fontSize": "24px",
+                            "fontWeight": "600",
+                            "lineHeight": "32px",
+                            "letterSpacing": "-0.02em"
+                          },
+                          "headline-md": {
+                            "fontFamily": "SF Pro Display",
+                            "fontSize": "20px",
+                            "fontWeight": "600",
+                            "lineHeight": "28px",
+                            "letterSpacing": "-0.015em"
+                          }
+                        },
+                        "spacing": {
+                          "space-xs": "0.25rem",
+                          "space-lg": "1rem",
+                          "space-xl": "1.5rem",
+                          "space-md": "0.75rem",
+                          "gutter": "0.75rem",
+                          "space-sm": "0.5rem",
+                          "margin": "1rem"
+                        },
+                        "headlineFontFamily": "SF Pro Display",
+                        "bodyFontFamily": "SF Pro Text",
+                        "labelFontFamily": "SF Mono"
+                      }
+                    },
+                    "version": "1"
+                  }
+                }
+              ],
+              "theme": {}
+            }
+          },
+          {
+            "text": "I've created the **OneAgent — Settings & Diagnostics** desktop screen (`OneAgent — Settings & Diagnostics`) in the macOS 15 dark slate theme.\n\n### Key Highlights\n- **Navigation & Chrome**: macOS-style title bar with OneAgent branding and top-level navigation (`Workbench`, `Approvals`, `Worktrees`, `Settings`), paired with the left settings sidebar (`General`, `Appearance`, `CLI Drivers`, `Outbound MCP`, `SSH Remote Leases`, `Diagnostics`).\n- **Tier-1 CLI Drivers & Doctor**: Clean table displaying `Claude Code` (`internal adapter`, `Ready`, `v1.0.x`, `Enforced by OneAgent`), `Codex` (`internal adapter`, `Ready`, `Enforced by OneAgent`), and `Kimi CLI` (`native ACP v1`, `Ready`, `Enforced by OneAgent`), plus editable custom ACP profiles (`agy`, `pi`, `dsh`) and a **Run Doctor** action.\n- **SSH Remote MCP Leases (`oneagent mcp-stdio`)**: Lists issued `mcp_lease_token` entries with repo path scopes, `max_depth=2`, `max_turns=50`, `approval_ttl=45s` badges, `read_only` toggles, and **Issue Token** / **Revoke** actions."
+          },
+          {
+            "suggestion": "Show the Diagnostics tab view"
+          },
+          {
+            "suggestion": "Add a modal for Issue Token"
+          },
+          {
+            "suggestion": "Create the Outbound MCP settings view"
+          }
+        ]
+      }
+    },
+    {
+      "slug": "06-brand-logo-showcase",
+      "label": "OneAgent Brand Identity & 3-OS Icon System Showcase",
+      "ok": true,
+      "sec": "50.9",
+      "raw": {
+        "projectId": "15858536276887798082",
+        "sessionId": "8354442628678824742",
+        "outputComponents": [
+          {
+            "design": {
+              "screens": [
+                {
+                  "screenshot": {
+                    "name": "projects/15858536276887798082/files/94beb8e0d8e74c17bccf598bde1b5da9",
+                    "downloadUrl": "https://stitch.googleapis.com/v1/projects/15858536276887798082/files/94beb8e0d8e74c17bccf598bde1b5da9:download"
+                  },
+                  "htmlCode": {
+                    "name": "projects/15858536276887798082/files/da35629b5a4d42599fadc11aa4bd062f",
+                    "downloadUrl": "https://stitch.googleapis.com/v1/projects/15858536276887798082/files/da35629b5a4d42599fadc11aa4bd062f:download",
+                    "mimeType": "text/html"
+                  },
+                  "id": "8d33b333f5a941e9b96db4880e818974",
+                  "generatedBy": "figaro_agent",
+                  "width": "2560",
+                  "height": "2048",
+                  "title": "OneAgent — Brand Identity Presentation Board",
+                  "prompt": "Create a clean, editorial Swiss design grid brand identity presentation board for \"OneAgent\" (local-first cross-platform multi-agent desktop workbench) on a deep obsidian canvas (#090D16).\n\nCore Brand Mark:\nA minimalist geometric app icon: three clean parallel worktree lines converging into one bold precision ring in crisp white (#FFFFFF) and sky-blue (#38BDF8) on dark slate (#0F172A) rounded-square squircle — zero AI sparkles or robot cliches. Render all icons using crisp inline SVG.\n\nLayout Structure (Editorial Swiss Grid with subtle 1px #1E293B hairlines):\n1. Top Hero Lockup Row:\n   - Two side-by-side lockup cards:\n     - Left: Dark card (#0F172A) showing the OneAgent squircle app icon alongside \"OneAgent\" in bold geometric sans-serif (#FFFFFF) with subtitle \"LOCAL-FIRST MULTI-AGENT WORKBENCH\" in tracked uppercase monospace (#94A3B8).\n     - Right: Light card (#F8FAFC) showing the OneAgent app icon alongside \"OneAgent\" in bold geometric sans-serif (#0F172A) with subtitle \"LOCAL-FIRST MULTI-AGENT WORKBENCH\" in tracked uppercase monospace (#475569).\n\n2. Middle Row — 3 Geometric Icon Variations Comparison:\n   - Three equal-width cards on #0F172A / #131B2E with crisp Swiss labels:\n     - Variation A: \"A: Convergent Node\" — three parallel vertical/angled worktree lines converging into one bold precision ring in crisp white and #38BDF8.\n     - Variation B: \"B: Keystone OA Monogram\" — geometric interlocking O and A monogram formed by precision-cut strokes in white and #38BDF8.\n     - Variation C: \"C: Terminal Prism\" — minimalist geometric prism/bracket representing a local terminal worktree in white and #38BDF8.\n\n3. Bottom Row — Real-World 3-OS Integration Mockups:\n   - Three equal-width cards showing realistic OS UI snippets:\n     - Card 1: \"macOS\" — macOS Dock snippet showing the OneAgent squircle icon alongside Finder/Terminal/Code-style minimal dock icons, plus a separate 16px monochrome menu bar template icon in a simulated macOS top menu bar.\n     - Card 2: \"Windows 11\" — Windows 11 centered taskbar snippet with the OneAgent icon pinned, plus a system tray / notification area snippet showing the crisp 16px monochrome OneAgent tray icon.\n     - Card 3: \"Linux GNOME\" — GNOME dash / dock snippet with the OneAgent icon, plus a GNOME top bar monochrome indicator next to system status icons.",
+                  "name": "projects/15858536276887798082/screens/8d33b333f5a941e9b96db4880e818974",
+                  "theme": {
+                    "colorMode": "DARK",
+                    "roundness": "ROUND_FOUR",
+                    "customColor": "#38bdf8",
+                    "namedColors": {
+                      "surface_bright": "#31394d",
+                      "surface_container_high": "#222a3d",
+                      "secondary_container": "#00a572",
+                      "outline": "#87929a",
+                      "inverse_primary": "#00668a",
+                      "on_tertiary_fixed": "#2a1700",
+                      "on_background": "#dae2fd",
+                      "on_primary_fixed": "#001e2c",
+                      "surface_container_low": "#131b2e",
+                      "tertiary_fixed_dim": "#ffb95f",
+                      "surface": "#0b1326",
+                      "on_surface": "#dae2fd",
+                      "surface_container_highest": "#2d3449",
+                      "on_tertiary_container": "#613b00",
+                      "inverse_surface": "#dae2fd",
+                      "inverse_on_surface": "#283044",
+                      "surface_container": "#171f33",
+                      "tertiary_container": "#f59e0b",
+                      "on_secondary_fixed_variant": "#005236",
+                      "on_primary": "#00354a",
+                      "on_secondary_fixed": "#002113",
+                      "secondary": "#4edea3",
+                      "error_container": "#93000a",
+                      "on_primary_fixed_variant": "#004c69",
+                      "surface_variant": "#2d3449",
+                      "secondary_fixed_dim": "#4edea3",
+                      "on_error": "#690005",
+                      "on_tertiary_fixed_variant": "#653e00",
+                      "background": "#0b1326",
+                      "surface_container_lowest": "#060e20",
+                      "on_surface_variant": "#bdc8d1",
+                      "outline_variant": "#3e484f",
+                      "on_error_container": "#ffdad6",
+                      "primary_fixed_dim": "#7bd0ff",
+                      "on_tertiary": "#472a00",
+                      "primary": "#8ed5ff",
+                      "error": "#ffb4ab",
+                      "on_primary_container": "#004965",
+                      "secondary_fixed": "#6ffbbe",
+                      "on_secondary_container": "#00311f",
+                      "surface_tint": "#7bd0ff",
+                      "on_secondary": "#003824",
+                      "primary_container": "#38bdf8",
+                      "tertiary_fixed": "#ffddb8",
+                      "surface_dim": "#0b1326",
+                      "primary_fixed": "#c4e7ff",
+                      "tertiary": "#ffc174"
+                    },
+                    "colorVariant": "FIDELITY",
+                    "overridePrimaryColor": "#38bdf8",
+                    "overrideSecondaryColor": "#10b981",
+                    "overrideTertiaryColor": "#f59e0b",
+                    "overrideNeutralColor": "#0f172a",
+                    "spacingScale": 2,
+                    "typography": {
+                      "code-md": {
+                        "fontFamily": "SF Mono",
+                        "fontSize": "12px",
+                        "fontWeight": "400",
+                        "lineHeight": "18px"
+                      },
+                      "label-lg": {
+                        "fontFamily": "SF Mono",
+                        "fontSize": "12px",
+                        "fontWeight": "500",
+                        "lineHeight": "16px"
+                      },
+                      "body-lg": {
+                        "fontFamily": "SF Pro Text",
+                        "fontSize": "14px",
+                        "fontWeight": "400",
+                        "lineHeight": "20px"
+                      },
+                      "headline-sm": {
+                        "fontFamily": "SF Pro Display",
+                        "fontSize": "16px",
+                        "fontWeight": "600",
+                        "lineHeight": "24px",
+                        "letterSpacing": "-0.01em"
+                      },
+                      "body-md": {
+                        "fontFamily": "SF Pro Text",
+                        "fontSize": "13px",
+                        "fontWeight": "400",
+                        "lineHeight": "18px"
+                      },
+                      "title-md": {
+                        "fontFamily": "SF Pro Text",
+                        "fontSize": "13px",
+                        "fontWeight": "600",
+                        "lineHeight": "18px"
+                      },
+                      "headline-md": {
+                        "fontFamily": "SF Pro Display",
+                        "fontSize": "20px",
+                        "fontWeight": "600",
+                        "lineHeight": "28px",
+                        "letterSpacing": "-0.015em"
+                      },
+                      "headline-lg": {
+                        "fontFamily": "SF Pro Display",
+                        "fontSize": "24px",
+                        "fontWeight": "600",
+                        "lineHeight": "32px",
+                        "letterSpacing": "-0.02em"
+                      },
+                      "body-sm": {
+                        "fontFamily": "SF Pro Text",
+                        "fontSize": "12px",
+                        "fontWeight": "400",
+                        "lineHeight": "16px"
+                      },
+                      "title-lg": {
+                        "fontFamily": "SF Pro Text",
+                        "fontSize": "15px",
+                        "fontWeight": "600",
+                        "lineHeight": "22px"
+                      },
+                      "label-md": {
+                        "fontFamily": "SF Mono",
+                        "fontSize": "11px",
+                        "fontWeight": "500",
+                        "lineHeight": "14px",
+                        "letterSpacing": "0.02em"
+                      }
+                    },
+                    "spacing": {
+                      "space-xs": "0.25rem",
+                      "space-md": "0.75rem",
+                      "gutter": "0.75rem",
+                      "margin": "1rem",
+                      "space-xl": "1.5rem",
+                      "space-sm": "0.5rem",
+                      "space-lg": "1rem"
+                    },
+                    "headlineFontFamily": "SF Pro Display",
+                    "bodyFontFamily": "SF Pro Text",
+                    "labelFontFamily": "SF Mono"
+                  },
+                  "deviceType": "DESKTOP",
+                  "screenType": "DESIGN",
+                  "screenMetadata": {
+                    "agentType": "PRO_AGENT",
+                    "status": "COMPLETE"
+                  },
+                  "designSystem": {
+                    "name": "assets/5efde30bcc604cde99fd992b2b92caf2",
+                    "designSystem": {
+                      "displayName": "OneAgent Workbench",
+                      "styleGuidelines": "## Brand & Style\n\nThis design system establishes a calm, ultra-sharp native macOS 15 Sequoia developer experience for a local-first multi-agent coding workbench. Designed for software engineers orchestrating concurrent autonomous coding agents, reviewing diffs, and managing local git branches, the interface prioritizes high information density, zero visual clutter, and immediate scannability.\n\nDrawing from **Minimalism** and **Native Desktop Craft**, the aesthetic pairs deep dark-slate surfaces with crisp 1px hairline borders and restrained sky-blue accents. Every pixel serves a functional purpose: muted chrome recedes so code, terminal output, and agent state transitions command attention without visual fatigue.\n\n## Layout & Spacing\n\nThe layout uses a **desktop-first fluid multi-pane architecture** tailored for macOS 15 Sequoia windows:\n\n- **Pane Structure:** A collapsible left sidebar (`240px`–`280px`) lists active agents and repositories; a fluid center canvas hosts code diffs, terminal logs, and prompt composers; an optional right inspector (`300px`–`360px`) displays file trees and approval queues.\n- **Spacing Rhythm:** Compact `4px` (`space-xs`) and `8px` (`space-sm`) increments keep dense developer controls tight, while `12px` (`gutter`) and `16px` (`margin`) separate distinct panes and card groups.\n- **Window Adaptation:** Below `1024px` window width, the right inspector collapses into a slide-over drawer. Below `768px`, the left sidebar auto-hides behind a native toolbar toggle, preserving full width for the active diff or terminal.\n\n## Elevation & Depth\n\nVisual hierarchy is achieved through **tonal layering** and **crisp 1px hairline borders** rather than heavy drop shadows:\n\n- **Surface Tiers:** The base window sits at `#0F172A`, while elevated cards, diff headers, and active list items step up to `#111827`.\n- **Hairline Borders:** Every pane boundary, card edge, and toolbar divider uses a `1px solid #1E293B` border to maintain razor-sharp separation in dark mode.\n- **Native Vibrancy:** The left navigation sidebar and floating command palette (`Cmd+K`) utilize macOS Sequoia's dark vibrancy (`backdrop-filter: blur(20px)` over translucent `#0F172A` at 85% opacity) with a `1px` `#1E293B` outer stroke and a subtle `0 16px 32px rgba(0, 0, 0, 0.45)` ambient shadow for floating overlays only.\n\n## Components\n\n- **Buttons:** Primary actions use `#38BDF8` fill with `#0F172A` semibold text and `4px` radius. Secondary actions use `#111827` fill with a `1px solid #1E293B` border and `#F8FAFC` text. Destructive actions use `#F43F5E` tint (`rgba(244, 63, 94, 0.12)`) with `#F43F5E` text and border.\n- **Chips & Branch Pills:** Rendered in `SF Mono` (`11px`), featuring a `4px` radius, `#111827` background, and `1px solid #1E293B` border. Status pills pair a `6px` semantic dot (emerald, amber, or rose) with concise uppercase or branch-name labels.\n- **Lists (Agent & File Queues):** Compact `32px` row height with `8px` horizontal padding. Active rows highlight with `rgba(56, 189, 248, 0.1)` background and a `2px` `#38BDF8` left indicator bar.\n- **Checkboxes & Radio Buttons:** `14px`–`16px` controls with `1px solid #1E293B` borders on `#0F172A` fill; checked states fill with `#38BDF8` and a `#0F172A` checkmark.\n- **Input Fields & Command Bar:** `#0F172A` recessed background, `1px solid #1E293B` border, `4px` radius, and `#38BDF8` focus ring. Monospace inputs are used for branch filters and CLI arguments.\n- **Cards & Diff Hunks:** `#111827` surface with `1px solid #1E293B` border and `8px` radius. Diff additions use `rgba(16, 185, 129, 0.12)` line highlights; deletions use `rgba(244, 63, 94, 0.12)`.\n- **Approval Countdown Banner:** A sticky `#111827` bar with a `1px` amber (`#F59E0B`) border, displaying a live `SF Mono` countdown timer alongside `Approve` (emerald) and `Deny` (rose) keyboard-shortcut-badged buttons.",
+                      "theme": {
+                        "colorMode": "DARK",
+                        "roundness": "ROUND_FOUR",
+                        "customColor": "#38bdf8",
+                        "namedColors": {
+                          "tertiary_fixed_dim": "#ffb95f",
+                          "on_tertiary_fixed": "#2a1700",
+                          "outline_variant": "#3e484f",
+                          "on_secondary": "#003824",
+                          "surface_variant": "#2d3449",
+                          "secondary_fixed_dim": "#4edea3",
+                          "on_surface": "#dae2fd",
+                          "error": "#ffb4ab",
+                          "surface_container_low": "#131b2e",
+                          "on_error": "#690005",
+                          "background": "#0b1326",
+                          "on_surface_variant": "#bdc8d1",
+                          "primary_container": "#38bdf8",
+                          "inverse_primary": "#00668a",
+                          "surface_dim": "#0b1326",
+                          "on_error_container": "#ffdad6",
+                          "on_tertiary_container": "#613b00",
+                          "primary_fixed_dim": "#7bd0ff",
+                          "primary": "#8ed5ff",
+                          "secondary_fixed": "#6ffbbe",
+                          "error_container": "#93000a",
+                          "tertiary": "#ffc174",
+                          "surface": "#0b1326",
+                          "on_primary_container": "#004965",
+                          "on_secondary_fixed_variant": "#005236",
+                          "inverse_on_surface": "#283044",
+                          "surface_container_high": "#222a3d",
+                          "surface_container_highest": "#2d3449",
+                          "secondary_container": "#00a572",
+                          "inverse_surface": "#dae2fd",
+                          "surface_tint": "#7bd0ff",
+                          "surface_container": "#171f33",
+                          "on_background": "#dae2fd",
+                          "on_tertiary": "#472a00",
+                          "on_primary_fixed_variant": "#004c69",
+                          "tertiary_container": "#f59e0b",
+                          "primary_fixed": "#c4e7ff",
+                          "surface_bright": "#31394d",
+                          "outline": "#87929a",
+                          "on_secondary_fixed": "#002113",
+                          "surface_container_lowest": "#060e20",
+                          "on_secondary_container": "#00311f",
+                          "on_primary_fixed": "#001e2c",
+                          "secondary": "#4edea3",
+                          "on_tertiary_fixed_variant": "#653e00",
+                          "on_primary": "#00354a",
+                          "tertiary_fixed": "#ffddb8"
+                        },
+                        "colorVariant": "FIDELITY",
+                        "overridePrimaryColor": "#38bdf8",
+                        "overrideSecondaryColor": "#10b981",
+                        "overrideTertiaryColor": "#f59e0b",
+                        "overrideNeutralColor": "#0f172a",
+                        "spacingScale": 2,
+                        "typography": {
+                          "headline-sm": {
+                            "fontFamily": "SF Pro Display",
+                            "fontSize": "16px",
+                            "fontWeight": "600",
+                            "lineHeight": "24px",
+                            "letterSpacing": "-0.01em"
+                          },
+                          "title-lg": {
+                            "fontFamily": "SF Pro Text",
+                            "fontSize": "15px",
+                            "fontWeight": "600",
+                            "lineHeight": "22px"
+                          },
+                          "headline-md": {
+                            "fontFamily": "SF Pro Display",
+                            "fontSize": "20px",
+                            "fontWeight": "600",
+                            "lineHeight": "28px",
+                            "letterSpacing": "-0.015em"
+                          },
+                          "code-md": {
+                            "fontFamily": "SF Mono",
+                            "fontSize": "12px",
+                            "fontWeight": "400",
+                            "lineHeight": "18px"
+                          },
+                          "body-sm": {
+                            "fontFamily": "SF Pro Text",
+                            "fontSize": "12px",
+                            "fontWeight": "400",
+                            "lineHeight": "16px"
+                          },
+                          "label-lg": {
+                            "fontFamily": "SF Mono",
+                            "fontSize": "12px",
+                            "fontWeight": "500",
+                            "lineHeight": "16px"
+                          },
+                          "body-md": {
+                            "fontFamily": "SF Pro Text",
+                            "fontSize": "13px",
+                            "fontWeight": "400",
+                            "lineHeight": "18px"
+                          },
+                          "body-lg": {
+                            "fontFamily": "SF Pro Text",
+                            "fontSize": "14px",
+                            "fontWeight": "400",
+                            "lineHeight": "20px"
+                          },
+                          "headline-lg": {
+                            "fontFamily": "SF Pro Display",
+                            "fontSize": "24px",
+                            "fontWeight": "600",
+                            "lineHeight": "32px",
+                            "letterSpacing": "-0.02em"
+                          },
+                          "title-md": {
+                            "fontFamily": "SF Pro Text",
+                            "fontSize": "13px",
+                            "fontWeight": "600",
+                            "lineHeight": "18px"
+                          },
+                          "label-md": {
+                            "fontFamily": "SF Mono",
+                            "fontSize": "11px",
+                            "fontWeight": "500",
+                            "lineHeight": "14px",
+                            "letterSpacing": "0.02em"
+                          }
+                        },
+                        "spacing": {
+                          "space-lg": "1rem",
+                          "space-sm": "0.5rem",
+                          "space-md": "0.75rem",
+                          "space-xs": "0.25rem",
+                          "margin": "1rem",
+                          "gutter": "0.75rem",
+                          "space-xl": "1.5rem"
+                        },
+                        "headlineFontFamily": "SF Pro Display",
+                        "bodyFontFamily": "SF Pro Text",
+                        "labelFontFamily": "SF Mono"
+                      }
+                    },
+                    "version": "1"
+                  }
+                }
+              ],
+              "theme": {}
+            }
+          },
+          {
+            "text": "I've created the **OneAgent Brand Identity Presentation Board** on an editorial Swiss grid over a deep obsidian (`#090D16`) canvas.\n\n### What's Included\n- **Top Hero Lockup Row**: Side-by-side dark (`#0F172A`) and light (`#F8FAFC`) lockup cards pairing the minimalist OneAgent squircle icon with `\"OneAgent\"` in geometric sans-serif and tracked monospace subtext (`LOCAL-FIRST MULTI-AGENT WORKBENCH`).\n- **Geometric Icon Variations**:\n  - **A: Convergent Node** — Three parallel worktree lines converging into a single precision ring in crisp white and sky-blue (`#38BDF8`).\n  - **B: Keystone OA Monogram** — Geometric interlocking `O` and `A` monogram formed by precision-cut strokes.\n  - **C: Terminal Prism** — Minimalist geometric prism and bracket representing a local terminal worktree.\n- **Cross-Platform 3-OS Integration Mockups**:\n  - **macOS**: Squircle Dock icon alongside a 16px monochrome menu bar template icon.\n  - **Windows 11**: Centered taskbar pin with active indicator pill and 16px system tray icon.\n  - **Linux GNOME**: GNOME dash integration paired with a monochrome top bar status indicator."
+          },
+          {
+            "suggestion": "Refine the Convergent Node icon geometry"
+          },
+          {
+            "suggestion": "Export a light-mode version of the brand board"
+          },
+          {
+            "suggestion": "Add typography and color token specs to the board"
+          }
+        ]
+      }
+    }
+  ],
+  "downloaded": [
+    {
+      "slug": "01-macos-workbench",
+      "screenId": "790ba6fcb2cf4197b8dfa30ac1853a53",
+      "title": "OneAgent macOS Workbench",
+      "width": "2560",
+      "height": "2048",
+      "png": "01-macos-workbench.png",
+      "pngBytes": 748799,
+      "html": "01-macos-workbench.html",
+      "htmlBytes": 37768
+    },
+    {
+      "slug": "02-windows11-workbench",
+      "screenId": "c39cb65878ab4704a9e29f6db9d9d9c0",
+      "title": "OneAgent — Windows 11 Desktop Workbench",
+      "width": "2560",
+      "height": "2048",
+      "png": "02-windows11-workbench.png",
+      "pngBytes": 536195,
+      "html": "02-windows11-workbench.html",
+      "htmlBytes": 34974
+    },
+    {
+      "slug": "03-linux-gtk4-workbench",
+      "screenId": "99f40d216f1448d19ff949979ad791eb",
+      "title": "OneAgent — GNOME 47 Linux Workbench",
+      "width": "2560",
+      "height": "2048",
+      "png": "03-linux-gtk4-workbench.png",
+      "pngBytes": 520523,
+      "html": "03-linux-gtk4-workbench.html",
+      "htmlBytes": 33161
+    },
+    {
+      "slug": "04-quick-launcher-dnd",
+      "screenId": "a359b262355d4824a35d5f1b08cd4292",
+      "title": "OneAgent macOS 15 Menu Bar Popover",
+      "width": "2560",
+      "height": "2048",
+      "png": "04-quick-launcher-dnd.png",
+      "pngBytes": 1362419,
+      "html": "04-quick-launcher-dnd.html",
+      "htmlBytes": 17803
+    },
+    {
+      "slug": "05-settings-drivers-ssh-mcp",
+      "screenId": "4e997d5e63a44445a8d5bdbefa24f2a3",
+      "title": "OneAgent — Settings & Diagnostics",
+      "width": "2560",
+      "height": "2048",
+      "png": "05-settings-drivers-ssh-mcp.png",
+      "pngBytes": 512167,
+      "html": "05-settings-drivers-ssh-mcp.html",
+      "htmlBytes": 35449
+    },
+    {
+      "slug": "06-brand-logo-showcase",
+      "screenId": "8d33b333f5a941e9b96db4880e818974",
+      "title": "OneAgent — Brand Identity Presentation Board",
+      "width": "2560",
+      "height": "2048",
+      "png": "06-brand-logo-showcase.png",
+      "pngBytes": 425535,
+      "html": "06-brand-logo-showcase.html",
+      "htmlBytes": 30020
+    }
+  ]
+}
