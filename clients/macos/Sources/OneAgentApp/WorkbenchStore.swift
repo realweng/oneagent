@@ -614,6 +614,12 @@ final class WorkbenchStore {
         }
     }
 
+    func setActiveThreadDriver(_ driver: CLIDriver) {
+        guard let idx = threads.firstIndex(where: { $0.id == activeThreadID }) else { return }
+        threads[idx].driver = driver
+        threads[idx].enforcedByOneAgent = driver.enforcedByOneAgent
+    }
+
     func setLocale(_ mode: AppLocaleMode) {
         localeMode = mode
         onLocaleChanged?(mode)

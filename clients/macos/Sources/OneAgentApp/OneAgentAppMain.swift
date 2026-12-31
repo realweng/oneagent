@@ -179,13 +179,18 @@ final class PureNativeAppDelegate: NSObject, NSApplicationDelegate, NSWindowDele
         let win = NSWindow(contentRect: frame, styleMask: style, backing: .buffered, defer: false)
         win.title = "OneAgent"
         win.titleVisibility = .hidden
-        win.toolbarStyle = .unifiedCompact
+        win.titlebarAppearsTransparent = true
+        win.isMovableByWindowBackground = false
+        win.backgroundColor = NSColor(name: nil) { appearance in
+            let match = appearance.bestMatch(from: [.darkAqua, .aqua])
+            return match == .darkAqua ? OneAgentColors.hex(0x0B1222) : OneAgentColors.hex(0xF8FAFC)
+        }
+        win.appearance = options.theme.nsAppearance
         win.isReleasedWhenClosed = false
         win.delegate = self
         win.contentViewController = hosting
         win.setContentSize(frame.size)
         win.center()
-        win.appearance = options.theme.nsAppearance
 
         if options.screenshotPath != nil {
             win.orderFrontRegardless()
@@ -311,6 +316,12 @@ final class PureNativeAppDelegate: NSObject, NSApplicationDelegate, NSWindowDele
             return
         }
         rootView.cacheDisplay(in: bounds, to: rep)
+
+        // SwiftTerm's CoreGraphics glyph alignment uses the local CGContext CTM; when captured
+        // indirectly via ancestor `rootView.cacheDisplay`, offset descendants can shift or clip.
+        // Re-composite each visible LocalProcessTerminalView from its own (0,0) bounds into `rep`.
+        compositeTerminalSubviews(from: rootView, rootBounds: bounds, into: rep)
+
         guard let png = rep.representation(using: .png, properties: [:]) else {
             fputs("[oneagent-native] PNG encoding failed\n", stderr)
             exitCleanly(code: 1)
@@ -332,6 +343,33 @@ final class PureNativeAppDelegate: NSObject, NSApplicationDelegate, NSWindowDele
             fputs("[oneagent-native] write screenshot failed: \(error.localizedDescription)\n", stderr)
             exitCleanly(code: 1)
         }
+    }
+
+    private func compositeTerminalSubviews(from rootView: NSView, rootBounds: NSRect, into targetRep: NSBitmapImageRep) {
+        var terminals: [NSView] = []
+        func collect(_ v: NSView) {
+            if !v.isHidden && v.alphaValue > 0 && String(describing: type(of: v)) == "LocalProcessTerminalView" {
+                terminals.append(v)
+                return
+            }
+            for sub in v.subviews {
+                collect(sub)
+            }
+        }
+        collect(rootView)
+        guard !terminals.isEmpty, let ctx = NSGraphicsContext(bitmapImageRep: targetRep) else { return }
+
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = ctx
+        for tv in terminals {
+            guard tv.bounds.width > 1 && tv.bounds.height > 1,
+                  let subRep = tv.bitmapImageRepForCachingDisplay(in: tv.bounds)
+            else { continue }
+            tv.cacheDisplay(in: tv.bounds, to: subRep)
+            let destRect = tv.convert(tv.bounds, to: rootView)
+            subRep.draw(in: destRect, from: .zero, operation: .sourceOver, fraction: 1.0, respectFlipped: true, hints: nil)
+        }
+        NSGraphicsContext.restoreGraphicsState()
     }
 
     private func currentProcessRSSKilobytes() -> Int {

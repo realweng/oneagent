@@ -39,6 +39,8 @@
 "status.completed" = "completed";
 "badge.enforced" = "Enforced by OneAgent";
 "badge.delegated" = "Delegated to CLI";
+"badge.enforced_short" = "Enforced";
+"badge.delegated_short" = "CLI";
 
 "new_thread.title" = "New Agent Thread";
 "new_thread.name_label" = "Thread Title";
@@ -60,6 +62,11 @@
 "approval.risk.high" = "HIGH";
 "approval.risk.medium" = "MEDIUM";
 "approval.risk.low" = "LOW";
+"approval.title" = "Permission Required";
+"nav.workbench" = "Workbench";
+"nav.approvals" = "Approvals";
+"nav.worktrees" = "Worktrees";
+"terminal.header" = "oneagentd · logs";
 "approval.ttl" = "%ds TTL";
 "approval.expired" = "0s TTL · Fail-Closed";
 "approval.touchid_guard" = "Touch ID for High Risk";

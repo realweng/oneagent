@@ -39,6 +39,8 @@
 "status.completed" = "已完成";
 "badge.enforced" = "由 OneAgent 强管控";
 "badge.delegated" = "委托外部 CLI";
+"badge.enforced_short" = "强管控";
+"badge.delegated_short" = "托管";
 
 "new_thread.title" = "新建 Agent 线程";
 "new_thread.name_label" = "线程标题";
@@ -60,6 +62,11 @@
 "approval.risk.high" = "高";
 "approval.risk.medium" = "中";
 "approval.risk.low" = "低";
+"approval.title" = "需要审批确认";
+"nav.workbench" = "工作台";
+"nav.approvals" = "审批收件箱";
+"nav.worktrees" = "工作树";
+"terminal.header" = "oneagentd · 日志";
 "approval.ttl" = "剩余 %ds";
 "approval.expired" = "0s 已超时 · 自动拒绝";
 "approval.touchid_guard" = "高危操作启用 Touch ID 确认";

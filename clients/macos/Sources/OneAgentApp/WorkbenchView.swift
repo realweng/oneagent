@@ -3,10 +3,24 @@ import OneAgentCore
 import SwiftUI
 
 struct WorkbenchView: View {
+    enum TopSection: String, CaseIterable, Identifiable {
+        case workbench
+        case approvals
+        case worktrees
+
+        var id: String { rawValue }
+    }
+
     @Bindable var store: WorkbenchStore
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    @State private var showSidebar = true
+    @State private var activeSection: TopSection = .workbench
     @State private var collapsedToolMessageIDs: Set<String> = []
     @State private var copiedMessageID: String?
+    @FocusState private var isComposerFocused: Bool
+    @FocusState private var isCommentFocused: Bool
 
     private var isDark: Bool {
         switch store.themeMode {
@@ -17,75 +31,39 @@ struct WorkbenchView: View {
     }
 
     var body: some View {
-        NavigationSplitView {
-            sidebarPane
-                .navigationSplitViewColumnWidth(min: 240, ideal: 268, max: 320)
-        } detail: {
+        VStack(spacing: 0) {
+            unifiedTitleBar
+            OneAgentHairline(orientation: .horizontal)
+
             HStack(spacing: 0) {
+                if showSidebar {
+                    sidebarPane
+                        .frame(width: OneAgentMetrics.sidebarWidth)
+                        .transition(.move(edge: .leading).combined(with: .opacity))
+                    OneAgentHairline(orientation: .vertical)
+                }
+
                 centerConversationPane
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+
                 if store.showInspector || store.showTerminal {
-                    Divider()
+                    OneAgentHairline(orientation: .vertical)
                     rightInspectorAndTerminalPane
-                        .frame(width: 396)
+                        .frame(width: OneAgentMetrics.inspectorWidth)
+                        .transition(.move(edge: .trailing).combined(with: .opacity))
                 }
             }
-            .background(OneAgentColors.canvasBg)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(OneAgentColors.windowBg)
         }
-        .toolbar {
-            ToolbarItemGroup(placement: .navigation) {
-                HStack(spacing: 8) {
-                    KeystoneMonogramView(size: 22)
-                    Text("OneAgent")
-                        .font(.system(size: 13.5, weight: .semibold))
-                    daemonStatusCapsule
-                }
-            }
-            ToolbarItemGroup(placement: .primaryAction) {
-                Picker("", selection: Binding(
-                    get: { store.localeMode },
-                    set: { store.setLocale($0) }
-                )) {
-                    Text(store.L("locale.system")).tag(AppLocaleMode.system)
-                    Text(store.L("locale.zh")).tag(AppLocaleMode.zhHans)
-                    Text(store.L("locale.en")).tag(AppLocaleMode.en)
-                }
-                .pickerStyle(.segmented)
-                .frame(width: 152)
-
-                Picker("", selection: Binding(
-                    get: { store.themeMode },
-                    set: { store.setTheme($0) }
-                )) {
-                    Text(store.L("theme.system")).tag(AppThemeMode.system)
-                    Text(store.L("theme.light")).tag(AppThemeMode.light)
-                    Text(store.L("theme.dark")).tag(AppThemeMode.dark)
-                }
-                .pickerStyle(.segmented)
-                .frame(width: 162)
-
-                Button {
-                    store.showInspector.toggle()
-                } label: {
-                    Label(store.L("toolbar.inspector"), systemImage: "sidebar.right")
-                }
-                .help(store.L("toolbar.inspector"))
-
-                Button {
-                    store.showTerminal.toggle()
-                } label: {
-                    Label(store.L("toolbar.terminal"), systemImage: "terminal")
-                }
-                .help(store.L("toolbar.terminal"))
-
-                Button {
-                    store.showSettingsSheet = true
-                } label: {
-                    Label(store.L("sidebar.settings"), systemImage: "gearshape")
-                }
-                .help(store.L("sidebar.settings"))
-            }
-        }
+        .background(OneAgentColors.windowBg)
+        .ignoresSafeArea(.container, edges: .top)
+        .animation(OneAgentMotion.spring(reduceMotion: reduceMotion), value: showSidebar)
+        .animation(OneAgentMotion.spring(reduceMotion: reduceMotion), value: store.showInspector)
+        .animation(OneAgentMotion.spring(reduceMotion: reduceMotion), value: store.showTerminal)
+        .animation(OneAgentMotion.spring(reduceMotion: reduceMotion), value: store.pendingApprovals.map(\.id))
+        .animation(OneAgentMotion.hover(reduceMotion: reduceMotion), value: store.themeMode)
+        .animation(OneAgentMotion.hover(reduceMotion: reduceMotion), value: store.localeMode)
         .sheet(isPresented: $store.showNewThreadSheet) {
             NewThreadSheet(store: store)
         }
@@ -95,453 +73,830 @@ struct WorkbenchView: View {
         .preferredColorScheme(store.themeMode.swiftUIColorScheme)
     }
 
-    // MARK: - Daemon Status Capsule
+    // MARK: - Unified Seamless macOS Titlebar (44pt)
 
-    private var daemonStatusCapsule: some View {
-        HStack(spacing: 5) {
-            Circle()
-                .fill(store.connectionState == .connected ? OneAgentColors.success : OneAgentColors.warning)
-                .frame(width: 7, height: 7)
-            Text(
-                store.connectionState == .connected
-                    ? store.L("conn.connected")
-                    : (store.connectionState == .connecting ? store.L("conn.connecting") : store.L("conn.offline"))
-            )
-            .font(.system(size: 11, weight: .medium))
+    private var unifiedTitleBar: some View {
+        ZStack {
+            // Subtle window-drag surface across empty areas of the title bar.
+            WindowDragSurface()
+
+            HStack(spacing: OneAgentMetrics.s12) {
+                // Left: Traffic lights clearspace + Brand Anchor + Compact Daemon Dot
+                HStack(spacing: OneAgentMetrics.s8) {
+                    KeystoneMonogramView(size: 20)
+                    Text("OneAgent")
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(OneAgentColors.textPrimary)
+                        .tracking(-0.2)
+                    daemonStatusPill
+                }
+                .padding(.leading, OneAgentMetrics.trafficLightInset)
+
+                Spacer(minLength: OneAgentMetrics.s16)
+
+                // Center: Clean Top-Level View Tabs
+                HStack(spacing: OneAgentMetrics.s20) {
+                    topNavTab(.workbench, title: store.L("nav.workbench"))
+                    topNavTab(
+                        .approvals,
+                        title: store.L("nav.approvals"),
+                        badgeCount: store.pendingApprovals.count
+                    )
+                    topNavTab(.worktrees, title: store.L("nav.worktrees"))
+                }
+
+                Spacer(minLength: OneAgentMetrics.s16)
+
+                // Right: Compact Icon Controls & Menus (replaces bulky segmented pickers)
+                HStack(spacing: OneAgentMetrics.s4) {
+                    Button {
+                        withAnimation(OneAgentMotion.spring(reduceMotion: reduceMotion)) {
+                            showSidebar.toggle()
+                        }
+                    } label: {
+                        Image(systemName: "sidebar.left")
+                            .font(.system(size: 13, weight: .medium))
+                    }
+                    .buttonStyle(OneAgentInteractiveButtonStyle(variant: .icon(active: showSidebar), cornerRadius: OneAgentMetrics.pillRadius))
+
+                    Menu {
+                        ForEach(AppLocaleMode.allCases) { mode in
+                            Button {
+                                store.setLocale(mode)
+                            } label: {
+                                HStack {
+                                    Text(localeLabel(mode))
+                                    if store.localeMode == mode {
+                                        Image(systemName: "checkmark")
+                                    }
+                                }
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "globe")
+                                .font(.system(size: 12, weight: .medium))
+                            Text(store.localeMode.shortBadge)
+                                .font(.system(size: 11, weight: .medium))
+                        }
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 4)
+                        .foregroundStyle(OneAgentColors.textSecondary)
+                        .background(OneAgentColors.elevatedHoverBg.opacity(0.65), in: RoundedRectangle(cornerRadius: OneAgentMetrics.pillRadius, style: .continuous))
+                    }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+
+                    Menu {
+                        ForEach(AppThemeMode.allCases) { mode in
+                            Button {
+                                store.setTheme(mode)
+                            } label: {
+                                HStack {
+                                    Label(themeLabel(mode), systemImage: mode.sfSymbolName)
+                                    if store.themeMode == mode {
+                                        Image(systemName: "checkmark")
+                                    }
+                                }
+                            }
+                        }
+                    } label: {
+                        Image(systemName: store.themeMode.sfSymbolName)
+                            .font(.system(size: 12.5, weight: .medium))
+                            .frame(width: 26, height: 24)
+                            .foregroundStyle(OneAgentColors.textSecondary)
+                            .background(OneAgentColors.elevatedHoverBg.opacity(0.65), in: RoundedRectangle(cornerRadius: OneAgentMetrics.pillRadius, style: .continuous))
+                    }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+
+                    OneAgentHairline(orientation: .vertical)
+                        .frame(height: 14)
+                        .padding(.horizontal, 4)
+
+                    Button {
+                        withAnimation(OneAgentMotion.spring(reduceMotion: reduceMotion)) {
+                            store.showInspector.toggle()
+                        }
+                    } label: {
+                        Image(systemName: "sidebar.right")
+                            .font(.system(size: 13, weight: .medium))
+                    }
+                    .buttonStyle(OneAgentInteractiveButtonStyle(variant: .icon(active: store.showInspector), cornerRadius: OneAgentMetrics.pillRadius))
+                    .help(store.L("toolbar.inspector"))
+
+                    Button {
+                        withAnimation(OneAgentMotion.spring(reduceMotion: reduceMotion)) {
+                            store.showTerminal.toggle()
+                        }
+                    } label: {
+                        Image(systemName: "terminal")
+                            .font(.system(size: 12.5, weight: .medium))
+                    }
+                    .buttonStyle(OneAgentInteractiveButtonStyle(variant: .icon(active: store.showTerminal), cornerRadius: OneAgentMetrics.pillRadius))
+                    .help(store.L("toolbar.terminal"))
+
+                    Button {
+                        store.showSettingsSheet = true
+                    } label: {
+                        Image(systemName: "gearshape")
+                            .font(.system(size: 13, weight: .medium))
+                    }
+                    .buttonStyle(OneAgentInteractiveButtonStyle(variant: .icon(active: store.showSettingsSheet), cornerRadius: OneAgentMetrics.pillRadius))
+                    .help(store.L("sidebar.settings"))
+                }
+                .padding(.trailing, OneAgentMetrics.s12)
+            }
         }
-        .padding(.horizontal, 9)
-        .padding(.vertical, 3)
-        .background(
-            Capsule()
-                .fill(store.connectionState == .connected ? OneAgentColors.successSoft : OneAgentColors.warningSoft)
-        )
-        .foregroundStyle(store.connectionState == .connected ? OneAgentColors.success : OneAgentColors.warning)
+        .frame(height: OneAgentMetrics.topBarHeight)
+        .background(OneAgentColors.chromeBg)
     }
 
-    // MARK: - Left Vibrancy Sidebar
+    private func topNavTab(_ section: TopSection, title: String, badgeCount: Int = 0) -> some View {
+        let isActive = activeSection == section
+        return TopNavTabButton(
+            title: title,
+            badgeCount: badgeCount,
+            isActive: isActive,
+            action: {
+                withAnimation(OneAgentMotion.spring(reduceMotion: reduceMotion)) {
+                    activeSection = section
+                    if section == .approvals {
+                        store.showInspector = true
+                        store.inspectorTab = 1
+                    } else if section == .workbench {
+                        store.inspectorTab = 0
+                    }
+                }
+            }
+        )
+    }
+
+    private var daemonStatusPill: some View {
+        let isConnected = store.connectionState == .connected
+        let isConnecting = store.connectionState == .connecting
+        let dotColor = isConnected ? OneAgentColors.success : OneAgentColors.warning
+        let bgColor = isConnected ? OneAgentColors.successSoft : OneAgentColors.warningSoft
+        return HStack(spacing: 5) {
+            BreathingStatusDot(color: dotColor, isAnimating: isConnecting)
+            Text(
+                isConnected
+                    ? store.L("conn.connected")
+                    : (isConnecting ? store.L("conn.connecting") : store.L("conn.offline"))
+            )
+            .font(.system(size: 11, weight: .medium))
+            .lineLimit(1)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 3)
+        .background(Capsule().fill(bgColor))
+        .foregroundStyle(dotColor)
+    }
+
+    private func localeLabel(_ mode: AppLocaleMode) -> String {
+        switch mode {
+        case .system: return store.L("locale.system")
+        case .zhHans: return "简体中文"
+        case .en: return "English"
+        }
+    }
+
+    private func themeLabel(_ mode: AppThemeMode) -> String {
+        switch mode {
+        case .system: return store.L("theme.system")
+        case .light: return store.L("theme.light")
+        case .dark: return store.L("theme.dark")
+        }
+    }
+
+    // MARK: - Left Vibrancy Sidebar (256pt)
 
     private var sidebarPane: some View {
         VStack(spacing: 0) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: OneAgentMetrics.s20) {
                     // Workspaces
-                    VStack(alignment: .leading, spacing: 6) {
+                    VStack(alignment: .leading, spacing: OneAgentMetrics.s4) {
                         Text(store.L("sidebar.workspaces").uppercased())
                             .font(.system(size: 10.5, weight: .semibold))
+                            .tracking(0.5)
                             .foregroundStyle(OneAgentColors.textMuted)
-                            .padding(.horizontal, 6)
+                            .padding(.horizontal, OneAgentMetrics.s8)
+                            .padding(.bottom, 2)
 
                         ForEach(store.projects) { project in
                             let count = store.threads.filter { $0.projectID == project.id }.count
-                            Button {
-                                store.activeProjectID = project.id
-                                if let first = store.activeProjectThreads.first {
-                                    store.activeThreadID = first.id
+                            SidebarWorkspaceRow(
+                                name: project.name,
+                                badgeText: count > 0 ? store.Lf("sidebar.thread_count", count) : store.L("sidebar.idle"),
+                                isSelected: project.id == store.activeProjectID,
+                                isDark: isDark
+                            ) {
+                                withAnimation(OneAgentMotion.spring(reduceMotion: reduceMotion)) {
+                                    store.activeProjectID = project.id
+                                    if let first = store.activeProjectThreads.first {
+                                        store.activeThreadID = first.id
+                                    }
                                 }
-                            } label: {
-                                HStack {
-                                    Image(systemName: "folder.fill")
-                                        .font(.system(size: 12))
-                                        .foregroundStyle(project.id == store.activeProjectID ? OneAgentColors.accent : OneAgentColors.textMuted)
-                                    Text(project.name)
-                                        .font(.system(size: 12.5, weight: project.id == store.activeProjectID ? .semibold : .regular, design: .monospaced))
-                                    Spacer()
-                                    Text(count > 0 ? store.Lf("sidebar.thread_count", count) : store.L("sidebar.idle"))
-                                        .font(.system(size: 10.5, weight: .medium))
-                                        .padding(.horizontal, 6)
-                                        .padding(.vertical, 2)
-                                        .background(OneAgentColors.surface, in: RoundedRectangle(cornerRadius: 4))
-                                        .foregroundStyle(OneAgentColors.textMuted)
-                                }
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 6)
-                                .background(
-                                    project.id == store.activeProjectID ? OneAgentColors.surfaceLowest.opacity(0.9) : Color.clear,
-                                    in: RoundedRectangle(cornerRadius: 8)
-                                )
                             }
-                            .buttonStyle(.plain)
                         }
                     }
 
                     // Parallel Threads
-                    VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: OneAgentMetrics.s8) {
                         HStack {
                             Text(store.L("sidebar.threads").uppercased())
                                 .font(.system(size: 10.5, weight: .semibold))
+                                .tracking(0.5)
                                 .foregroundStyle(OneAgentColors.textMuted)
                             Spacer()
                             Button {
                                 store.showNewThreadSheet = true
                             } label: {
-                                Label(store.L("sidebar.new_thread"), systemImage: "plus")
-                                    .font(.system(size: 11, weight: .semibold))
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 4)
-                                    .background(OneAgentColors.accent, in: RoundedRectangle(cornerRadius: 6))
-                                    .foregroundStyle(.white)
+                                Image(systemName: "plus")
+                                    .font(.system(size: 12, weight: .semibold))
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(OneAgentInteractiveButtonStyle(variant: .icon(), cornerRadius: OneAgentMetrics.pillRadius))
+                            .help(store.L("sidebar.new_thread"))
                         }
-                        .padding(.horizontal, 6)
+                        .padding(.horizontal, OneAgentMetrics.s8)
 
                         ForEach(store.activeProjectThreads) { thread in
-                            threadCard(thread)
+                            SidebarThreadCard(
+                                thread: thread,
+                                driverLabel: store.L("driver.\(thread.driver.rawValue)"),
+                                statusLabel: store.L("status.\(thread.status.rawValue)"),
+                                policyLabel: store.L(thread.enforcedByOneAgent ? "badge.enforced_short" : "badge.delegated_short"),
+                                isSelected: thread.id == store.activeThreadID,
+                                isDark: isDark
+                            ) {
+                                withAnimation(OneAgentMotion.spring(reduceMotion: reduceMotion)) {
+                                    store.activeThreadID = thread.id
+                                }
+                            }
                         }
                     }
                 }
-                .padding(10)
+                .padding(.horizontal, OneAgentMetrics.s12)
+                .padding(.vertical, OneAgentMetrics.s12)
             }
 
-            Divider()
-            HStack {
-                Text("v3.1 · Pure Native")
-                    .font(.system(size: 11, design: .monospaced))
-                    .foregroundStyle(OneAgentColors.textMuted)
-                Spacer()
-                let pending = store.pendingApprovals.count
-                Text(store.Lf("sidebar.approvals_footer", pending))
-                    .font(.system(size: 11, weight: .semibold))
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 2)
-                    .background(pending > 0 ? OneAgentColors.warningSoft : OneAgentColors.surface, in: Capsule())
-                    .foregroundStyle(pending > 0 ? OneAgentColors.warning : OneAgentColors.textMuted)
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 9)
-        }
-        .background(.ultraThinMaterial)
-    }
+            OneAgentHairline(orientation: .horizontal)
 
-    private func threadCard(_ thread: AgentThread) -> some View {
-        let isSelected = thread.id == store.activeThreadID
-        return Button {
-            store.activeThreadID = thread.id
-        } label: {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    badgePill(store.L("driver.\(thread.driver.rawValue)"), fg: OneAgentColors.accent, bg: OneAgentColors.accentSoft, mono: true)
-                    Spacer()
-                    let statusFg = thread.status == .approvalPending ? OneAgentColors.warning : (thread.status == .running ? OneAgentColors.success : OneAgentColors.textMuted)
-                    let statusBg = thread.status == .approvalPending ? OneAgentColors.warningSoft : (thread.status == .running ? OneAgentColors.successSoft : OneAgentColors.surface)
-                    badgePill(store.L("status.\(thread.status.rawValue)"), fg: statusFg, bg: statusBg)
-                }
-
-                Text(thread.title)
-                    .font(.system(size: 12.5, weight: .semibold))
-                    .foregroundStyle(OneAgentColors.textPrimary)
-                    .lineLimit(1)
-
-                HStack(spacing: 4) {
-                    if let branch = thread.worktreeBranch {
-                        badgePill(branch, fg: OneAgentColors.textMuted, bg: OneAgentColors.surface, mono: true)
+            // Anchored Sidebar Footer (40pt)
+            HStack(spacing: OneAgentMetrics.s8) {
+                Button {
+                    store.showSettingsSheet = true
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "gearshape")
+                            .font(.system(size: 12, weight: .medium))
+                        Text(store.L("sidebar.settings"))
+                            .font(.system(size: 12, weight: .medium))
                     }
-                    badgePill(
-                        store.L(thread.enforcedByOneAgent ? "badge.enforced" : "badge.delegated"),
-                        fg: thread.enforcedByOneAgent ? OneAgentColors.success : OneAgentColors.textMuted,
-                        bg: thread.enforcedByOneAgent ? OneAgentColors.successSoft : OneAgentColors.surface
-                    )
                 }
+                .buttonStyle(OneAgentInteractiveButtonStyle(variant: .ghost, cornerRadius: OneAgentMetrics.pillRadius))
+
+                Spacer()
+
+                let pending = store.pendingApprovals.count
+                HStack(spacing: 5) {
+                    Circle()
+                        .fill(pending > 0 ? OneAgentColors.warning : OneAgentColors.textMuted.opacity(0.45))
+                        .frame(width: 6, height: 6)
+                    Text(store.Lf("sidebar.approvals_footer", pending))
+                        .font(.system(size: 11, weight: .medium))
+                        .monospacedDigit()
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(
+                    Capsule().fill(pending > 0 ? OneAgentColors.warningSoft : OneAgentColors.elevatedHoverBg.opacity(0.6))
+                )
+                .foregroundStyle(pending > 0 ? OneAgentColors.warning : OneAgentColors.textMuted)
             }
-            .padding(9)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(OneAgentColors.surfaceLowest, in: RoundedRectangle(cornerRadius: 10))
-            .overlay(
-                RoundedRectangle(cornerRadius: 10)
-                    .strokeBorder(isSelected ? OneAgentColors.accent : OneAgentColors.borderSubtle, lineWidth: isSelected ? 1.5 : 1)
-            )
+            .padding(.horizontal, OneAgentMetrics.s12)
+            .frame(height: OneAgentMetrics.paneHeaderHeight)
         }
-        .buttonStyle(.plain)
+        .background {
+            ZStack {
+                Rectangle().fill(.ultraThinMaterial)
+                Rectangle().fill(OneAgentColors.sidebarTint)
+            }
+        }
     }
 
-    // MARK: - Center Conversation & Approval Pane
+    // MARK: - Center Conversation, Approval & Floating Composer Pane
 
     private var centerConversationPane: some View {
         VStack(spacing: 0) {
             if let thread = store.activeThread {
-                // Thread header
-                HStack(spacing: 8) {
-                    badgePill(store.L("driver.\(thread.driver.rawValue)"), fg: OneAgentColors.accent, bg: OneAgentColors.accentSoft, mono: true)
+                // Thread Header Bar (exact 40pt, flush with Right Inspector Header)
+                HStack(spacing: OneAgentMetrics.s8) {
+                    statusChip(
+                        store.L("driver.\(thread.driver.rawValue)"),
+                        fg: OneAgentColors.accent,
+                        bg: OneAgentColors.accentSoft,
+                        mono: true
+                    )
                     Text(thread.title)
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.system(size: 13.5, weight: .semibold))
                         .foregroundStyle(OneAgentColors.textPrimary)
                         .lineLimit(1)
-                    Spacer()
+
+                    Spacer(minLength: OneAgentMetrics.s8)
+
                     if let branch = thread.worktreeBranch {
-                        badgePill(branch, fg: OneAgentColors.textMuted, bg: OneAgentColors.surface, mono: true)
+                        HStack(spacing: 4) {
+                            Image(systemName: "arrow.triangle.branch")
+                                .font(.system(size: 10, weight: .medium))
+                            Text(branch)
+                                .font(.system(size: 11, weight: .medium, design: .monospaced))
+                                .lineLimit(1)
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(OneAgentColors.wellBg, in: RoundedRectangle(cornerRadius: OneAgentMetrics.pillRadius, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: OneAgentMetrics.pillRadius, style: .continuous)
+                                .strokeBorder(OneAgentColors.hairline, lineWidth: 0.75)
+                        )
+                        .foregroundStyle(OneAgentColors.textSecondary)
                     }
-                    badgePill(
+
+                    statusChip(
                         store.L(thread.enforcedByOneAgent ? "badge.enforced" : "badge.delegated"),
                         fg: thread.enforcedByOneAgent ? OneAgentColors.success : OneAgentColors.textMuted,
-                        bg: thread.enforcedByOneAgent ? OneAgentColors.successSoft : OneAgentColors.surface
+                        bg: thread.enforcedByOneAgent ? OneAgentColors.successSoft : OneAgentColors.elevatedHoverBg
                     )
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
-                .background(OneAgentColors.surfaceLow)
-                Divider()
+                .padding(.horizontal, OneAgentMetrics.s16)
+                .frame(height: OneAgentMetrics.paneHeaderHeight)
+                .background(OneAgentColors.chromeBg)
+
+                OneAgentHairline(orientation: .horizontal)
 
                 if let err = store.errorBanner {
-                    HStack {
+                    HStack(spacing: OneAgentMetrics.s8) {
                         Image(systemName: "exclamationmark.triangle.fill")
+                            .font(.system(size: 12))
                             .foregroundStyle(OneAgentColors.danger)
                         Text(err)
                             .font(.system(size: 12, weight: .medium))
                             .foregroundStyle(OneAgentColors.danger)
                         Spacer()
-                        Button("×") { store.errorBanner = nil }
-                            .buttonStyle(.plain)
+                        Button {
+                            withAnimation(OneAgentMotion.spring(reduceMotion: reduceMotion)) {
+                                store.errorBanner = nil
+                            }
+                        } label: {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 10.5, weight: .semibold))
+                        }
+                        .buttonStyle(OneAgentInteractiveButtonStyle(variant: .icon(), cornerRadius: OneAgentMetrics.pillRadius))
                     }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 8)
+                    .padding(.horizontal, OneAgentMetrics.s16)
+                    .padding(.vertical, OneAgentMetrics.s8)
                     .background(OneAgentColors.dangerSoft)
-                    Divider()
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+                    OneAgentHairline(orientation: .horizontal)
                 }
 
-                // High-performance LazyVStack + AppKit NSTextView stream
+                // High-performance LazyVStack + AppKit NSTextView conversation stream (aligned 2-col grid)
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 14) {
+                    LazyVStack(alignment: .leading, spacing: OneAgentMetrics.s16) {
                         ForEach(store.messagesByThread[thread.id] ?? []) { msg in
                             messageRow(msg)
                         }
                     }
-                    .padding(18)
+                    .padding(.horizontal, OneAgentMetrics.s20)
+                    .padding(.vertical, OneAgentMetrics.s16)
                 }
 
-                // Native Approval Confirmation Deck
+                // Native Approval Confirmation Deck (spring transition)
                 if !store.pendingApprovals.isEmpty {
-                    Divider()
                     approvalDeck
+                        .transition(.opacity.combined(with: .move(edge: .bottom)))
                 }
 
-                // Native Prompt Composer
-                Divider()
-                composerBar
+                // Floating Elevated Prompt Composer Card
+                composerCard(for: thread)
             } else {
                 ContentUnavailableView(store.L("chat.empty"), systemImage: "bubble.left.and.bubble.right")
             }
         }
+        .background(OneAgentColors.windowBg)
     }
 
     private func messageRow(_ msg: ConversationMessage) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            if msg.role == .assistant {
-                Text("OA")
-                    .font(.system(size: 10.5, weight: .bold, design: .monospaced))
-                    .frame(width: 26, height: 26)
-                    .background(OneAgentColors.accentSoft, in: RoundedRectangle(cornerRadius: 7))
-                    .foregroundStyle(OneAgentColors.accent)
-            } else if msg.role == .user {
-                Spacer(minLength: 48)
-            }
+        HStack(alignment: .top, spacing: OneAgentMetrics.s12) {
+            // Fixed 28pt Avatar Column for clean vertical alignment across the entire stream
+            avatarBadge(for: msg.role)
 
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: OneAgentMetrics.s12) {
                 if !msg.toolSteps.isEmpty {
-                    toolCallCard(messageID: msg.id, steps: msg.toolSteps)
-                }
-
-                NativeSelectableTextView(text: msg.text, isCode: false, isDark: isDark)
-
-                if let code = msg.codeBody, let filename = msg.codeFilename {
-                    VStack(alignment: .leading, spacing: 0) {
-                        HStack {
-                            Text("\(filename) · \(msg.codeLanguage ?? "Code")")
-                                .font(.system(size: 11, design: .monospaced))
-                                .foregroundStyle(OneAgentColors.textMuted)
-                            Spacer()
-                            Button {
-                                NSPasteboard.general.clearContents()
-                                NSPasteboard.general.setString(code, forType: .string)
-                                copiedMessageID = msg.id
-                            } label: {
-                                Text(copiedMessageID == msg.id ? store.L("chat.copied") : store.L("chat.copy"))
-                                    .font(.system(size: 11, weight: .medium))
+                    ToolTimelineCard(
+                        title: store.Lf("chat.tool_steps", msg.toolSteps.count),
+                        steps: msg.toolSteps,
+                        isCollapsed: collapsedToolMessageIDs.contains(msg.id),
+                        isDark: isDark
+                    ) {
+                        withAnimation(OneAgentMotion.spring(reduceMotion: reduceMotion)) {
+                            if collapsedToolMessageIDs.contains(msg.id) {
+                                collapsedToolMessageIDs.remove(msg.id)
+                            } else {
+                                collapsedToolMessageIDs.insert(msg.id)
                             }
-                            .buttonStyle(.bordered)
-                            .controlSize(.mini)
                         }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(OneAgentColors.surfaceLow)
-                        Divider()
-                        NativeSelectableTextView(text: code, isCode: true, isDark: isDark)
-                            .padding(10)
-                            .background(OneAgentColors.surfaceLowest)
                     }
-                    .clipShape(RoundedRectangle(cornerRadius: 9))
-                    .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(OneAgentColors.borderSubtle, lineWidth: 1))
                 }
-            }
-            .padding(msg.role == .user ? 12 : 0)
-            .background(
-                msg.role == .user ? OneAgentColors.surfaceLow : Color.clear,
-                in: RoundedRectangle(cornerRadius: 11)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 11)
-                    .strokeBorder(msg.role == .user ? OneAgentColors.borderSubtle : Color.clear, lineWidth: 1)
-            )
-        }
-    }
 
-    private func toolCallCard(messageID: String, steps: [ToolStepItem]) -> some View {
-        let isCollapsed = collapsedToolMessageIDs.contains(messageID)
-        let totalMs = steps.reduce(0) { $0 + $1.durationMs }
-        return VStack(spacing: 0) {
-            Button {
-                if isCollapsed {
-                    collapsedToolMessageIDs.remove(messageID)
-                } else {
-                    collapsedToolMessageIDs.insert(messageID)
-                }
-            } label: {
-                HStack {
-                    Image(systemName: isCollapsed ? "chevron.right" : "chevron.down")
-                        .font(.system(size: 10, weight: .semibold))
-                    Text(store.Lf("chat.tool_steps", steps.count))
-                        .font(.system(size: 12, weight: .medium))
-                    Spacer()
-                    badgePill("\(totalMs)ms", fg: OneAgentColors.success, bg: OneAgentColors.successSoft, mono: true)
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 7)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .background(OneAgentColors.surfaceLow)
-
-            if !isCollapsed {
-                Divider()
-                VStack(alignment: .leading, spacing: 5) {
-                    ForEach(steps) { step in
+                if msg.role == .user {
+                    VStack(alignment: .leading, spacing: OneAgentMetrics.s4) {
+                        NativeSelectableTextView(text: msg.text, isCode: false, isDark: isDark)
                         HStack {
-                            badgePill(step.name, fg: OneAgentColors.accent, bg: OneAgentColors.accentSoft, mono: true)
-                            Text(step.detail)
-                                .font(.system(size: 11.5, design: .monospaced))
-                                .foregroundStyle(OneAgentColors.textSecondary)
-                                .lineLimit(1)
                             Spacer()
-                            Text("\(step.durationMs)ms")
-                                .font(.system(size: 11, design: .monospaced))
+                            Text(msg.timestamp)
+                                .font(.system(size: 10.5, weight: .regular, design: .monospaced))
+                                .monospacedDigit()
                                 .foregroundStyle(OneAgentColors.textMuted)
                         }
                     }
+                    .padding(.horizontal, OneAgentMetrics.s16)
+                    .padding(.vertical, OneAgentMetrics.s12)
+                    .oneAgentCard(
+                        cornerRadius: OneAgentMetrics.outerRadius,
+                        fill: OneAgentColors.cardBg,
+                        borderColor: OneAgentColors.hairline,
+                        isDark: isDark,
+                        elevated: !isDark
+                    )
+                } else {
+                    VStack(alignment: .leading, spacing: OneAgentMetrics.s12) {
+                        NativeSelectableTextView(text: msg.text, isCode: false, isDark: isDark)
+
+                        if let code = msg.codeBody, let filename = msg.codeFilename {
+                            VStack(alignment: .leading, spacing: 0) {
+                                HStack(spacing: OneAgentMetrics.s8) {
+                                    Image(systemName: "doc.text")
+                                        .font(.system(size: 11))
+                                        .foregroundStyle(OneAgentColors.textMuted)
+                                    Text("\(filename) · \(msg.codeLanguage ?? "Code")")
+                                        .font(.system(size: 11, weight: .medium, design: .monospaced))
+                                        .foregroundStyle(OneAgentColors.textSecondary)
+                                    Spacer()
+                                    Button {
+                                        NSPasteboard.general.clearContents()
+                                        NSPasteboard.general.setString(code, forType: .string)
+                                        withAnimation(OneAgentMotion.hover(reduceMotion: reduceMotion)) {
+                                            copiedMessageID = msg.id
+                                        }
+                                    } label: {
+                                        HStack(spacing: 4) {
+                                            Image(systemName: copiedMessageID == msg.id ? "checkmark" : "doc.on.doc")
+                                                .font(.system(size: 10.5))
+                                            Text(copiedMessageID == msg.id ? store.L("chat.copied") : store.L("chat.copy"))
+                                                .font(.system(size: 11, weight: .medium))
+                                        }
+                                    }
+                                    .buttonStyle(OneAgentInteractiveButtonStyle(variant: .ghost, cornerRadius: OneAgentMetrics.pillRadius))
+                                }
+                                .padding(.horizontal, OneAgentMetrics.s12)
+                                .padding(.vertical, OneAgentMetrics.s8)
+                                .background(OneAgentColors.cardBg)
+
+                                OneAgentHairline(orientation: .horizontal)
+
+                                NativeSelectableTextView(text: code, isCode: true, isDark: isDark)
+                                    .padding(OneAgentMetrics.s12)
+                                    .background(OneAgentColors.wellBg)
+                            }
+                            .clipShape(RoundedRectangle(cornerRadius: OneAgentMetrics.outerRadius, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: OneAgentMetrics.outerRadius, style: .continuous)
+                                    .strokeBorder(OneAgentColors.hairline, lineWidth: 1)
+                            )
+                        }
+                    }
                 }
-                .padding(10)
-                .background(OneAgentColors.surfaceLowest)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .clipShape(RoundedRectangle(cornerRadius: 9))
-        .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(OneAgentColors.borderSubtle, lineWidth: 1))
     }
+
+    @ViewBuilder
+    private func avatarBadge(for role: ConversationMessage.Role) -> some View {
+        switch role {
+        case .user:
+            Text("YO")
+                .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                .foregroundStyle(OneAgentColors.textSecondary)
+                .frame(width: 28, height: 28)
+                .background(OneAgentColors.elevatedHoverBg, in: RoundedRectangle(cornerRadius: OneAgentMetrics.innerRadius, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: OneAgentMetrics.innerRadius, style: .continuous)
+                        .strokeBorder(OneAgentColors.hairline, lineWidth: 0.75)
+                )
+        case .assistant:
+            Text("OA")
+                .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                .foregroundStyle(OneAgentColors.accent)
+                .frame(width: 28, height: 28)
+                .background(OneAgentColors.accentSoft, in: RoundedRectangle(cornerRadius: OneAgentMetrics.innerRadius, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: OneAgentMetrics.innerRadius, style: .continuous)
+                        .strokeBorder(OneAgentColors.accentBorder, lineWidth: 0.75)
+                )
+        case .system:
+            Image(systemName: "info.circle")
+                .font(.system(size: 12))
+                .foregroundStyle(OneAgentColors.textMuted)
+                .frame(width: 28, height: 28)
+        }
+    }
+
+    // MARK: - Native Approval Confirmation Deck
 
     private var approvalDeck: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: OneAgentMetrics.s8) {
             ForEach(store.pendingApprovals) { apr in
                 let remaining = store.remainingTTLSeconds(for: apr)
                 let expired = remaining <= 0
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 6) {
-                        let riskText = store.L("approval.risk.\(apr.riskLevel.lowercased())")
-                        badgePill(store.Lf("approval.risk", riskText), fg: OneAgentColors.warning, bg: OneAgentColors.warningSoft)
-                        badgePill(apr.toolName, fg: OneAgentColors.textSecondary, bg: OneAgentColors.surface, mono: true)
-                        badgePill(store.L("badge.enforced"), fg: OneAgentColors.success, bg: OneAgentColors.successSoft)
-                        Spacer()
-                        badgePill(
-                            expired ? store.L("approval.expired") : store.Lf("approval.ttl", remaining),
-                            fg: expired ? OneAgentColors.danger : OneAgentColors.warning,
-                            bg: expired ? OneAgentColors.dangerSoft : OneAgentColors.warningSoft,
-                            mono: true
+                VStack(alignment: .leading, spacing: OneAgentMetrics.s12) {
+                    // Header: clear title + 1 policy badge + right-aligned monospaced TTL pill
+                    HStack(spacing: OneAgentMetrics.s8) {
+                        Image(systemName: "shield.lefthalf.filled")
+                            .font(.system(size: 13.5, weight: .semibold))
+                            .foregroundStyle(expired ? OneAgentColors.danger : OneAgentColors.accent)
+                        Text(store.L("approval.title"))
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(OneAgentColors.textPrimary)
+                        statusChip(
+                            store.L("badge.enforced"),
+                            fg: OneAgentColors.success,
+                            bg: OneAgentColors.successSoft
                         )
+                        Spacer()
+                        HStack(spacing: 5) {
+                            BreathingStatusDot(
+                                color: expired ? OneAgentColors.danger : OneAgentColors.warning,
+                                isAnimating: !expired
+                            )
+                            Text(expired ? store.L("approval.expired") : store.Lf("approval.ttl", remaining))
+                                .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                                .monospacedDigit()
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(
+                            Capsule().fill(expired ? OneAgentColors.dangerSoft : OneAgentColors.warningSoft)
+                        )
+                        .foregroundStyle(expired ? OneAgentColors.danger : OneAgentColors.warning)
                     }
 
-                    Text(apr.command ?? apr.targetPath ?? apr.id)
-                        .font(.system(size: 12, design: .monospaced))
-                        .foregroundStyle(OneAgentColors.textPrimary)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 7)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(OneAgentColors.surfaceLow, in: RoundedRectangle(cornerRadius: 7))
+                    // Recessed concentric 8pt command well
+                    HStack(spacing: OneAgentMetrics.s8) {
+                        Text(apr.toolName)
+                            .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(OneAgentColors.accent)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(OneAgentColors.accentSoft, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                        Text(apr.command ?? apr.targetPath ?? apr.id)
+                            .font(.system(size: 12, weight: .regular, design: .monospaced))
+                            .foregroundStyle(OneAgentColors.textPrimary)
+                            .lineLimit(2)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, OneAgentMetrics.s12)
+                    .padding(.vertical, OneAgentMetrics.s8)
+                    .background(OneAgentColors.wellBg, in: RoundedRectangle(cornerRadius: OneAgentMetrics.innerRadius, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: OneAgentMetrics.innerRadius, style: .continuous)
+                            .strokeBorder(OneAgentColors.hairline, lineWidth: 0.75)
+                    )
 
-                    HStack {
+                    // Action row: Touch ID guard + clear secondary Deny / primary Approve hierarchy
+                    HStack(spacing: OneAgentMetrics.s8) {
                         Toggle(isOn: $store.touchIDForHighRisk) {
-                            Label(store.L("approval.touchid_guard"), systemImage: "touchid")
-                                .font(.system(size: 11.5))
-                                .foregroundStyle(OneAgentColors.textMuted)
+                            HStack(spacing: 5) {
+                                Image(systemName: "touchid")
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(OneAgentColors.accent)
+                                Text(store.L("approval.touchid_guard"))
+                                    .font(.system(size: 11.5))
+                                    .foregroundStyle(OneAgentColors.textMuted)
+                            }
                         }
                         .toggleStyle(.checkbox)
 
                         Spacer()
 
-                        Button(store.L("approval.deny")) {
+                        Button {
                             store.resolveApproval(apr, allow: false)
+                        } label: {
+                            Text(store.L("approval.deny"))
+                                .font(.system(size: 12, weight: .medium))
                         }
-                        .buttonStyle(.bordered)
-                        .tint(OneAgentColors.danger)
+                        .buttonStyle(OneAgentInteractiveButtonStyle(variant: .dangerGhost, cornerRadius: OneAgentMetrics.innerRadius))
                         .disabled(expired)
 
-                        Button(store.L("approval.approve")) {
+                        Button {
                             store.resolveApproval(apr, allow: true)
+                        } label: {
+                            HStack(spacing: 5) {
+                                Text(store.L("approval.approve"))
+                                    .font(.system(size: 12, weight: .semibold))
+                                Text("⌘↵")
+                                    .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                                    .opacity(0.75)
+                            }
                         }
-                        .buttonStyle(.borderedProminent)
-                        .tint(OneAgentColors.accent)
+                        .buttonStyle(OneAgentInteractiveButtonStyle(variant: .primary, cornerRadius: OneAgentMetrics.innerRadius))
                         .disabled(expired)
                     }
                 }
-                .padding(11)
-                .background(OneAgentColors.surfaceLowest, in: RoundedRectangle(cornerRadius: 10))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 10)
-                        .strokeBorder(expired ? OneAgentColors.danger : OneAgentColors.warning.opacity(0.6), lineWidth: 1)
+                .padding(OneAgentMetrics.s16)
+                .oneAgentCard(
+                    cornerRadius: OneAgentMetrics.outerRadius,
+                    fill: OneAgentColors.cardBg,
+                    borderColor: expired ? OneAgentColors.dangerBorder : OneAgentColors.accentBorder,
+                    borderWidth: 1,
+                    isDark: isDark,
+                    elevated: true
                 )
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .background(OneAgentColors.surfaceLow)
+        .padding(.horizontal, OneAgentMetrics.s20)
+        .padding(.top, OneAgentMetrics.s8)
+        .padding(.bottom, OneAgentMetrics.s4)
     }
 
-    private var composerBar: some View {
-        HStack(spacing: 8) {
+    // MARK: - Floating Elevated Bottom Composer Card
+
+    private func composerCard(for thread: AgentThread) -> some View {
+        VStack(spacing: OneAgentMetrics.s8) {
             TextField(store.L("chat.composer_placeholder"), text: $store.draftPrompt)
                 .textFieldStyle(.plain)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 8)
-                .background(OneAgentColors.surfaceLow, in: RoundedRectangle(cornerRadius: 9))
-                .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(OneAgentColors.borderSubtle, lineWidth: 1))
+                .font(.system(size: 13.5))
+                .foregroundStyle(OneAgentColors.textPrimary)
+                .focused($isComposerFocused)
+                .focusEffectDisabled()
                 .onSubmit { store.sendPrompt() }
+                .padding(.horizontal, 4)
+                .padding(.top, 2)
 
-            Button(store.L("chat.send")) {
-                store.sendPrompt()
+            // Baseline-aligned Composer toolbar: Driver selector + Worktree pill + Attach + Send ↑
+            HStack(alignment: .center, spacing: OneAgentMetrics.s8) {
+                Menu {
+                    ForEach(CLIDriver.allCases) { drv in
+                        Button {
+                            store.setActiveThreadDriver(drv)
+                        } label: {
+                            HStack {
+                                Text(store.L("driver.\(drv.rawValue)"))
+                                if thread.driver == drv {
+                                    Image(systemName: "checkmark")
+                                }
+                            }
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 5) {
+                        Circle()
+                            .fill(OneAgentColors.accent)
+                            .frame(width: 6, height: 6)
+                        Text(store.L("driver.\(thread.driver.rawValue)"))
+                            .font(.system(size: 11.5, weight: .medium))
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.system(size: 9, weight: .semibold))
+                            .foregroundStyle(OneAgentColors.textMuted)
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+                    .background(OneAgentColors.wellBg, in: RoundedRectangle(cornerRadius: OneAgentMetrics.innerRadius, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: OneAgentMetrics.innerRadius, style: .continuous)
+                            .strokeBorder(OneAgentColors.hairline, lineWidth: 0.75)
+                    )
+                    .foregroundStyle(OneAgentColors.textPrimary)
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+
+                if let branch = thread.worktreeBranch {
+                    HStack(spacing: 4) {
+                        Image(systemName: "arrow.triangle.branch")
+                            .font(.system(size: 10))
+                        Text(branch)
+                            .font(.system(size: 11, weight: .medium, design: .monospaced))
+                            .lineLimit(1)
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+                    .background(OneAgentColors.wellBg, in: RoundedRectangle(cornerRadius: OneAgentMetrics.innerRadius, style: .continuous))
+                    .foregroundStyle(OneAgentColors.textMuted)
+                }
+
+                Button {
+                    store.showNewThreadSheet = true
+                } label: {
+                    Image(systemName: "plus.circle")
+                        .font(.system(size: 13.5, weight: .medium))
+                }
+                .buttonStyle(OneAgentInteractiveButtonStyle(variant: .icon(), cornerRadius: OneAgentMetrics.innerRadius))
+                .help(store.L("sidebar.new_thread"))
+
+                Spacer()
+
+                Button {
+                    store.sendPrompt()
+                } label: {
+                    HStack(spacing: 5) {
+                        Text(store.L("chat.send"))
+                            .font(.system(size: 12, weight: .semibold))
+                        Image(systemName: "arrow.up")
+                            .font(.system(size: 11, weight: .bold))
+                    }
+                }
+                .buttonStyle(OneAgentInteractiveButtonStyle(variant: .primary, cornerRadius: OneAgentMetrics.innerRadius))
+                .keyboardShortcut(.return, modifiers: .command)
             }
-            .buttonStyle(.borderedProminent)
-            .tint(OneAgentColors.accent)
-            .keyboardShortcut(.return, modifiers: .command)
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .background(OneAgentColors.surfaceLowest)
+        .padding(.horizontal, OneAgentMetrics.s12)
+        .padding(.vertical, OneAgentMetrics.s12)
+        .oneAgentCard(
+            cornerRadius: OneAgentMetrics.outerRadius,
+            fill: OneAgentColors.cardBg,
+            borderColor: isComposerFocused ? OneAgentColors.accent : OneAgentColors.hairlineStrong,
+            borderWidth: isComposerFocused ? 1.25 : 1,
+            isDark: isDark,
+            elevated: true
+        )
+        .shadow(
+            color: isComposerFocused ? OneAgentColors.focusGlow : .clear,
+            radius: isComposerFocused ? 8 : 0,
+            x: 0,
+            y: 0
+        )
+        .animation(OneAgentMotion.hover(reduceMotion: reduceMotion), value: isComposerFocused)
+        .padding(.horizontal, OneAgentMetrics.s20)
+        .padding(.top, OneAgentMetrics.s8)
+        .padding(.bottom, OneAgentMetrics.s16)
     }
 
-    // MARK: - Right Inspector + SwiftTerm Drawer
+    // MARK: - Right Inspector + SwiftTerm Drawer (392pt)
 
     private var rightInspectorAndTerminalPane: some View {
         VStack(spacing: 0) {
             if store.showInspector {
                 VStack(spacing: 0) {
-                    HStack {
-                        Picker("", selection: $store.inspectorTab) {
-                            Text(store.L("inspector.tab.diff")).tag(0)
-                            Text(store.L("inspector.tab.runtime")).tag(1)
+                    // Single 40pt unified header aligned to exact pixel height of center Thread Header
+                    HStack(spacing: OneAgentMetrics.s8) {
+                        HStack(spacing: 2) {
+                            inspectorTabButton(title: store.L("inspector.tab.diff"), index: 0)
+                            inspectorTabButton(title: store.L("inspector.tab.runtime"), index: 1)
                         }
-                        .pickerStyle(.segmented)
-                        .frame(width: 190)
+                        .padding(2)
+                        .background(OneAgentColors.wellBg, in: RoundedRectangle(cornerRadius: OneAgentMetrics.innerRadius, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: OneAgentMetrics.innerRadius, style: .continuous)
+                                .strokeBorder(OneAgentColors.hairline, lineWidth: 0.75)
+                        )
+
                         Spacer()
+
+                        if store.inspectorTab == 0,
+                           let tid = store.activeThread?.id,
+                           let diff = store.diffsByThread[tid]
+                        {
+                            HStack(spacing: 4) {
+                                Text("+\(diff.added)")
+                                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                                    .monospacedDigit()
+                                    .foregroundStyle(OneAgentColors.success)
+                                Text("-\(diff.removed)")
+                                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                                    .monospacedDigit()
+                                    .foregroundStyle(OneAgentColors.danger)
+                            }
+                            Button {
+                                store.revealPath(diff.filePath)
+                            } label: {
+                                Text(store.L("inspector.reveal"))
+                                    .font(.system(size: 11, weight: .medium))
+                            }
+                            .buttonStyle(OneAgentInteractiveButtonStyle(variant: .ghost, cornerRadius: OneAgentMetrics.pillRadius))
+                        }
                     }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 7)
-                    .background(OneAgentColors.surfaceLow)
-                    Divider()
+                    .padding(.horizontal, OneAgentMetrics.s12)
+                    .frame(height: OneAgentMetrics.paneHeaderHeight)
+                    .background(OneAgentColors.chromeBg)
+
+                    OneAgentHairline(orientation: .horizontal)
 
                     if store.inspectorTab == 0 {
                         diffInspectorView
@@ -553,20 +908,30 @@ struct WorkbenchView: View {
             }
 
             if store.showTerminal {
-                Divider()
+                OneAgentHairline(orientation: .horizontal)
                 VStack(spacing: 0) {
-                    HStack {
-                        Label(store.L("terminal.title"), systemImage: "terminal")
+                    // Low-chrome 34pt Terminal Header
+                    HStack(spacing: OneAgentMetrics.s8) {
+                        Image(systemName: "terminal")
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(OneAgentColors.accent)
+                        Text(store.L("terminal.header"))
                             .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(OneAgentColors.textPrimary)
+                        Circle()
+                            .fill(OneAgentColors.success)
+                            .frame(width: 6, height: 6)
                         Spacer()
                         Text(store.L("terminal.scrollback_hint"))
                             .font(.system(size: 10.5, design: .monospaced))
+                            .monospacedDigit()
                             .foregroundStyle(OneAgentColors.textMuted)
                     }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(OneAgentColors.surface)
-                    Divider()
+                    .padding(.horizontal, OneAgentMetrics.s12)
+                    .frame(height: 34)
+                    .background(OneAgentColors.chromeBg)
+
+                    OneAgentHairline(orientation: .horizontal)
 
                     let cwd = store.projects.first(where: { $0.id == store.activeProjectID })?.rootPath
                         ?? FileManager.default.homeDirectoryForCurrentUser.path
@@ -575,123 +940,228 @@ struct WorkbenchView: View {
                         isDark: isDark,
                         isScreenshotMode: store.isScreenshotMode
                     )
-                    .padding(6)
-                    .background(OneAgentColors.surfaceLowest)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 8)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(OneAgentColors.wellBg)
                 }
-                .frame(height: 225)
+                .frame(height: OneAgentMetrics.terminalHeight)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
+        .background(OneAgentColors.windowBg)
+    }
+
+    private func inspectorTabButton(title: String, index: Int) -> some View {
+        let selected = store.inspectorTab == index
+        return Button {
+            withAnimation(OneAgentMotion.spring(reduceMotion: reduceMotion)) {
+                store.inspectorTab = index
+            }
+        } label: {
+            Text(title)
+                .font(.system(size: 11.5, weight: selected ? .semibold : .medium))
+                .foregroundStyle(selected ? OneAgentColors.textPrimary : OneAgentColors.textMuted)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
+                .background(
+                    selected ? OneAgentColors.cardBg : Color.clear,
+                    in: RoundedRectangle(cornerRadius: OneAgentMetrics.pillRadius, style: .continuous)
+                )
+        }
+        .buttonStyle(.plain)
+        .focusEffectDisabled()
     }
 
     private var diffInspectorView: some View {
         ScrollView {
             if let tid = store.activeThread?.id, let diff = store.diffsByThread[tid] {
                 VStack(alignment: .leading, spacing: 0) {
-                    HStack {
-                        Text(diff.filePath)
-                            .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
-                            .lineLimit(1)
-                        Spacer()
-                        badgePill("+\(diff.added)", fg: OneAgentColors.success, bg: OneAgentColors.successSoft, mono: true)
-                        badgePill("-\(diff.removed)", fg: OneAgentColors.danger, bg: OneAgentColors.dangerSoft, mono: true)
-                        Button(store.L("inspector.reveal")) {
-                            store.revealPath(diff.filePath)
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.mini)
-                    }
-                    .padding(10)
-                    .background(OneAgentColors.surfaceLow)
-                    Divider()
-
-                    ForEach(diff.lines) { line in
-                        HStack(alignment: .top, spacing: 6) {
-                            Text("\(line.lineNumber)")
-                                .frame(width: 28, alignment: .trailing)
-                                .foregroundStyle(OneAgentColors.textMuted)
-                            Text(line.kind == .addition ? "+" : (line.kind == .deletion ? "-" : " "))
-                                .frame(width: 10)
-                            Text(line.content)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                        .font(.system(size: 11.5, design: .monospaced))
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 2)
-                        .background(
-                            line.kind == .addition ? OneAgentColors.diffAddBg : (line.kind == .deletion ? OneAgentColors.diffDelBg : Color.clear)
-                        )
-                        .foregroundStyle(
-                            line.kind == .addition ? OneAgentColors.diffAddFg : (line.kind == .deletion ? OneAgentColors.diffDelFg : OneAgentColors.textSecondary)
-                        )
-                    }
-
-                    ForEach(diff.comments) { comment in
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("\(comment.author) · L\(comment.lineNumber)")
-                                .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                                .foregroundStyle(OneAgentColors.accent)
-                            Text(comment.body)
-                                .font(.system(size: 12))
-                                .foregroundStyle(OneAgentColors.textPrimary)
-                        }
-                        .padding(9)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(OneAgentColors.accentSoft, in: RoundedRectangle(cornerRadius: 8))
-                        .padding(10)
-                    }
-
+                    // Compact File & Hunk bar
                     HStack(spacing: 6) {
-                        TextField(store.L("inspector.comment_placeholder"), text: $store.draftComment)
-                            .textFieldStyle(.roundedBorder)
-                            .onSubmit { store.addInlineComment() }
-                        Button(store.L("inspector.comment_submit")) {
-                            store.addInlineComment()
-                        }
-                        .buttonStyle(.bordered)
+                        Image(systemName: "doc.text.magnifyingglass")
+                            .font(.system(size: 11))
+                            .foregroundStyle(OneAgentColors.accent)
+                        Text(diff.filePath)
+                            .font(.system(size: 11, weight: .medium, design: .monospaced))
+                            .foregroundStyle(OneAgentColors.textSecondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        Spacer()
+                        Text("@@ -194,6 +194,10 @@")
+                            .font(.system(size: 10.5, design: .monospaced))
+                            .monospacedDigit()
+                            .foregroundStyle(OneAgentColors.textMuted)
                     }
-                    .padding(10)
+                    .padding(.horizontal, OneAgentMetrics.s12)
+                    .padding(.vertical, OneAgentMetrics.s8)
+                    .background(OneAgentColors.cardBg)
+
+                    OneAgentHairline(orientation: .horizontal)
+
+                    // Non-wrapping aligned diff lines (prevents broken line-number gutter alignment)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        VStack(alignment: .leading, spacing: 0) {
+                            ForEach(diff.lines) { line in
+                                HStack(alignment: .center, spacing: OneAgentMetrics.s8) {
+                                    Text("\(line.lineNumber)")
+                                        .font(.system(size: 11, design: .monospaced))
+                                        .monospacedDigit()
+                                        .frame(width: 28, alignment: .trailing)
+                                        .foregroundStyle(OneAgentColors.textMuted.opacity(0.8))
+                                    Text(line.kind == .addition ? "+" : (line.kind == .deletion ? "-" : " "))
+                                        .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
+                                        .frame(width: 10)
+                                    Text(line.content)
+                                        .font(.system(size: 11, design: .monospaced))
+                                        .fixedSize(horizontal: true, vertical: false)
+                                }
+                                .padding(.horizontal, OneAgentMetrics.s12)
+                                .padding(.vertical, 3.5)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(
+                                    line.kind == .addition
+                                        ? OneAgentColors.diffAddBg
+                                        : (line.kind == .deletion ? OneAgentColors.diffDelBg : Color.clear)
+                                )
+                                .foregroundStyle(
+                                    line.kind == .addition
+                                        ? OneAgentColors.diffAddFg
+                                        : (line.kind == .deletion ? OneAgentColors.diffDelFg : OneAgentColors.textSecondary)
+                                )
+                            }
+                        }
+                        .frame(minWidth: OneAgentMetrics.inspectorWidth - 2, alignment: .leading)
+                    }
+                    .padding(.vertical, OneAgentMetrics.s4)
+
+                    // Inline Review Comments
+                    VStack(alignment: .leading, spacing: OneAgentMetrics.s8) {
+                        ForEach(diff.comments) { comment in
+                            HStack(spacing: 0) {
+                                Rectangle()
+                                    .fill(OneAgentColors.accent)
+                                    .frame(width: 2.5)
+                                VStack(alignment: .leading, spacing: OneAgentMetrics.s4) {
+                                    HStack {
+                                        Text(comment.author)
+                                            .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                                            .foregroundStyle(OneAgentColors.accent)
+                                        Spacer()
+                                        Text("L\(comment.lineNumber)")
+                                            .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                                            .monospacedDigit()
+                                            .foregroundStyle(OneAgentColors.textMuted)
+                                    }
+                                    Text(comment.body)
+                                        .font(.system(size: 12))
+                                        .lineSpacing(3)
+                                        .foregroundStyle(OneAgentColors.textPrimary)
+                                }
+                                .padding(.horizontal, OneAgentMetrics.s12)
+                                .padding(.vertical, OneAgentMetrics.s8)
+                            }
+                            .background(OneAgentColors.accentSoft.opacity(0.65))
+                            .clipShape(RoundedRectangle(cornerRadius: OneAgentMetrics.innerRadius, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: OneAgentMetrics.innerRadius, style: .continuous)
+                                    .strokeBorder(OneAgentColors.accentBorder.opacity(0.45), lineWidth: 0.75)
+                            )
+                        }
+
+                        // Unified Inset Comment Composer (replaces detached roundedBorder + gray button)
+                        HStack(spacing: OneAgentMetrics.s8) {
+                            TextField(store.L("inspector.comment_placeholder"), text: $store.draftComment)
+                                .textFieldStyle(.plain)
+                                .font(.system(size: 12))
+                                .focused($isCommentFocused)
+                                .focusEffectDisabled()
+                                .onSubmit { store.addInlineComment() }
+
+                            Button {
+                                store.addInlineComment()
+                            } label: {
+                                Text(store.L("inspector.comment_submit"))
+                                    .font(.system(size: 11.5, weight: .semibold))
+                            }
+                            .buttonStyle(OneAgentInteractiveButtonStyle(variant: .secondary, cornerRadius: OneAgentMetrics.pillRadius))
+                        }
+                        .padding(.leading, OneAgentMetrics.s12)
+                        .padding(.trailing, OneAgentMetrics.s4)
+                        .padding(.vertical, OneAgentMetrics.s4)
+                        .background(OneAgentColors.cardBg, in: RoundedRectangle(cornerRadius: OneAgentMetrics.innerRadius, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: OneAgentMetrics.innerRadius, style: .continuous)
+                                .strokeBorder(isCommentFocused ? OneAgentColors.accent : OneAgentColors.hairline, lineWidth: isCommentFocused ? 1.25 : 1)
+                        )
+                        .shadow(
+                            color: isCommentFocused ? OneAgentColors.focusGlow : .clear,
+                            radius: isCommentFocused ? 6 : 0
+                        )
+                    }
+                    .padding(OneAgentMetrics.s12)
                 }
             } else {
                 Text(store.L("inspector.diff_empty"))
                     .font(.system(size: 12))
                     .foregroundStyle(OneAgentColors.textMuted)
-                    .padding(16)
+                    .padding(OneAgentMetrics.s16)
             }
         }
-        .background(OneAgentColors.surfaceLowest)
+        .background(OneAgentColors.wellBg)
     }
 
     private var runtimeInspectorView: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: OneAgentMetrics.s12) {
                 Text(store.L("inspector.runtime_title").uppercased())
                     .font(.system(size: 10.5, weight: .semibold))
+                    .tracking(0.5)
                     .foregroundStyle(OneAgentColors.textMuted)
 
-                kvRow(store.L("inspector.connection"), store.connectionState.rawValue)
-                kvRow(store.L("inspector.version"), store.daemonStatus?.version ?? "0.1.0-dev")
-                kvRow(store.L("inspector.socket"), store.daemonStatus?.socketPath ?? "UDS")
-                kvRow(store.L("inspector.pending"), "\(store.pendingApprovals.count)")
-                kvRow(store.L("inspector.driver"), store.activeThread.map { store.L("driver.\($0.driver.rawValue)") } ?? "—")
-                kvRow(store.L("inspector.worktree"), store.activeThread?.worktreeBranch ?? store.L("inspector.worktree_off"))
-
-                HStack(spacing: 8) {
-                    Button(store.L("inspector.refresh")) {
-                        Task { await store.refreshApprovals(preserveDemoIfEmpty: false) }
-                    }
-                    .buttonStyle(.bordered)
-
-                    Button(store.L("inspector.simulate")) {
-                        store.simulateApproval()
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(OneAgentColors.accent)
+                VStack(spacing: OneAgentMetrics.s8) {
+                    kvRow(store.L("inspector.connection"), store.connectionState.rawValue)
+                    OneAgentHairline(orientation: .horizontal)
+                    kvRow(store.L("inspector.version"), store.daemonStatus?.version ?? "0.1.0-dev")
+                    OneAgentHairline(orientation: .horizontal)
+                    kvRow(store.L("inspector.socket"), store.daemonStatus?.socketPath ?? "UDS")
+                    OneAgentHairline(orientation: .horizontal)
+                    kvRow(store.L("inspector.pending"), "\(store.pendingApprovals.count)")
+                    OneAgentHairline(orientation: .horizontal)
+                    kvRow(store.L("inspector.driver"), store.activeThread.map { store.L("driver.\($0.driver.rawValue)") } ?? "—")
+                    OneAgentHairline(orientation: .horizontal)
+                    kvRow(store.L("inspector.worktree"), store.activeThread?.worktreeBranch ?? store.L("inspector.worktree_off"))
                 }
-                .padding(.top, 6)
+                .padding(OneAgentMetrics.s12)
+                .oneAgentCard(
+                    cornerRadius: OneAgentMetrics.outerRadius,
+                    fill: OneAgentColors.cardBg,
+                    borderColor: OneAgentColors.hairline,
+                    isDark: isDark,
+                    elevated: false
+                )
+
+                HStack(spacing: OneAgentMetrics.s8) {
+                    Button {
+                        Task { await store.refreshApprovals(preserveDemoIfEmpty: false) }
+                    } label: {
+                        Text(store.L("inspector.refresh"))
+                            .font(.system(size: 12, weight: .medium))
+                    }
+                    .buttonStyle(OneAgentInteractiveButtonStyle(variant: .secondary, cornerRadius: OneAgentMetrics.innerRadius))
+
+                    Button {
+                        store.simulateApproval()
+                    } label: {
+                        Text(store.L("inspector.simulate"))
+                            .font(.system(size: 12, weight: .semibold))
+                    }
+                    .buttonStyle(OneAgentInteractiveButtonStyle(variant: .primary, cornerRadius: OneAgentMetrics.innerRadius))
+                }
             }
-            .padding(14)
+            .padding(OneAgentMetrics.s16)
         }
-        .background(OneAgentColors.surfaceLowest)
+        .background(OneAgentColors.wellBg)
     }
 
     private func kvRow(_ key: String, _ val: String) -> some View {
@@ -702,19 +1172,326 @@ struct WorkbenchView: View {
             Spacer()
             Text(val)
                 .font(.system(size: 11.5, design: .monospaced))
+                .monospacedDigit()
                 .foregroundStyle(OneAgentColors.textPrimary)
                 .lineLimit(1)
                 .truncationMode(.middle)
         }
     }
 
-    private func badgePill(_ text: String, fg: Color, bg: Color, mono: Bool = false) -> some View {
+    private func statusChip(_ text: String, fg: Color, bg: Color, mono: Bool = false) -> some View {
         Text(text)
-            .font(mono ? .system(size: 10.5, weight: .medium, design: .monospaced) : .system(size: 10.5, weight: .medium))
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .background(bg, in: RoundedRectangle(cornerRadius: 4))
+            .font(mono ? .system(size: 11, weight: .medium, design: .monospaced) : .system(size: 11, weight: .medium))
+            .padding(.horizontal, 7)
+            .padding(.vertical, 3)
+            .background(bg, in: RoundedRectangle(cornerRadius: OneAgentMetrics.pillRadius, style: .continuous))
             .foregroundStyle(fg)
+    }
+}
+
+// MARK: - Interactive Sub-Components with Hover & Press Polish
+
+private struct TopNavTabButton: View {
+    let title: String
+    let badgeCount: Int
+    let isActive: Bool
+    let action: () -> Void
+
+    @State private var isHovering = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 0) {
+                Spacer(minLength: 0)
+                HStack(spacing: 5) {
+                    Text(title)
+                        .font(.system(size: 12.5, weight: isActive ? .semibold : .medium))
+                        .foregroundStyle(
+                            isActive
+                                ? OneAgentColors.accent
+                                : (isHovering ? OneAgentColors.textPrimary : OneAgentColors.textMuted)
+                        )
+                    if badgeCount > 0 {
+                        Text("\(badgeCount)")
+                            .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                            .monospacedDigit()
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1)
+                            .background(OneAgentColors.accentSoft, in: Capsule())
+                            .foregroundStyle(OneAgentColors.accent)
+                    }
+                }
+                Spacer(minLength: 0)
+                Rectangle()
+                    .fill(isActive ? OneAgentColors.accent : .clear)
+                    .frame(height: 2)
+                    .clipShape(Capsule())
+            }
+            .frame(height: OneAgentMetrics.topBarHeight)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .focusEffectDisabled()
+        .animation(OneAgentMotion.hover(reduceMotion: reduceMotion), value: isHovering)
+        .animation(OneAgentMotion.spring(reduceMotion: reduceMotion), value: isActive)
+        .onHover { isHovering = $0 }
+    }
+}
+
+private struct SidebarWorkspaceRow: View {
+    let name: String
+    let badgeText: String
+    let isSelected: Bool
+    let isDark: Bool
+    let action: () -> Void
+
+    @State private var isHovering = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: OneAgentMetrics.s8) {
+                Image(systemName: isSelected ? "folder.fill" : "folder")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(isSelected ? OneAgentColors.accent : OneAgentColors.textMuted)
+                Text(name)
+                    .font(.system(size: 12.5, weight: isSelected ? .semibold : .regular, design: .monospaced))
+                    .foregroundStyle(isSelected ? OneAgentColors.textPrimary : OneAgentColors.textSecondary)
+                Spacer()
+                Text(badgeText)
+                    .font(.system(size: 10.5, weight: .medium))
+                    .monospacedDigit()
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(
+                        isSelected ? OneAgentColors.accentSoft : OneAgentColors.elevatedHoverBg.opacity(0.65),
+                        in: RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    )
+                    .foregroundStyle(isSelected ? OneAgentColors.accent : OneAgentColors.textMuted)
+            }
+            .padding(.horizontal, OneAgentMetrics.s8)
+            .padding(.vertical, 7)
+            .background(
+                RoundedRectangle(cornerRadius: OneAgentMetrics.innerRadius, style: .continuous)
+                    .fill(isSelected ? OneAgentColors.selectedBg : (isHovering ? OneAgentColors.elevatedHoverBg.opacity(0.7) : .clear))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: OneAgentMetrics.innerRadius, style: .continuous)
+                    .strokeBorder(isSelected ? OneAgentColors.hairline : .clear, lineWidth: 0.75)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: OneAgentMetrics.innerRadius, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .focusEffectDisabled()
+        .animation(OneAgentMotion.hover(reduceMotion: reduceMotion), value: isHovering)
+        .onHover { isHovering = $0 }
+    }
+}
+
+private struct SidebarThreadCard: View {
+    let thread: AgentThread
+    let driverLabel: String
+    let statusLabel: String
+    let policyLabel: String
+    let isSelected: Bool
+    let isDark: Bool
+    let action: () -> Void
+
+    @State private var isHovering = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var statusColor: Color {
+        switch thread.status {
+        case .approvalPending: return OneAgentColors.warning
+        case .running: return OneAgentColors.success
+        case .idle, .completed: return OneAgentColors.textMuted
+        }
+    }
+
+    var body: some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: OneAgentMetrics.s8) {
+                // Row 1: Clean 6pt dot + driver name + quiet status text (no badge soup)
+                HStack(spacing: 6) {
+                    BreathingStatusDot(color: statusColor, isAnimating: thread.status == .running)
+                    Text(driverLabel)
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(isSelected ? OneAgentColors.accent : OneAgentColors.textSecondary)
+                    Spacer()
+                    Text(statusLabel)
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(statusColor)
+                }
+
+                // Row 2: Thread Title
+                Text(thread.title)
+                    .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
+                    .foregroundStyle(isSelected ? OneAgentColors.textPrimary : OneAgentColors.textSecondary)
+                    .lineLimit(1)
+
+                // Row 3: Branch & Policy (clean single-line metadata without awkward truncation)
+                HStack(spacing: 6) {
+                    if let branch = thread.worktreeBranch {
+                        Text(branch)
+                            .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                            .foregroundStyle(OneAgentColors.textMuted)
+                            .lineLimit(1)
+                            .layoutPriority(1)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(OneAgentColors.wellBg, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                    }
+                    Spacer(minLength: 4)
+                    HStack(spacing: 3) {
+                        Image(systemName: thread.enforcedByOneAgent ? "checkmark.shield.fill" : "arrow.triangle.2.circlepath")
+                            .font(.system(size: 9.5))
+                        Text(policyLabel)
+                            .font(.system(size: 10, weight: .medium))
+                    }
+                    .foregroundStyle(thread.enforcedByOneAgent ? OneAgentColors.success : OneAgentColors.textMuted)
+                    .lineLimit(1)
+                }
+            }
+            .padding(OneAgentMetrics.s12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: OneAgentMetrics.outerRadius, style: .continuous)
+                    .fill(
+                        isSelected
+                            ? OneAgentColors.selectedBg
+                            : (isHovering ? OneAgentColors.elevatedHoverBg.opacity(0.65) : OneAgentColors.cardBg.opacity(isDark ? 0.42 : 0.55))
+                    )
+            )
+            .overlay(alignment: .leading) {
+                if isSelected {
+                    RoundedRectangle(cornerRadius: 2, style: .continuous)
+                        .fill(OneAgentColors.accent)
+                        .frame(width: 2.5)
+                        .padding(.vertical, 8)
+                        .padding(.leading, 1)
+                }
+            }
+            .overlay(
+                RoundedRectangle(cornerRadius: OneAgentMetrics.outerRadius, style: .continuous)
+                    .strokeBorder(
+                        isSelected
+                            ? OneAgentColors.accentBorder
+                            : (isHovering ? OneAgentColors.hairlineStrong : OneAgentColors.hairline),
+                        lineWidth: isSelected ? 1 : 0.75
+                    )
+            )
+            .shadow(
+                color: isSelected && !isDark ? OneAgentColors.cardShadow : .clear,
+                radius: 6,
+                x: 0,
+                y: 2
+            )
+            .contentShape(RoundedRectangle(cornerRadius: OneAgentMetrics.outerRadius, style: .continuous))
+        }
+        .buttonStyle(ScalePressPlainStyle())
+        .animation(OneAgentMotion.hover(reduceMotion: reduceMotion), value: isHovering)
+        .onHover { isHovering = $0 }
+    }
+}
+
+private struct ToolTimelineCard: View {
+    let title: String
+    let steps: [ToolStepItem]
+    let isCollapsed: Bool
+    let isDark: Bool
+    let onToggle: () -> Void
+
+    @State private var isHoveringHeader = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let totalMs = steps.reduce(0) { $0 + $1.durationMs }
+        VStack(spacing: 0) {
+            Button(action: onToggle) {
+                HStack(spacing: OneAgentMetrics.s8) {
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(OneAgentColors.textMuted)
+                        .rotationEffect(.degrees(isCollapsed ? -90 : 0))
+                        .animation(OneAgentMotion.spring(reduceMotion: reduceMotion), value: isCollapsed)
+                    Text(title)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(OneAgentColors.textPrimary)
+                    Spacer()
+                    Text("\(totalMs)ms")
+                        .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                        .monospacedDigit()
+                        .foregroundStyle(OneAgentColors.success)
+                }
+                .padding(.horizontal, OneAgentMetrics.s12)
+                .padding(.vertical, 9)
+                .background(isHoveringHeader ? OneAgentColors.elevatedHoverBg : OneAgentColors.cardBg)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .focusEffectDisabled()
+            .animation(OneAgentMotion.hover(reduceMotion: reduceMotion), value: isHoveringHeader)
+            .onHover { isHoveringHeader = $0 }
+
+            if !isCollapsed {
+                OneAgentHairline(orientation: .horizontal)
+                VStack(alignment: .leading, spacing: OneAgentMetrics.s8) {
+                    ForEach(steps) { step in
+                        HStack(spacing: OneAgentMetrics.s8) {
+                            Image(systemName: "checkmark.circle.fill")
+                                .font(.system(size: 11))
+                                .foregroundStyle(OneAgentColors.success)
+                            Text(step.name)
+                                .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
+                                .foregroundStyle(OneAgentColors.accent)
+                            Text(step.detail)
+                                .font(.system(size: 11.5, design: .monospaced))
+                                .foregroundStyle(OneAgentColors.textSecondary)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                            Spacer()
+                            Text("\(step.durationMs)ms")
+                                .font(.system(size: 11, design: .monospaced))
+                                .monospacedDigit()
+                                .foregroundStyle(OneAgentColors.textMuted)
+                        }
+                    }
+                }
+                .padding(OneAgentMetrics.s12)
+                .background(OneAgentColors.wellBg)
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: OneAgentMetrics.outerRadius, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: OneAgentMetrics.outerRadius, style: .continuous)
+                .strokeBorder(OneAgentColors.hairline, lineWidth: 1)
+        )
+    }
+}
+
+private struct ScalePressPlainStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.985 : 1.0)
+            .animation(OneAgentMotion.press(reduceMotion: reduceMotion), value: configuration.isPressed)
+            .focusEffectDisabled()
+    }
+}
+
+/// Allows dragging the frameless macOS window from empty areas of the custom top title bar.
+private struct WindowDragSurface: NSViewRepresentable {
+    func makeNSView(context: Context) -> DragNSView { DragNSView() }
+    func updateNSView(_ nsView: DragNSView, context: Context) {}
+
+    final class DragNSView: NSView {
+        override var mouseDownCanMoveWindow: Bool { true }
+        override func mouseDown(with event: NSEvent) {
+            window?.performDrag(with: event)
+        }
     }
 }
 
@@ -751,11 +1528,12 @@ struct NewThreadSheet: View {
                 Button(store.L("new_thread.cancel")) {
                     store.showNewThreadSheet = false
                 }
+                .buttonStyle(OneAgentInteractiveButtonStyle(variant: .secondary, cornerRadius: OneAgentMetrics.innerRadius))
+
                 Button(store.L("new_thread.create")) {
                     store.createThread(title: title, driver: driver, worktreeEnabled: worktreeEnabled, branch: branch)
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(OneAgentColors.accent)
+                .buttonStyle(OneAgentInteractiveButtonStyle(variant: .primary, cornerRadius: OneAgentMetrics.innerRadius))
                 .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }
@@ -807,8 +1585,7 @@ struct SettingsSheet: View {
                 Button(store.L("settings.done")) {
                     store.showSettingsSheet = false
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(OneAgentColors.accent)
+                .buttonStyle(OneAgentInteractiveButtonStyle(variant: .primary, cornerRadius: OneAgentMetrics.innerRadius))
             }
         }
         .padding(18)
