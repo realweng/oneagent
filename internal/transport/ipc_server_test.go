@@ -28,7 +28,7 @@ func TestIPCServerAuthAndConcurrency(t *testing.T) {
 
 	// Use short socket path under /tmp to stay well below macOS 104-byte sun_path limit.
 	sockPath := filepath.Join(dir, "d.sock")
-	ln, err := ListenUnix(sockPath)
+	ln, err := ListenLocal(sockPath)
 	if err != nil {
 		t.Fatalf("ListenUnix: %v", err)
 	}
@@ -39,7 +39,7 @@ func TestIPCServerAuthAndConcurrency(t *testing.T) {
 	go func() { done <- srv.Serve(ctx, ln) }()
 
 	// 1. Wrong boot token must fail
-	if _, err := DialUnix(sockPath, "wrong-token"); err == nil {
+	if _, err := DialLocal(sockPath, "wrong-token"); err == nil {
 		t.Fatal("expected DialUnix with wrong token to fail")
 	}
 
@@ -65,7 +65,7 @@ func TestIPCServerAuthAndConcurrency(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			cli, err := DialUnix(sockPath, tok)
+			cli, err := DialLocal(sockPath, tok)
 			if err != nil {
 				t.Errorf("DialUnix: %v", err)
 				return
@@ -114,7 +114,7 @@ func TestEventsSubscribePushFilterAndFullDuplex(t *testing.T) {
 		return map[string]any{"subscribed": true}, nil
 	})
 	sockPath := filepath.Join(dir, "push.sock")
-	ln, err := ListenUnix(sockPath)
+	ln, err := ListenLocal(sockPath)
 	if err != nil {
 		t.Fatalf("ListenUnix: %v", err)
 	}
@@ -122,12 +122,12 @@ func TestEventsSubscribePushFilterAndFullDuplex(t *testing.T) {
 	defer cancel()
 	go func() { _ = srv.Serve(ctx, ln) }()
 
-	cliA, err := DialUnix(sockPath, tok)
+	cliA, err := DialLocal(sockPath, tok)
 	if err != nil {
 		t.Fatalf("DialUnix A: %v", err)
 	}
 	defer cliA.Close()
-	cliB, err := DialUnix(sockPath, tok)
+	cliB, err := DialLocal(sockPath, tok)
 	if err != nil {
 		t.Fatalf("DialUnix B: %v", err)
 	}
@@ -222,7 +222,7 @@ func TestIPCServerConcurrentDispatchOnSingleConnection(t *testing.T) {
 		return map[string]any{"pong": true}, nil
 	})
 	sockPath := filepath.Join(dir, "conc.sock")
-	ln, err := ListenUnix(sockPath)
+	ln, err := ListenLocal(sockPath)
 	if err != nil {
 		t.Fatalf("ListenUnix: %v", err)
 	}
@@ -230,7 +230,7 @@ func TestIPCServerConcurrentDispatchOnSingleConnection(t *testing.T) {
 	defer cancel()
 	serveDone := make(chan error, 1)
 	go func() { serveDone <- srv.Serve(ctx, ln) }()
-	cli, err := DialUnix(sockPath, "concurrent-test-token")
+	cli, err := DialLocal(sockPath, "concurrent-test-token")
 	if err != nil {
 		t.Fatalf("DialUnix: %v", err)
 	}

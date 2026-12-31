@@ -37,7 +37,13 @@ func DefaultRuntimePaths() (RuntimePaths, error) {
 			localAppData = filepath.Join(home, "AppData", "Local")
 		}
 		base := filepath.Join(localAppData, "OneAgent")
-		return PathsFromRoot(base), nil
+		paths := PathsFromRoot(base)
+		pipeName, err := defaultWindowsPipeName()
+		if err != nil {
+			return RuntimePaths{}, fmt.Errorf("resolve windows named pipe: %w", err)
+		}
+		paths.SocketPath = pipeName
+		return paths, nil
 	default: // linux and others
 		dataHome := os.Getenv("XDG_DATA_HOME")
 		if dataHome == "" {

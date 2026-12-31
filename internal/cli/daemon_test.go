@@ -75,7 +75,7 @@ func TestDaemonEndToEndLifecycle(t *testing.T) {
 		t.Fatalf("boot token mode = %o, want 0600", fi.Mode().Perm())
 	}
 
-	client, err := transport.DialUnix(paths.SocketPath, string(tokBytes))
+	client, err := transport.DialLocal(paths.SocketPath, string(tokBytes))
 	if err != nil {
 		t.Fatalf("DialUnix: %v", err)
 	}

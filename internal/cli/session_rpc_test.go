@@ -47,7 +47,7 @@ func startDaemonForTest(t *testing.T) (*transport.IPCClient, *syncBuffer, *syncB
 	if tok == "" {
 		t.Fatalf("daemon did not become ready; stdout=%q stderr=%q", stdout.String(), stderr.String())
 	}
-	client, err := transport.DialUnix(paths.SocketPath, tok)
+	client, err := transport.DialLocal(paths.SocketPath, tok)
 	if err != nil {
 		t.Fatalf("DialUnix: %v", err)
 	}

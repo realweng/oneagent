@@ -63,7 +63,7 @@ func startTestDaemon(t *testing.T) (string, *transport.IPCClient, func()) {
 		t.Fatalf("daemon did not become ready; stdout=%q stderr=%q", stdout.String(), stderr.String())
 	}
 
-	client, err := transport.DialUnix(paths.SocketPath, string(tokBytes))
+	client, err := transport.DialLocal(paths.SocketPath, string(tokBytes))
 	if err != nil {
 		t.Fatalf("DialUnix: %v", err)
 	}
@@ -360,7 +360,7 @@ func TestDaemonDebugPropagatesTraceIDAcrossLayers(t *testing.T) {
 		t.Fatalf("debug daemon did not start; stderr=%q", stderr.String())
 	}
 
-	client, err := transport.DialUnix(paths.SocketPath, string(tokBytes))
+	client, err := transport.DialLocal(paths.SocketPath, string(tokBytes))
 	if err != nil {
 		t.Fatalf("DialUnix: %v", err)
 	}

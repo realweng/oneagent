@@ -30,7 +30,7 @@ func dialLocalDaemon() (*transport.IPCClient, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read boot token (%s): %w (is `oneagent daemon` running?)", paths.BootTokenPath, err)
 	}
-	return transport.DialUnix(paths.SocketPath, string(bytes.TrimSpace(tokBytes)))
+	return transport.DialLocal(paths.SocketPath, string(bytes.TrimSpace(tokBytes)))
 }
 
 // runApprove enforces an interactive TTY guard so unattended scripts/agents cannot self-approve.

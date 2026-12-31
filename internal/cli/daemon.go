@@ -689,7 +689,7 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 		return map[string]any{"stopping": true}, nil
 	})
 
-	ln, err := transport.ListenUnix(paths.SocketPath)
+	ln, err := transport.ListenLocal(paths.SocketPath)
 	if err != nil {
 		fmt.Fprintf(stderr, "daemon listen error: %v\n", err)
 		return 1

@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="AddWorkspaceButton.Content" xml:space="preserve"><value>添加工作区</value></data>
+  <data name="ApprovalApproveButton.Content" xml:space="preserve"><value>批准</value></data>
+  <data name="ApprovalDenyButton.Content" xml:space="preserve"><value>拒绝</value></data>
+  <data name="ApprovalRequiredTitle.Text" xml:space="preserve"><value>需要审批</value></data>
+  <data name="BrandMarkText.Text" xml:space="preserve"><value>OA</value></data>
+  <data name="BrandName.Text" xml:space="preserve"><value>OneAgent</value></data>
+  <data name="ClientDiagnosticsTitle.Text" xml:space="preserve"><value>客户端诊断</value></data>
+  <data name="ComposerHint.Text" xml:space="preserve"><value>Ctrl+Enter 发送 · 受审批保护的工具会暂停等待确认</value></data>
+  <data name="ComposerInput.PlaceholderText" xml:space="preserve"><value>描述要交给智能体的任务…（Ctrl+Enter 发送）</value></data>
+  <data name="ConversationHeaderDefault" xml:space="preserve"><value>对话</value></data>
+  <data name="DiagDataDirFormat" xml:space="preserve"><value>数据目录：{0}</value></data>
+  <data name="DiagLogPathFormat" xml:space="preserve"><value>日志文件：{0}</value></data>
+  <data name="DiagPipeFormat" xml:space="preserve"><value>命名管道：{0}</value></data>
+  <data name="DiagnosticsDebugDisable" xml:space="preserve"><value>关闭诊断</value></data>
+  <data name="DiagnosticsDebugEnable" xml:space="preserve"><value>启用诊断</value></data>
+  <data name="DiagnosticsHint.Text" xml:space="preserve"><value>仅在开启诊断时，才会将 trace ID、耗时、字节数与内存占用写入调试日志。</value></data>
+  <data name="DiagnosticsTabButton.Content" xml:space="preserve"><value>诊断</value></data>
+  <data name="DiffBoxControl.PlaceholderText" xml:space="preserve"><value>工作区改动将显示在这里。</value></data>
+  <data name="DiffSummaryFormat" xml:space="preserve"><value>新增 {0} 行 · 删除 {1} 行</value></data>
+  <data name="DiffTabButton.Content" xml:space="preserve"><value>差异</value></data>
+  <data name="DismissButton.Content" xml:space="preserve"><value>关闭</value></data>
+  <data name="DriftedFilesLabel.Text" xml:space="preserve"><value>发生漂移的文件</value></data>
+  <data name="EmptyAssistantText" xml:space="preserve"><value>没有响应文本。</value></data>
+  <data name="EmptyTimelineHint.Text" xml:space="preserve"><value>选择一个会话或新建会话，开始与智能体协作。</value></data>
+  <data name="ErrorDaemonTokenInvalid" xml:space="preserve"><value>守护进程启动令牌无效或不安全。</value></data>
+  <data name="ErrorDaemonTokenMissing" xml:space="preserve"><value>缺少守护进程启动令牌。请等待守护进程启动后重试。</value></data>
+  <data name="ErrorDaemonUnavailable" xml:space="preserve"><value>无法启动 OneAgent 守护进程。请确认 oneagent.exe 与客户端位于同一目录，或设置 ONEAGENT_BIN。</value></data>
+  <data name="ErrorNotConnected" xml:space="preserve"><value>尚未连接到守护进程。</value></data>
+  <data name="ErrorProtocolFormat" xml:space="preserve"><value>协议错误（{0}）：{1}</value></data>
+  <data name="ErrorSelectThreadFirst" xml:space="preserve"><value>请先选择或新建会话，再发送提示词。</value></data>
+  <data name="ErrorWorkspacePathRequired" xml:space="preserve"><value>请先输入工作区路径。</value></data>
+  <data name="GeneratingLabel.Text" xml:space="preserve"><value>正在生成…</value></data>
+  <data name="HelloApprovalPrompt" xml:space="preserve"><value>批准高风险工具调用：{0}</value></data>
+  <data name="HelloCanceled" xml:space="preserve"><value>Windows Hello 验证已取消，未批准该操作。</value></data>
+  <data name="HelloDenied" xml:space="preserve"><value>Windows Hello 验证失败，未批准该操作。</value></data>
+  <data name="HelloFailed" xml:space="preserve"><value>Windows Hello 无法完成验证，未批准该操作。</value></data>
+  <data name="HelloUnavailable" xml:space="preserve"><value>Windows Hello 不可用。请先配置 Windows Hello 以批准高风险操作。</value></data>
+  <data name="InspectorHeader.Text" xml:space="preserve"><value>检查器</value></data>
+  <data name="LockSkillsButton.Content" xml:space="preserve"><value>锁定技能</value></data>
+  <data name="NewThreadButton.Content" xml:space="preserve"><value>+ 新建</value></data>
+  <data name="NewThreadDefault" xml:space="preserve"><value>新会话</value></data>
+  <data name="NoThreadsText.Text" xml:space="preserve"><value>暂无会话，新建一个即可开始。</value></data>
+  <data name="NoWorkspacesText.Text" xml:space="preserve"><value>添加一个仓库工作区即可开始。</value></data>
+  <data name="PendingApprovalBadgeFormat" xml:space="preserve"><value>{0} 项待审批</value></data>
+  <data name="RefreshInspectorButton.Content" xml:space="preserve"><value>刷新</value></data>
+  <data name="RefreshSkillsButton.Content" xml:space="preserve"><value>刷新</value></data>
+  <data name="RiskHigh" xml:space="preserve"><value>高风险 · Windows Hello</value></data>
+  <data name="RiskReview" xml:space="preserve"><value>需确认</value></data>
+  <data name="SendButton.Content" xml:space="preserve"><value>发送</value></data>
+  <data name="SettingsAppearance.Text" xml:space="preserve"><value>外观</value></data>
+  <data name="SettingsChineseButton.Content" xml:space="preserve"><value>简体中文</value></data>
+  <data name="SettingsDarkButton.Content" xml:space="preserve"><value>黑曜海军蓝（深色）</value></data>
+  <data name="SettingsDebugHint.Text" xml:space="preserve"><value>写入 windows-debug.jsonl 并发送 ETW 事件（提供程序 OneAgent-Windows）。默认关闭以保证热路径零开销。</value></data>
+  <data name="SettingsDebugToggle.Header" xml:space="preserve"><value>启用诊断</value></data>
+  <data name="SettingsDialog.CloseButtonText" xml:space="preserve"><value>关闭</value></data>
+  <data name="SettingsDialog.Title" xml:space="preserve"><value>设置</value></data>
+  <data name="SettingsEnglishButton.Content" xml:space="preserve"><value>English</value></data>
+  <data name="SettingsLanguage.Text" xml:space="preserve"><value>语言</value></data>
+  <data name="SettingsLanguageHint.Text" xml:space="preserve"><value>静态界面文案将在重启客户端后更新。</value></data>
+  <data name="SettingsLightButton.Content" xml:space="preserve"><value>日光石板（浅色）</value></data>
+  <data name="SkillFileCountFormat" xml:space="preserve"><value>已固定 {0} 个文件</value></data>
+  <data name="SkillLockPathFormat" xml:space="preserve"><value>锁文件：{0}</value></data>
+  <data name="SkillNoWorkspace" xml:space="preserve"><value>选择工作区以管理技能固定。</value></data>
+  <data name="SkillPinningTitle.Text" xml:space="preserve"><value>技能固定</value></data>
+  <data name="SkillStateDrifted" xml:space="preserve"><value>已锁定 · 检测到漂移</value></data>
+  <data name="SkillStateLockedValid" xml:space="preserve"><value>已锁定 · 校验通过</value></data>
+  <data name="SkillStateUnlocked" xml:space="preserve"><value>未锁定</value></data>
+  <data name="SkillUnlockedHint" xml:space="preserve"><value>锁定技能以将 sha256 哈希固定到 skills.lock.json。</value></data>
+  <data name="SkillWorkspaceFormat" xml:space="preserve"><value>工作区：{0}</value></data>
+  <data name="SkillsTabButton.Content" xml:space="preserve"><value>技能</value></data>
+  <data name="StatusConnected" xml:space="preserve"><value>已连接</value></data>
+  <data name="StatusConnecting" xml:space="preserve"><value>正在连接…</value></data>
+  <data name="StatusOffline" xml:space="preserve"><value>离线</value></data>
+  <data name="StopButton.Content" xml:space="preserve"><value>停止</value></data>
+  <data name="TerminalCloseButton.Content" xml:space="preserve"><value>关闭</value></data>
+  <data name="TerminalInputBox.PlaceholderText" xml:space="preserve"><value>输入命令并按 Enter…</value></data>
+  <data name="TerminalStartFailed" xml:space="preserve"><value>启动 ConPTY shell 失败。</value></data>
+  <data name="TerminalTitle.Text" xml:space="preserve"><value>终端 · ConPTY</value></data>
+  <data name="ThinkingPrefix" xml:space="preserve"><value>思考</value></data>
+  <data name="ThreadStatusApprovalPending" xml:space="preserve"><value>等待审批</value></data>
+  <data name="ThreadStatusCompleted" xml:space="preserve"><value>已完成</value></data>
+  <data name="ThreadStatusFailed" xml:space="preserve"><value>失败</value></data>
+  <data name="ThreadStatusIdle" xml:space="preserve"><value>空闲</value></data>
+  <data name="ThreadStatusRunning" xml:space="preserve"><value>运行中</value></data>
+  <data name="ThreadsHeader.Text" xml:space="preserve"><value>会话</value></data>
+  <data name="ToggleAddWorkspaceButton.Content" xml:space="preserve"><value>+ 添加</value></data>
+  <data name="ToolFallback" xml:space="preserve"><value>工具</value></data>
+  <data name="ToolStatusCompleted" xml:space="preserve"><value>已完成</value></data>
+  <data name="ToolStatusFailed" xml:space="preserve"><value>失败</value></data>
+  <data name="ToolStatusIdle" xml:space="preserve"><value>空闲</value></data>
+  <data name="ToolStatusPending" xml:space="preserve"><value>等待中</value></data>
+  <data name="ToolStatusRunning" xml:space="preserve"><value>运行中</value></data>
+  <data name="TopRefreshButton.Content" xml:space="preserve"><value>刷新</value></data>
+  <data name="TopSettingsButton.Content" xml:space="preserve"><value>设置</value></data>
+  <data name="TopTerminalButton.Content" xml:space="preserve"><value>终端</value></data>
+  <data name="TrayExit" xml:space="preserve"><value>退出</value></data>
+  <data name="TrayShow" xml:space="preserve"><value>显示 OneAgent</value></data>
+  <data name="VerifySkillsButton.Content" xml:space="preserve"><value>校验</value></data>
+  <data name="WorkspaceHeaderDefault" xml:space="preserve"><value>未选择工作区</value></data>
+  <data name="WorkspacePathBox.PlaceholderText" xml:space="preserve"><value>工作区路径（例如 C:\repo）</value></data>
+  <data name="WorkspacesHeader.Text" xml:space="preserve"><value>工作区</value></data>
+</root>
