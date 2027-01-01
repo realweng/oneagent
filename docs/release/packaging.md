@@ -300,8 +300,13 @@ dpkg-deb --info dist/linux/amd64/oneagent_0.1.0-1_amd64.deb
 rpm -qip dist/linux/amd64/oneagent-0.1.0-1.x86_64.rpm
 ```
 
-## Validation status (2027-01-01)
+## Validation status (2027-01-02)
 
+- GitHub Actions release run `53166209492` (tag `v0.2.4`) passed Validate,
+  Linux amd64/arm64 (deb + rpm), Windows x64/arm64 (MSIX), macOS
+  arm64/x86_64 (DMG), and Publish GitHub Release. The published release has all
+  eight platform artifacts plus `SHA256SUMS.txt`; every entry in
+  `SHA256SUMS.txt` was re-verified locally against the downloaded assets.
 - GitHub Actions release run `53141952226` (tag `v0.2.0`, Ubuntu 24.04 build
   hosts) passed validate, Linux amd64/arm64, Windows x64/arm64, macOS
   arm64/x86_64, and immutable-release publish jobs.
@@ -327,34 +332,54 @@ rpm -qip dist/linux/amd64/oneagent-0.1.0-1.x86_64.rpm
   Xvfb with the workbench and terminal panel rendering correctly
   (`terminal.start`, `/bin/bash` child, no QML/scheme errors). The GitHub
   Actions `v0.2.3` run (`53161629039`) built and packaged the arm64 Linux
-  artifacts successfully with this source-built Qt configuration; `v0.2.4` is
-  the published release containing the arm64 packages and the Windows
-  single-instance compile fix.
+  artifacts successfully with this source-built Qt configuration. The final
+  `v0.2.4` `oneagent_0.2.4-1_arm64.deb` and `oneagent-0.2.4-1.aarch64.rpm` were
+  inspected: Architecture `arm64`/`aarch64`, `Depends: libc6 (>= 2.28)`, max
+  `GLIBC_2.28`/`GLIBCXX_3.4.21`/`CXXABI_1.3.11`, Basic Quick Controls QML,
+  QtDBus and the IBus input-context plugin, and app-private QTermWidget data.
+  Execution on arm64 desktop hardware was not run locally.
+- Final `v0.2.4` Linux amd64 packages: `oneagent_0.2.4-1_amd64.deb` installed
+  cleanly (`dpkg -i` exit 0) in the Deepin 20.4/UOS-like container (glibc
+  2.28.21, dpkg 1.19.7); under Xvfb the workbench and terminal drawer rendered,
+  `terminal.start` spawned `/bin/bash`, and `update.check` completed. The amd64
+  deb/rpm metadata also records `glibc >= 2.28` and max
+  `GLIBC_2.28`/`GLIBCXX_3.4.21`.
 - macOS `arm64`: the v0.2.0 DMG artifact was installed on the local Mac
   (`ditto`, quarantine removal, `codesign --verify --deep --strict`), launched,
   and verified in zh-CN/en-US/dark screenshots; live `update.status`/
   `update.check` reported `0.2.0` up to date, and a simulated `0.1.0` daemon
   completed download, SHA-256 verification, staging, and `update.install` handoff
-  to the mounted DMG. The traffic-light buttons are now vertically centered in
-  the custom 44 pt title bar (fix included in v0.2.4; verify the final DMG).
+  to the mounted DMG. The traffic-light buttons are vertically centered in
+  the custom 44 pt title bar (`f0e2444`, included in v0.2.4). The final v0.2.4
+  arm64 DMG was installed to `/Applications/OneAgent.app` (version 0.2.4),
+  passed `codesign --verify --deep --strict`, launched and connected to its
+  bundled daemon over UDS; a second launch exited with code 0 while the primary
+  GUI/daemon stayed single-instance. The local display was locked during this
+  round, so a fresh visual title-bar screenshot of v0.2.4 was not captured.
 - Windows `x64`: the v0.2.0 MSIX artifact was extracted and run unpackaged on
   Windows 11 (`winbox`); the client connected to the named-pipe daemon and the
   Settings update card reported `v0.2.0` up to date. Unsigned MSIX
   `Add-AppxPackage -AllowUnsigned` fails with `0x80073D2C` as expected. Go tests
   (`internal/update`, `internal/transport`, `internal/cli`) and a 95-case
-  Go/C# Windows path/pipe parity harness passed. Asset downloads from
-  `github.com` are blocked in that test environment, so `update.download` was
-  not exercised there.
+  Go/C# Windows path/pipe parity harness passed. The final `v0.2.4` x64 MSIX
+  was extracted and run unpackaged on `winbox` via the interactive UI smoke:
+  the workbench window opened (1360x860), the daemon connected (`online`, PID
+  shown), Settings opened, and update check reported `0.2.4` is the latest
+  version. Repeated second-instance launches each exited with code 0 while
+  `OneAgent.Windows` process count stayed 1 and the primary stayed alive.
+  Asset downloads from `github.com` are blocked in that test environment, so
+  `update.download` was not exercised there.
 - The updated Linux workflow has been syntax-checked as valid YAML and its
   embedded shell scripts pass `bash -n`. Workflow run `53161629039` (tag
   `v0.2.3`) validated the arm64 source-built Qt pipeline: Validate, Linux amd64,
   Linux arm64 (deb + rpm), macOS arm64, and macOS x86_64 all succeeded. Both
   Windows jobs failed in that run on a C# compile error in `App.xaml.cs`
   (`RedirectActivationToAsync` was passed an `AppInstance` instead of the
-  activation arguments); commit `821fbb1` fixes it, so the `v0.2.4` tag is the
-  release validation run for all six artifacts. No v0.2.1/v0.2.2/v0.2.3 release
-  was published (v0.2.1 failed dnf `xcb-util-cursor` from EPEL 8; v0.2.2/v0.2.3
-  arm64/macOS/Linux results are noted above).
+  activation arguments); commit `821fbb1` fixes it, and the `v0.2.4` run
+  `53166209492` then passed all six platform jobs and published the release.
+  No v0.2.1/v0.2.2/v0.2.3 release was published (v0.2.1 failed dnf
+  `xcb-util-cursor` from EPEL 8; v0.2.2/v0.2.3 arm64/macOS/Linux results are
+  noted above).
 
 ## Repository
 
