@@ -56,8 +56,8 @@ Environment overrides:
 
 Notes:
   The Qt/C++ client must be built natively on the target architecture. The pure-Go
-  daemon is cross-compiled with CGO_ENABLED=0. Requires dpkg-deb for deb and rpmbuild
-  for rpm.
+  daemon is cross-compiled with CGO_ENABLED=0. deb prefers dpkg-deb and falls back
+  to ar+tar+xz when dpkg-deb is unavailable; rpm requires rpmbuild.
 EOF
 }
 
@@ -213,8 +213,8 @@ mkdir -p \
     "$APP_ROOT/qml" \
     "$ROOTFS/usr/share/applications" \
     "$ROOTFS/usr/share/doc/$PACKAGE_NAME/licenses" \
-    "$ROOTFS/usr/share/qtermwidget6/color-schemes" \
-    "$ROOTFS/usr/share/qtermwidget6/kb-layouts"
+    "$APP_ROOT/share/qtermwidget6/color-schemes" \
+    "$APP_ROOT/share/qtermwidget6/kb-layouts"
 
 install -m 0755 "$CLIENT_BIN" "$APP_ROOT/$CLIENT_BIN_NAME"
 install -m 0755 "$DAEMON_BIN" "$APP_ROOT/$DAEMON_BIN_NAME"
@@ -247,6 +247,15 @@ copy_shared_libs() {
         base="$(basename "$lib")"
         case "$base" in
             ld-linux*|libc.so*|libm.so*|libpthread.so*|libdl.so*|librt.so*|libresolv.so*|libnsl.so*|libutil.so*|linux-vdso*)
+                continue ;;
+            libGL.so*|libEGL.so*|libGLX.so*|libGLdispatch.so*|libOpenGL.so*|libGLESv2.so*|libGLESv1_CM.so*|libdrm.so*|libgbm.so*)
+                # GL/EGL/DRM dispatch libraries are tightly coupled to the host's graphics
+                # driver stack (Mesa/glvnd). Always resolve them from the target system.
+                continue ;;
+            libstdc++.so*|libgcc_s.so*)
+                # The C++ runtime must match the host's graphics/LLVM stack (Mesa and
+                # libLLVM load system libraries built against a newer libstdc++). The
+                # package declares libstdc++6/libgcc-s1 dependencies instead of bundling.
                 continue ;;
         esac
         [ -e "$APP_ROOT/lib/$base" ] || cp -L "$lib" "$APP_ROOT/lib/$base" 2>/dev/null || true
@@ -295,12 +304,12 @@ for candidate in "$QTERMWIDGET_SCHEMES_DIR" \
     /usr/local/share/qtermwidget6/color-schemes \
     /usr/share/qtermwidget6/color-schemes; do
     if [ -n "$candidate" ] && [ -d "$candidate" ] && ls "$candidate"/*.colorscheme >/dev/null 2>&1; then
-        cp -L "$candidate/"*.colorscheme "$ROOTFS/usr/share/qtermwidget6/color-schemes/" 2>/dev/null || true
+        cp -L "$candidate/"*.colorscheme "$APP_ROOT/share/qtermwidget6/color-schemes/" 2>/dev/null || true
         schemes_found=1
         log "Bundled QTermWidget color schemes from $candidate"
         parent="$(dirname "$candidate")"
         if [ -d "$parent/kb-layouts" ]; then
-            cp -L "$parent/kb-layouts/"* "$ROOTFS/usr/share/qtermwidget6/kb-layouts/" 2>/dev/null || true
+            cp -L "$parent/kb-layouts/"* "$APP_ROOT/share/qtermwidget6/kb-layouts/" 2>/dev/null || true
         fi
         break
     fi
@@ -339,8 +348,34 @@ log "Bundled files require glibc >= $MIN_GLIBC (external dependency)"
 INSTALLED_SIZE_KB="$(du -sk "$ROOTFS" | awk '{print $1}')"
 
 # --- 5. Build Debian package --------------------------------------------------------------
+# Portable .deb writer used when dpkg-deb is not installed in the build container
+# (for example glibc-2.28 manylinux/AlmaLinux images). Produces a standard ar archive
+# with debian-binary, control.tar.xz and data.tar.xz members.
+build_deb_with_ar() {
+    local deb_root="$1" out="$2"
+    command -v ar >/dev/null 2>&1 || die "ar not found; install binutils or dpkg-deb"
+    local work="$WORK_DIR/deb-ar"
+    rm -rf "$work"
+    mkdir -p "$work"
+    printf '2.0\n' > "$work/debian-binary"
+    local ctrl_tar data_tar
+    if command -v xz >/dev/null 2>&1; then
+        ctrl_tar="control.tar.xz"
+        data_tar="data.tar.xz"
+        tar --owner=0 --group=0 --numeric-owner -C "$deb_root/DEBIAN" -cJf "$work/$ctrl_tar" .
+        tar --owner=0 --group=0 --numeric-owner --exclude='./DEBIAN' -C "$deb_root" -cJf "$work/$data_tar" .
+    else
+        ctrl_tar="control.tar.gz"
+        data_tar="data.tar.gz"
+        tar --owner=0 --group=0 --numeric-owner -C "$deb_root/DEBIAN" -czf "$work/$ctrl_tar" .
+        tar --owner=0 --group=0 --numeric-owner --exclude='./DEBIAN' -C "$deb_root" -czf "$work/$data_tar" .
+    fi
+    rm -f "$out"
+    (cd "$work" && ar rcD "$out" debian-binary "$ctrl_tar" "$data_tar") || die "ar failed to create $out"
+    [ -s "$out" ] || die "portable deb builder produced no output"
+}
+
 build_deb() {
-    command -v dpkg-deb >/dev/null 2>&1 || die "dpkg-deb not found; install dpkg-dev/dpkg or use --format rpm"
     local deb_root="$WORK_DIR/debroot"
     cp -a "$ROOTFS" "$deb_root"
     mkdir -p "$deb_root/DEBIAN"
@@ -352,7 +387,7 @@ Priority: optional
 Architecture: ${DEB_ARCH}
 Maintainer: OneAgent Maintainers <noreply@github.com>
 Installed-Size: ${INSTALLED_SIZE_KB}
-Depends: libc6 (>= ${MIN_GLIBC}), libgcc-s1, libstdc++6
+Depends: libc6 (>= ${MIN_GLIBC}), libgcc-s1 | libgcc1, libstdc++6, libgl1, libegl1
 Description: OneAgent local-first agent orchestration workbench
  OneAgent pairs a pure-Go local orchestration daemon with a native Qt 6 desktop
  workbench over local Unix-domain IPC. This package bundles the Qt 6 runtime,
@@ -376,7 +411,14 @@ EOF
     local out="$OUTPUT_DIR/${PACKAGE_NAME}_${VERSION}-1_${DEB_ARCH}.deb"
     rm -f "$out"
     log "Building Debian package: $out"
-    dpkg-deb --root-owner-group --build "$deb_root" "$out" >/dev/null
+    # Use xz for the control and data members so older dpkg releases (e.g. UOS/Deepin
+    # 20.x dpkg 1.19) can install the package; Ubuntu 24.04 dpkg-deb defaults to zstd.
+    if command -v dpkg-deb >/dev/null 2>&1; then
+        dpkg-deb --root-owner-group -Zxz --build "$deb_root" "$out" >/dev/null
+    else
+        log "dpkg-deb unavailable; building .deb with ar/tar fallback"
+        build_deb_with_ar "$deb_root" "$out"
+    fi
     if command -v dpkg-deb >/dev/null 2>&1; then
         dpkg-deb --info "$out" >/dev/null
         dpkg-deb --contents "$out" >/dev/null
@@ -404,6 +446,7 @@ URL:            https://github.com/realweng/$PACKAGE_NAME
 BuildArch:      $RPM_ARCH
 AutoReqProv:    no
 Requires:       glibc >= $MIN_GLIBC
+Requires:       libglvnd-egl, libglvnd-glx
 
 %description
 OneAgent pairs a pure-Go local orchestration daemon with a native Qt 6 desktop
@@ -422,7 +465,6 @@ cp -a %{staged_root}/. %{buildroot}/
 /usr/lib/$PACKAGE_NAME
 /usr/share/applications/oneagent.desktop
 /usr/share/icons/hicolor
-/usr/share/qtermwidget6
 /usr/share/doc/$PACKAGE_NAME
 
 %changelog

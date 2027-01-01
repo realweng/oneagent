@@ -95,6 +95,7 @@ TerminalPanel::TerminalPanel(QWidget *parent) : QWidget(parent) {
     // directory before the first setColorScheme() call so Light/Dark themes apply.
     const QString appDir = QCoreApplication::applicationDirPath();
     const QStringList schemeCandidates = {
+        QDir(appDir + QStringLiteral("/share/qtermwidget6/color-schemes")).absolutePath(),
         QDir(appDir + QStringLiteral("/../share/qtermwidget6/color-schemes")).absolutePath(),
         QDir(appDir + QStringLiteral("/../qtermwidget6/color-schemes")).absolutePath(),
         QStringLiteral("/usr/share/qtermwidget6/color-schemes"),
