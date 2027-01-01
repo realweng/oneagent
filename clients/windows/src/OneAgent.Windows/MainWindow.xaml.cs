@@ -154,8 +154,13 @@ public sealed partial class MainWindow : Window
         {
             ExtendsContentIntoTitleBar = true;
             SetTitleBar(AppTitleBar);
-            var windowSize = new global::Windows.Graphics.SizeInt32 { Width = 1360, Height = 860 };
-            AppWindow.Resize(windowSize);
+            var workArea = Microsoft.UI.Windowing.DisplayArea.GetFromWindowId(
+                AppWindow.Id, Microsoft.UI.Windowing.DisplayAreaFallback.Primary).WorkArea;
+            var width = Math.Min(1360, workArea.Width);
+            var height = Math.Min(860, workArea.Height);
+            var x = workArea.X + Math.Max(0, (workArea.Width - width) / 2);
+            var y = workArea.Y + Math.Max(0, (workArea.Height - height) / 2);
+            AppWindow.MoveAndResize(new global::Windows.Graphics.RectInt32(x, y, width, height));
             AppWindow.Changed += AppWindow_Changed;
         }
         catch

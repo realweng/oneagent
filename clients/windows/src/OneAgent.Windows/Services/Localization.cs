@@ -139,22 +139,30 @@ public static class Localization
     {
         if (_manager != null && _context != null)
         {
-            try
+            // MakePri turns dotted resw keys such as "BrandName.Text" into hierarchical
+            // resource names like "Resources/BrandName/Text". Try the literal path first
+            // for flat keys, then the slash-normalized path for dotted x:Uid keys.
+            var candidates = key.IndexOf('.') >= 0
+                ? new[] { "Resources/" + key, "Resources/" + key.Replace('.', '/') }
+                : new[] { "Resources/" + key };
+            foreach (var candidateName in candidates)
             {
-                var candidate = _manager.MainResourceMap.TryGetValue("Resources/" + key, _context);
-                if (candidate != null)
+                try
                 {
-                    var value = candidate.ValueAsString;
-                    if (!string.IsNullOrEmpty(value))
+                    var candidate = _manager.MainResourceMap.TryGetValue(candidateName, _context);
+                    if (candidate != null)
                     {
-                        return value;
+                        var value = candidate.ValueAsString;
+                        if (!string.IsNullOrEmpty(value))
+                        {
+                            return value;
+                        }
                     }
                 }
-                return key;
-            }
-            catch
-            {
-                // Fall through to the legacy ResourceLoader below.
+                catch
+                {
+                    // Try the next lookup form or the legacy ResourceLoader below.
+                }
             }
         }
         try
