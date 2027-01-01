@@ -8,7 +8,7 @@ const LIGHT_DIR = path.join(STITCH_DIR, 'light');
 fs.mkdirSync(LIGHT_DIR, { recursive: true });
 
 async function findStitchConfig() {
-  const yamlModPath = 'yaml';
+  const yamlModPath = process.env.STITCH_YAML_MODULE || 'yaml';
   const { parse: parseYaml } = await import(yamlModPath);
   const candidates = [
     path.join(os.homedir(), '.config', 'gemini-use', 'config.yaml'),

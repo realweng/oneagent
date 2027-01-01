@@ -8,7 +8,7 @@ import subprocess
 from pathlib import Path
 from PIL import Image, ImageDraw
 
-ROOT = Path("/workspace/oneagent/docs/designs/brand")
+ROOT = Path(__file__).resolve().parent
 KIT = ROOT / "kit"
 SVG_DIR = KIT / "svg"
 PNG_DIR = KIT / "png"

@@ -4,9 +4,9 @@ import os from 'node:os';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const YAML = require('yaml');
+const YAML = require(process.env.STITCH_YAML_MODULE || 'yaml');
 
-const STITCH_DIR = '/workspace/oneagent/docs/designs/stitch';
+const STITCH_DIR = path.dirname(new URL(import.meta.url).pathname);
 const MANIFEST_PATH = path.join(STITCH_DIR, 'manifest.json');
 const CONFIG_PATH = path.join(os.homedir(), '.config/gemini-use/config.yaml');
 

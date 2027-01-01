@@ -315,7 +315,7 @@ final class WorkbenchStore {
             WorkspaceProject(
                 id: "prj_demo_app",
                 name: "demo-app",
-                rootPath: "/workspace/demo-app",
+                rootPath: FileManager.default.temporaryDirectory.appendingPathComponent("demo-app").path,
                 isGitRepo: true
             ),
         ]

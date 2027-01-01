@@ -6,7 +6,7 @@ const PROJECT_ID = '15858536276887798082';
 const OUT_DIR = path.dirname(new URL(import.meta.url).pathname);
 
 async function findStitchConfig() {
-  const yamlModPath = 'yaml';
+  const yamlModPath = process.env.STITCH_YAML_MODULE || 'yaml';
   const { parse: parseYaml } = await import(yamlModPath);
   const candidates = [
     path.join(os.homedir(), '.config', 'gemini-use', 'config.yaml'),
