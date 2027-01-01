@@ -166,7 +166,8 @@ jobs:
           # Install build/runtime libraries from AlmaLinux 8 (glibc 2.28) so every
           # bundled shared library remains compatible with UOS/Deepin 20.x and
           # Debian 10+, while gcc-toolset provides a compiler new enough for Qt 6.8.
-          dnf install -y --disablerepo='epel*' --setopt=install_weak_deps=False \
+          # xcb-util-cursor comes from the EPEL 8 repository enabled in the image.
+          dnf install -y --setopt=install_weak_deps=False \
             rpm-build xcb-util-cursor xcb-util-wm xcb-util-image xcb-util-keysyms \
             xcb-util-renderutil libxkbcommon-x11 gtk3
           export CMAKE_POLICY_VERSION_MINIMUM=3.5

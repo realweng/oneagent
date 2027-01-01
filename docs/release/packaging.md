@@ -152,8 +152,9 @@ binaries with `aqtinstall`, fetch the `lxqt-build-tools` 2.4.0 and `qtermwidget`
 The Qt 6 client build, QTermWidget build, and deb/rpm packaging run inside the
 matching `quay.io/pypa/manylinux_2_28_x86_64` / `manylinux_2_28_aarch64`
 container (AlmaLinux 8, glibc 2.28, GCC 14 toolchain, CMake 4). Inside the
-container the workflow installs `rpm-build`, the XCB helper libraries,
-`libxkbcommon-x11`, and `gtk3` from AlmaLinux 8 repositories, builds
+container the workflow installs `rpm-build`, the XCB helper libraries
+(`xcb-util-cursor` from the image's EPEL 8 repository), `libxkbcommon-x11`, and
+`gtk3` from AlmaLinux 8 repositories, builds
 `lxqt-build-tools` and QTermWidget with `-DCMAKE_INSTALL_PREFIX=/usr/lib/oneagent`
 (so QTermWidget's compile-time data paths point at the app-private prefix), then
 runs:
@@ -207,7 +208,7 @@ clients/linux/scripts/build_packages.sh --format deb,rpm --arch amd64 \
 architectures, bundled libraries require at most glibc 2.28, targeting
 UOS/Deepin 20.x, Debian 10+, and newer desktop distributions with GLVND/Mesa
 installed. (The earlier v0.2.0 release was built on Ubuntu 24.04 and required
-glibc 2.38; use v0.2.1 or newer for Debian 12/UOS/Deepin 20.x compatibility.)
+glibc 2.38; use v0.2.2 or newer for Debian 12/UOS/Deepin 20.x compatibility.)
 
 The existing AppImage script remains available for single-file distribution:
 
@@ -304,7 +305,7 @@ rpm -qip dist/linux/amd64/oneagent-0.1.0-1.x86_64.rpm
   `update.check` reported `0.2.0` up to date, and a simulated `0.1.0` daemon
   completed download, SHA-256 verification, staging, and `update.install` handoff
   to the mounted DMG. The traffic-light buttons are now vertically centered in
-  the custom 44 pt title bar (fix included in v0.2.1).
+  the custom 44 pt title bar (fix included in v0.2.2).
 - Windows `x64`: the v0.2.0 MSIX artifact was extracted and run unpackaged on
   Windows 11 (`winbox`); the client connected to the named-pipe daemon and the
   Settings update card reported `v0.2.0` up to date. Unsigned MSIX
@@ -314,7 +315,9 @@ rpm -qip dist/linux/amd64/oneagent-0.1.0-1.x86_64.rpm
   `github.com` are blocked in that test environment, so `update.download` was
   not exercised there.
 - The updated Linux workflow has been syntax-checked as valid YAML and its
-  embedded shell scripts pass `bash -n`; v0.2.1 is the workflow validation run.
+  embedded shell scripts pass `bash -n`; v0.2.2 is the workflow validation run
+  (the v0.2.1 tag run failed at `dnf install` because `xcb-util-cursor` lives
+  in EPEL 8, and no v0.2.1 release was published).
 
 ## Repository
 
