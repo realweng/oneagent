@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -13,6 +14,40 @@ import (
 	"oneagent/internal/platform"
 	"oneagent/internal/transport"
 )
+
+// testTempDir creates a short-path temp dir (/tmp on Unix for sun_path limits; os.TempDir on Windows).
+func testTempDir(t *testing.T, pattern string) string {
+	t.Helper()
+	root := "/tmp"
+	if runtime.GOOS == "windows" {
+		root = ""
+	}
+	dir, err := os.MkdirTemp(root, pattern)
+	if err != nil {
+		t.Fatalf("MkdirTemp: %v", err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	return dir
+}
+
+// waitDaemonReady polls the boot token and dials the local IPC endpoint. On Windows the
+// socket path maps to a Named Pipe (not a stat-able file), so readiness is a successful dial.
+func waitDaemonReady(paths platform.RuntimePaths, timeout time.Duration) (*transport.IPCClient, string) {
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		b, err := os.ReadFile(paths.BootTokenPath)
+		if err == nil {
+			tok := string(bytes.TrimSpace(b))
+			if tok != "" {
+				if client, derr := transport.DialLocal(paths.SocketPath, tok); derr == nil {
+					return client, tok
+				}
+			}
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	return nil, ""
+}
 
 type syncBuffer struct {
 	mu  sync.Mutex
@@ -32,11 +67,7 @@ func (s *syncBuffer) String() string {
 }
 
 func TestDaemonEndToEndLifecycle(t *testing.T) {
-	dir, err := os.MkdirTemp("/tmp", "oa-e2e-*")
-	if err != nil {
-		t.Fatalf("MkdirTemp: %v", err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	dir := testTempDir(t, "oa-e2e-*")
 	t.Setenv("ONEAGENT_DATA_DIR", dir)
 
 	paths, err := platform.DefaultRuntimePaths()
@@ -50,36 +81,21 @@ func TestDaemonEndToEndLifecycle(t *testing.T) {
 		done <- cli.Execute([]string{"daemon"}, &stdout, &stderr)
 	}()
 
-	// Wait for daemon socket and boot token.
-	deadline := time.Now().Add(5 * time.Second)
-	var tokBytes []byte
-	for time.Now().Before(deadline) {
-		b, err := os.ReadFile(paths.BootTokenPath)
-		if err == nil && len(bytes.TrimSpace(b)) > 0 {
-			if _, serr := os.Stat(paths.SocketPath); serr == nil {
-				tokBytes = bytes.TrimSpace(b)
-				break
-			}
-		}
-		time.Sleep(25 * time.Millisecond)
-	}
-	if len(tokBytes) == 0 {
+	// Wait for daemon socket/pipe and boot token.
+	client, tok := waitDaemonReady(paths, 5*time.Second)
+	if client == nil {
 		t.Fatalf("daemon did not become ready; stdout=%q stderr=%q", stdout.String(), stderr.String())
 	}
+	defer client.Close()
+	_ = tok
 
 	fi, err := os.Stat(paths.BootTokenPath)
 	if err != nil {
 		t.Fatalf("stat token: %v", err)
 	}
-	if fi.Mode().Perm() != 0o600 {
+	if runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 {
 		t.Fatalf("boot token mode = %o, want 0600", fi.Mode().Perm())
 	}
-
-	client, err := transport.DialLocal(paths.SocketPath, string(tokBytes))
-	if err != nil {
-		t.Fatalf("DialUnix: %v", err)
-	}
-	defer client.Close()
 
 	// 1. daemon.status
 	var status struct {

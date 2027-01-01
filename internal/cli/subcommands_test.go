@@ -29,11 +29,7 @@ type jsonRPCResponse struct {
 
 func startTestDaemon(t *testing.T) (string, *transport.IPCClient, func()) {
 	t.Helper()
-	dir, err := os.MkdirTemp("/tmp", "oa-sub-*")
-	if err != nil {
-		t.Fatalf("MkdirTemp: %v", err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	dir := testTempDir(t, "oa-sub-*")
 	t.Setenv("ONEAGENT_DATA_DIR", dir)
 
 	paths, err := platform.DefaultRuntimePaths()
@@ -47,25 +43,9 @@ func startTestDaemon(t *testing.T) (string, *transport.IPCClient, func()) {
 		done <- cli.Execute([]string{"daemon"}, &stdout, &stderr)
 	}()
 
-	deadline := time.Now().Add(5 * time.Second)
-	var tokBytes []byte
-	for time.Now().Before(deadline) {
-		b, err := os.ReadFile(paths.BootTokenPath)
-		if err == nil && len(bytes.TrimSpace(b)) > 0 {
-			if _, serr := os.Stat(paths.SocketPath); serr == nil {
-				tokBytes = bytes.TrimSpace(b)
-				break
-			}
-		}
-		time.Sleep(25 * time.Millisecond)
-	}
-	if len(tokBytes) == 0 {
+	client, _ := waitDaemonReady(paths, 5*time.Second)
+	if client == nil {
 		t.Fatalf("daemon did not become ready; stdout=%q stderr=%q", stdout.String(), stderr.String())
-	}
-
-	client, err := transport.DialLocal(paths.SocketPath, string(tokBytes))
-	if err != nil {
-		t.Fatalf("DialUnix: %v", err)
 	}
 
 	shutdown := func() {
@@ -323,14 +303,8 @@ func TestInspectTraceMergesDualLogsAndHighlightsSlowSpans(t *testing.T) {
 }
 
 func TestDaemonDebugPropagatesTraceIDAcrossLayers(t *testing.T) {
-	dir, err := os.MkdirTemp("/tmp", "oa-dbg-*")
-	if err != nil {
-		t.Fatalf("MkdirTemp: %v", err)
-	}
-	t.Cleanup(func() {
-		diag.Close()
-		_ = os.RemoveAll(dir)
-	})
+	dir := testTempDir(t, "oa-dbg-*")
+	t.Cleanup(diag.Close)
 	t.Setenv("ONEAGENT_DATA_DIR", dir)
 
 	paths, err := platform.DefaultRuntimePaths()
@@ -344,27 +318,12 @@ func TestDaemonDebugPropagatesTraceIDAcrossLayers(t *testing.T) {
 		done <- cli.Execute([]string{"daemon", "--debug"}, &stdout, &stderr)
 	}()
 
-	deadline := time.Now().Add(5 * time.Second)
-	var tokBytes []byte
-	for time.Now().Before(deadline) {
-		b, err := os.ReadFile(paths.BootTokenPath)
-		if err == nil && len(bytes.TrimSpace(b)) > 0 {
-			if _, serr := os.Stat(paths.SocketPath); serr == nil {
-				tokBytes = bytes.TrimSpace(b)
-				break
-			}
-		}
-		time.Sleep(25 * time.Millisecond)
-	}
-	if len(tokBytes) == 0 {
+	client, tok := waitDaemonReady(paths, 5*time.Second)
+	if client == nil {
 		t.Fatalf("debug daemon did not start; stderr=%q", stderr.String())
 	}
-
-	client, err := transport.DialLocal(paths.SocketPath, string(tokBytes))
-	if err != nil {
-		t.Fatalf("DialUnix: %v", err)
-	}
 	defer client.Close()
+	tokBytes := []byte(tok)
 
 	const fixedTrace = "trc_e2e_prop_01"
 	ctx := diag.ContextWithTraceID(context.Background(), fixedTrace)

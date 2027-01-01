@@ -1,7 +1,6 @@
 package cli_test
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"os"
@@ -17,11 +16,7 @@ import (
 
 func startDaemonForTest(t *testing.T) (*transport.IPCClient, *syncBuffer, *syncBuffer, func()) {
 	t.Helper()
-	dir, err := os.MkdirTemp("/tmp", "oa-rpc-*")
-	if err != nil {
-		t.Fatalf("MkdirTemp: %v", err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	dir := testTempDir(t, "oa-rpc-*")
 	t.Setenv("ONEAGENT_DATA_DIR", dir)
 
 	paths, err := platform.DefaultRuntimePaths()
@@ -32,25 +27,11 @@ func startDaemonForTest(t *testing.T) (*transport.IPCClient, *syncBuffer, *syncB
 	done := make(chan int, 1)
 	go func() { done <- cli.Execute([]string{"daemon"}, &stdout, &stderr) }()
 
-	deadline := time.Now().Add(5 * time.Second)
-	var tok string
-	for time.Now().Before(deadline) {
-		b, rerr := os.ReadFile(paths.BootTokenPath)
-		if rerr == nil && len(bytes.TrimSpace(b)) > 0 {
-			if _, serr := os.Stat(paths.SocketPath); serr == nil {
-				tok = string(bytes.TrimSpace(b))
-				break
-			}
-		}
-		time.Sleep(25 * time.Millisecond)
-	}
-	if tok == "" {
+	client, tok := waitDaemonReady(paths, 5*time.Second)
+	if client == nil {
 		t.Fatalf("daemon did not become ready; stdout=%q stderr=%q", stdout.String(), stderr.String())
 	}
-	client, err := transport.DialLocal(paths.SocketPath, tok)
-	if err != nil {
-		t.Fatalf("DialUnix: %v", err)
-	}
+	_ = tok
 	cleanup := func() {
 		_ = client.Call("daemon.shutdown", nil, nil)
 		_ = client.Close()

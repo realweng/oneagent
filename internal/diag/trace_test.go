@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -89,7 +90,8 @@ func TestTraceIDPropagationRedactionAndDualOutput(t *testing.T) {
 	if err != nil {
 		t.Fatalf("stat daemon-debug.jsonl: %v", err)
 	}
-	if fi.Mode().Perm() != 0o600 {
+	// Windows has no Unix mode bits (privacy comes from the user-profile ACL).
+	if runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 {
 		t.Fatalf("daemon-debug.jsonl mode = %o, want 0600", fi.Mode().Perm())
 	}
 

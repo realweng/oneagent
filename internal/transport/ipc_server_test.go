@@ -3,15 +3,23 @@ package transport
 import (
 	"context"
 	"encoding/json"
-	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"testing"
 	"time"
 
 	"oneagent/internal/platform"
 )
+
+// testTempRoot keeps Unix socket paths short on macOS (/tmp) while using the OS temp dir on Windows.
+func testTempRoot() string {
+	if runtime.GOOS == "windows" {
+		return ""
+	}
+	return "/tmp"
+}
 
 func TestIPCServerAuthAndConcurrency(t *testing.T) {
 	dir := t.TempDir()
@@ -44,7 +52,7 @@ func TestIPCServerAuthAndConcurrency(t *testing.T) {
 	}
 
 	// 2. Skipping auth.hello must fail
-	rawConn, err := net.DialTimeout("unix", sockPath, time.Second)
+	rawConn, err := rawDialLocal(sockPath)
 	if err != nil {
 		t.Fatalf("raw dial: %v", err)
 	}
@@ -90,7 +98,7 @@ func TestIPCServerAuthAndConcurrency(t *testing.T) {
 }
 
 func TestEventsSubscribePushFilterAndFullDuplex(t *testing.T) {
-	dir, err := os.MkdirTemp("/tmp", "oa-push-")
+	dir, err := os.MkdirTemp(testTempRoot(), "oa-push-")
 	if err != nil {
 		t.Fatalf("MkdirTemp: %v", err)
 	}
@@ -197,7 +205,7 @@ haveB:
 }
 
 func TestIPCServerConcurrentDispatchOnSingleConnection(t *testing.T) {
-	dir, err := os.MkdirTemp("/tmp", "oa-conc-")
+	dir, err := os.MkdirTemp(testTempRoot(), "oa-conc-")
 	if err != nil {
 		t.Fatalf("MkdirTemp: %v", err)
 	}
