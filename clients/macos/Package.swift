@@ -13,7 +13,7 @@ let package = Package(
         .executable(name: "OneAgentPerfProbe", targets: ["OneAgentPerfProbe"]),
     ],
     dependencies: [
-        .package(url: "https://github.com/migueldeicaza/SwiftTerm.git", from: "1.2.0"),
+        .package(url: "https://github.com/migueldeicaza/SwiftTerm.git", from: "1.99.7"),
     ],
     targets: [
         .target(
