@@ -31,6 +31,10 @@
             <SolidColorBrush x:Key="TerminalFgBrush" Color="#F8FAFC" />
             <SolidColorBrush x:Key="OnAccentBrush" Color="#FFFFFF" />
             <SolidColorBrush x:Key="TransparentBrush" Color="#00000000" />
+            <SolidColorBrush x:Key="CaptionButtonHoverBgBrush" Color="#1B2640" />
+            <SolidColorBrush x:Key="CaptionButtonPressedBgBrush" Color="#24324F" />
+            <SolidColorBrush x:Key="CaptionCloseHoverBgBrush" Color="#C42B1C" />
+            <SolidColorBrush x:Key="CaptionClosePressedBgBrush" Color="#A32216" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="Light">
             <SolidColorBrush x:Key="WindowBgBrush" Color="#F8FAFC" />
@@ -61,6 +65,10 @@
             <SolidColorBrush x:Key="TerminalFgBrush" Color="#0F172A" />
             <SolidColorBrush x:Key="OnAccentBrush" Color="#FFFFFF" />
             <SolidColorBrush x:Key="TransparentBrush" Color="#00000000" />
+            <SolidColorBrush x:Key="CaptionButtonHoverBgBrush" Color="#EDF2F8" />
+            <SolidColorBrush x:Key="CaptionButtonPressedBgBrush" Color="#DDE6F0" />
+            <SolidColorBrush x:Key="CaptionCloseHoverBgBrush" Color="#C42B1C" />
+            <SolidColorBrush x:Key="CaptionClosePressedBgBrush" Color="#A32216" />
         </ResourceDictionary>
     </ResourceDictionary.ThemeDictionaries>
 

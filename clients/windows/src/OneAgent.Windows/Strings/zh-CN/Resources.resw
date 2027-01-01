@@ -849,4 +849,16 @@
   <data name="DaemonStatusJsonTitle.Text" xml:space="preserve">
     <value>守护进程状态（只读）</value>
   </data>
+  <data name="WindowMinimize" xml:space="preserve">
+    <value>最小化</value>
+  </data>
+  <data name="WindowMaximize" xml:space="preserve">
+    <value>最大化</value>
+  </data>
+  <data name="WindowRestore" xml:space="preserve">
+    <value>还原</value>
+  </data>
+  <data name="WindowClose" xml:space="preserve">
+    <value>关闭</value>
+  </data>
 </root>

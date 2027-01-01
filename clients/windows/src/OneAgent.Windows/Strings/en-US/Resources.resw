@@ -849,4 +849,16 @@
   <data name="DaemonStatusJsonTitle.Text" xml:space="preserve">
     <value>Daemon Status (read-only)</value>
   </data>
+  <data name="WindowMinimize" xml:space="preserve">
+    <value>Minimize</value>
+  </data>
+  <data name="WindowMaximize" xml:space="preserve">
+    <value>Maximize</value>
+  </data>
+  <data name="WindowRestore" xml:space="preserve">
+    <value>Restore</value>
+  </data>
+  <data name="WindowClose" xml:space="preserve">
+    <value>Close</value>
+  </data>
 </root>

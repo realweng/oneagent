@@ -59,6 +59,94 @@
                 <Setter Property="FontSize" Value="12" />
                 <Setter Property="Foreground" Value="{ThemeResource TextSecondaryBrush}" />
             </Style>
+            <!-- 44x44 full-height caption buttons aligned with the 44px top bar (design 02 / native design guide). -->
+            <Style x:Key="CaptionButtonStyle" TargetType="Button">
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="Width" Value="44" />
+                <Setter Property="MinWidth" Value="0" />
+                <Setter Property="MinHeight" Value="0" />
+                <Setter Property="VerticalAlignment" Value="Stretch" />
+                <Setter Property="CornerRadius" Value="0" />
+                <Setter Property="IsTabStop" Value="False" />
+                <Setter Property="UseSystemFocusVisuals" Value="False" />
+                <Setter Property="Foreground" Value="{ThemeResource TextSecondaryBrush}" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Grid x:Name="CaptionRoot" Background="Transparent">
+                                <VisualStateManager.VisualStateGroups>
+                                    <VisualStateGroup x:Name="CommonStates">
+                                        <VisualState x:Name="Normal" />
+                                        <VisualState x:Name="PointerOver">
+                                            <VisualState.Setters>
+                                                <Setter Target="CaptionRoot.Background" Value="{ThemeResource CaptionButtonHoverBgBrush}" />
+                                                <Setter Target="CaptionContent.Foreground" Value="{ThemeResource TextPrimaryBrush}" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Pressed">
+                                            <VisualState.Setters>
+                                                <Setter Target="CaptionRoot.Background" Value="{ThemeResource CaptionButtonPressedBgBrush}" />
+                                                <Setter Target="CaptionContent.Foreground" Value="{ThemeResource TextPrimaryBrush}" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Disabled">
+                                            <VisualState.Setters>
+                                                <Setter Target="CaptionContent.Opacity" Value="0.4" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                    </VisualStateGroup>
+                                </VisualStateManager.VisualStateGroups>
+                                <ContentPresenter x:Name="CaptionContent"
+                                                  Content="{TemplateBinding Content}"
+                                                  ContentTemplate="{TemplateBinding ContentTemplate}"
+                                                  Foreground="{TemplateBinding Foreground}"
+                                                  HorizontalAlignment="Center"
+                                                  VerticalAlignment="Center" />
+                            </Grid>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+            <Style x:Key="CaptionCloseButtonStyle" TargetType="Button" BasedOn="{StaticResource CaptionButtonStyle}">
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Grid x:Name="CaptionRoot" Background="Transparent">
+                                <VisualStateManager.VisualStateGroups>
+                                    <VisualStateGroup x:Name="CommonStates">
+                                        <VisualState x:Name="Normal" />
+                                        <VisualState x:Name="PointerOver">
+                                            <VisualState.Setters>
+                                                <Setter Target="CaptionRoot.Background" Value="{ThemeResource CaptionCloseHoverBgBrush}" />
+                                                <Setter Target="CaptionContent.Foreground" Value="{ThemeResource OnAccentBrush}" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Pressed">
+                                            <VisualState.Setters>
+                                                <Setter Target="CaptionRoot.Background" Value="{ThemeResource CaptionClosePressedBgBrush}" />
+                                                <Setter Target="CaptionContent.Foreground" Value="{ThemeResource OnAccentBrush}" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Disabled">
+                                            <VisualState.Setters>
+                                                <Setter Target="CaptionContent.Opacity" Value="0.4" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                    </VisualStateGroup>
+                                </VisualStateManager.VisualStateGroups>
+                                <ContentPresenter x:Name="CaptionContent"
+                                                  Content="{TemplateBinding Content}"
+                                                  ContentTemplate="{TemplateBinding ContentTemplate}"
+                                                  Foreground="{TemplateBinding Foreground}"
+                                                  HorizontalAlignment="Center"
+                                                  VerticalAlignment="Center" />
+                            </Grid>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
             <DataTemplate x:Key="CapabilityChipTemplate">
                 <Border Background="{ThemeResource WellBgBrush}" BorderBrush="{ThemeResource HairlineStrongBrush}" BorderThickness="1" CornerRadius="6" Padding="7,2" Margin="0,0,6,6">
                     <TextBlock Text="{Binding}" Foreground="{ThemeResource TextSecondaryBrush}" FontSize="11" FontFamily="Cascadia Mono, Consolas" />
@@ -215,13 +303,14 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <!-- Top bar: brand, primary navigation, contextual search, quick actions. Right padding reserves system caption buttons. -->
-        <Border x:Name="AppTitleBar" Grid.Row="0" Background="{ThemeResource ChromeBgBrush}" BorderBrush="{ThemeResource HairlineBrush}" BorderThickness="0,0,0,1" Padding="12,0,146,0">
+        <!-- Top bar: brand, primary navigation, contextual search, quick actions, in-bar 44px caption buttons. -->
+        <Border x:Name="AppTitleBar" Grid.Row="0" Background="{ThemeResource ChromeBgBrush}" BorderBrush="{ThemeResource HairlineBrush}" BorderThickness="0,0,0,1" Padding="12,0,0,0">
             <Grid ColumnSpacing="8">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
@@ -247,6 +336,17 @@
                     </Button>
                     <Button x:Name="SettingsButton" AutomationProperties.AutomationId="SettingsButton" Click="SettingsButton_Click" Style="{StaticResource IconButtonStyle}">
                         <FontIcon Glyph="&#xE713;" FontSize="14" />
+                    </Button>
+                </StackPanel>
+                <StackPanel x:Name="CaptionButtonsPanel" Grid.Column="5" Orientation="Horizontal" VerticalAlignment="Stretch">
+                    <Button x:Name="CaptionMinimizeButton" AutomationProperties.AutomationId="CaptionMinimizeButton" Click="CaptionMinimizeButton_Click" Style="{StaticResource CaptionButtonStyle}">
+                        <FontIcon Glyph="&#xE921;" FontSize="10" />
+                    </Button>
+                    <Button x:Name="CaptionMaximizeButton" AutomationProperties.AutomationId="CaptionMaximizeButton" Click="CaptionMaximizeButton_Click" Style="{StaticResource CaptionButtonStyle}">
+                        <FontIcon x:Name="CaptionMaximizeIcon" Glyph="&#xE922;" FontSize="10" />
+                    </Button>
+                    <Button x:Name="CaptionCloseButton" AutomationProperties.AutomationId="CaptionCloseButton" Click="CaptionCloseButton_Click" Style="{StaticResource CaptionCloseButtonStyle}">
+                        <FontIcon Glyph="&#xE8BB;" FontSize="10" />
                     </Button>
                 </StackPanel>
             </Grid>

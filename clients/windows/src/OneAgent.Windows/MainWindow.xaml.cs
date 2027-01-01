@@ -155,6 +155,8 @@ public sealed partial class MainWindow : Window
         {
             ExtendsContentIntoTitleBar = true;
             SetTitleBar(AppTitleBar);
+            // Hide the system caption buttons so the in-bar 44x44 caption buttons align with the 44px top bar.
+            AppWindow.TitleBar.PreferredHeightOption = Microsoft.UI.Windowing.TitleBarHeightOption.Collapsed;
             var workArea = Microsoft.UI.Windowing.DisplayArea.GetFromWindowId(
                 AppWindow.Id, Microsoft.UI.Windowing.DisplayAreaFallback.Primary).WorkArea;
             var width = Math.Min(1360, workArea.Width);
@@ -439,6 +441,7 @@ public sealed partial class MainWindow : Window
         AutomationProperties.SetName(TerminalButton, Localization.Get("TopTerminalButton.Content"));
         AutomationProperties.SetName(RefreshButton, Localization.Get("TopRefreshButton.Content"));
         AutomationProperties.SetName(SettingsButton, Localization.Get("TopSettingsButton.Content"));
+        UpdateCaptionButtons();
         AutomationProperties.SetName(RefreshInspectorButton, Localization.Get("TopRefreshButton.Content"));
         AutomationProperties.SetName(RefreshApprovalsButton, Localization.Get("TopRefreshButton.Content"));
         AutomationProperties.SetName(RefreshWorktreesButton, Localization.Get("TopRefreshButton.Content"));
@@ -709,8 +712,73 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    private void UpdateCaptionButtons()
+    {
+        var maximized = false;
+        try
+        {
+            maximized = AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter
+                && presenter.State == Microsoft.UI.Windowing.OverlappedPresenterState.Maximized;
+        }
+        catch
+        {
+            // Presenter state is best effort.
+        }
+        CaptionMaximizeIcon.Glyph = maximized ? "\uE923" : "\uE922";
+        var minimizeText = Localization.Get("WindowMinimize");
+        var maximizeText = Localization.Get(maximized ? "WindowRestore" : "WindowMaximize");
+        var closeText = Localization.Get("WindowClose");
+        AutomationProperties.SetName(CaptionMinimizeButton, minimizeText);
+        ToolTipService.SetToolTip(CaptionMinimizeButton, minimizeText);
+        AutomationProperties.SetName(CaptionMaximizeButton, maximizeText);
+        ToolTipService.SetToolTip(CaptionMaximizeButton, maximizeText);
+        AutomationProperties.SetName(CaptionCloseButton, closeText);
+        ToolTipService.SetToolTip(CaptionCloseButton, closeText);
+    }
+
+    private void CaptionMinimizeButton_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter)
+            {
+                presenter.Minimize();
+            }
+        }
+        catch
+        {
+            // Minimize is best effort.
+        }
+    }
+
+    private void CaptionMaximizeButton_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter)
+            {
+                if (presenter.State == Microsoft.UI.Windowing.OverlappedPresenterState.Maximized)
+                {
+                    presenter.Restore();
+                }
+                else
+                {
+                    presenter.Maximize();
+                }
+            }
+        }
+        catch
+        {
+            // Maximize/restore is best effort.
+        }
+        UpdateCaptionButtons();
+    }
+
+    private void CaptionCloseButton_Click(object sender, RoutedEventArgs e) => Close();
+
     private void AppWindow_Changed(Microsoft.UI.Windowing.AppWindow sender, Microsoft.UI.Windowing.AppWindowChangedEventArgs args)
     {
+        UpdateCaptionButtons();
         if (_enforcingMinSize || !args.DidSizeChange)
         {
             return;
