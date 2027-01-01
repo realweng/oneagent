@@ -39,6 +39,7 @@ public final class DaemonLauncher: @unchecked Sendable {
     private var stopping = false
     private var restartCount = 0
     private let maxAutoRestarts = 3
+    private var stderrLogHandle: FileHandle?
 
     public init(
         paths: RuntimePaths = .defaultMacOSPaths(),
@@ -87,7 +88,20 @@ public final class DaemonLauncher: @unchecked Sendable {
             }
         }
 
-        // Development checkout discovery walking up from CWD and source file path
+        // Development checkout discovery walking up from CWD and source file path.
+        // Supports both the Makefile layout (`bin/darwin/<arch>/oneagent`) and the
+        // legacy flat layout (`bin/darwin/oneagent`).
+        #if arch(arm64)
+        let preferredArch = "arm64"
+        #else
+        let preferredArch = "x86_64"
+        #endif
+        let devCandidates = [
+            "bin/darwin/\(preferredArch)/oneagent",
+            "bin/darwin/arm64/oneagent",
+            "bin/darwin/x86_64/oneagent",
+            "bin/darwin/oneagent",
+        ]
         let roots = [
             URL(fileURLWithPath: fm.currentDirectoryPath, isDirectory: true),
             URL(fileURLWithPath: #filePath).deletingLastPathComponent(),
@@ -95,9 +109,11 @@ public final class DaemonLauncher: @unchecked Sendable {
         for start in roots {
             var cur = start.standardizedFileURL
             for _ in 0 ..< 6 {
-                let candidate = cur.appendingPathComponent("bin/darwin/oneagent")
-                if fm.isExecutableFile(atPath: candidate.path) {
-                    return candidate
+                for rel in devCandidates {
+                    let candidate = cur.appendingPathComponent(rel)
+                    if fm.isExecutableFile(atPath: candidate.path) {
+                        return candidate
+                    }
                 }
                 let parent = cur.deletingLastPathComponent()
                 if parent.path == cur.path { break }
@@ -192,6 +208,23 @@ public final class DaemonLauncher: @unchecked Sendable {
         return fresh
     }
 
+    private func openDaemonStderrLog() -> FileHandle? {
+        let fm = FileManager.default
+        let logsDir = paths.dataDir.appendingPathComponent("logs", isDirectory: true)
+        do {
+            try fm.createDirectory(at: logsDir, withIntermediateDirectories: true)
+            let logURL = logsDir.appendingPathComponent("daemon-stderr.log")
+            if !fm.fileExists(atPath: logURL.path) {
+                fm.createFile(atPath: logURL.path, contents: nil, attributes: [.posixPermissions: 0o600])
+            }
+            let handle = try FileHandle(forWritingTo: logURL)
+            _ = try handle.seekToEnd()
+            return handle
+        } catch {
+            return nil
+        }
+    }
+
     private func spawnDaemonProcess() throws {
         guard let binURL = resolveDaemonBinary() else {
             throw IPCError.daemonBinaryNotFound
@@ -208,8 +241,14 @@ public final class DaemonLauncher: @unchecked Sendable {
             env["ONEAGENT_DEBUG"] = "1"
         }
         proc.environment = env
+        let errHandle = openDaemonStderrLog()
+        lock.lock()
+        let previousHandle = self.stderrLogHandle
+        self.stderrLogHandle = errHandle
+        lock.unlock()
+        try? previousHandle?.close()
         proc.standardOutput = FileHandle.nullDevice
-        proc.standardError = FileHandle.nullDevice
+        proc.standardError = errHandle ?? FileHandle.nullDevice
 
         proc.terminationHandler = { [weak self] terminated in
             guard let self else { return }
@@ -221,6 +260,14 @@ public final class DaemonLauncher: @unchecked Sendable {
         lock.lock()
         self.childProcess = proc
         lock.unlock()
+    }
+
+    private func closeStderrLogIfIdle() {
+        lock.lock()
+        let handle = self.stderrLogHandle
+        self.stderrLogHandle = nil
+        lock.unlock()
+        try? handle?.close()
     }
 
     private func handleUnexpectedTermination(exitStatus: Int32) {
@@ -239,11 +286,14 @@ public final class DaemonLauncher: @unchecked Sendable {
             DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 0.25) { [weak self] in
                 _ = try? self?.spawnDaemonProcess()
             }
+        } else {
+            closeStderrLogIfIdle()
         }
     }
 
-    /// Gracefully requests `daemon.shutdown` over UDS and waits for child exit.
-    public func stop() {
+    /// Gracefully disconnects, and requests `daemon.shutdown` only when this instance
+    /// spawned the daemon (owner) or the user explicitly chose "Quit Completely".
+    public func stop(forceShutdown: Bool = false) {
         lock.lock()
         stopping = true
         let ipc = activeClient
@@ -252,14 +302,17 @@ public final class DaemonLauncher: @unchecked Sendable {
         childProcess = nil
         lock.unlock()
 
-        if let ipc {
-            if proc != nil {
+        let shouldShutdown = forceShutdown || proc != nil
+        if shouldShutdown {
+            if let ipc {
                 _ = try? ipc.callRawSync(method: "daemon.shutdown")
+                ipc.close()
+            } else if let fallback = try? connectExisting() {
+                _ = try? fallback.callRawSync(method: "daemon.shutdown")
+                fallback.close()
             }
-            ipc.close()
-        } else if proc != nil, let fallback = try? connectExisting() {
-            _ = try? fallback.callRawSync(method: "daemon.shutdown")
-            fallback.close()
+        } else {
+            ipc?.close()
         }
 
         if let proc, proc.isRunning {
@@ -271,5 +324,6 @@ public final class DaemonLauncher: @unchecked Sendable {
                 proc.terminate()
             }
         }
+        closeStderrLogIfIdle()
     }
 }

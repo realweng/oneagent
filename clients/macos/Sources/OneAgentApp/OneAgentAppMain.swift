@@ -100,6 +100,12 @@ final class PureNativeAppDelegate: NSObject, NSApplicationDelegate, NSWindowDele
         setupMainMenu(locale: options.locale == .system ? nil : options.locale.rawValue)
         if options.screenshotPath == nil {
             setupStatusBarItem(locale: options.locale == .system ? nil : options.locale.rawValue)
+            DistributedNotificationCenter.default().addObserver(
+                self,
+                selector: #selector(handlePeerActivationNotification(_:)),
+                name: SingleInstanceGuard.activationNotificationName,
+                object: nil
+            )
         }
 
         openOrFocusMainWindow()
@@ -132,9 +138,25 @@ final class PureNativeAppDelegate: NSObject, NSApplicationDelegate, NSWindowDele
         Diagnostics.close()
     }
 
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        openOrFocusMainWindow()
+        return true
+    }
+
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         // Closing main window releases the SwiftUI view hierarchy while keeping tray + Go daemon alive.
         options.screenshotPath != nil
+    }
+
+    @objc private func handlePeerActivationNotification(_ notification: Notification) {
+        DispatchQueue.main.async { [weak self] in
+            self?.openOrFocusMainWindow()
+        }
+    }
+
+    @objc private func quitCompletely() {
+        launcher?.stop(forceShutdown: true)
+        NSApp.terminate(nil)
     }
 
     func windowWillClose(_ notification: Notification) {
@@ -287,6 +309,13 @@ final class PureNativeAppDelegate: NSObject, NSApplicationDelegate, NSWindowDele
             action: #selector(NSApplication.terminate(_:)),
             keyEquivalent: "q"
         )
+        let quitComplete = NSMenuItem(
+            title: OneAgentL10n.string("menu.app.quit_complete", localeIdentifier: locale),
+            action: #selector(quitCompletely),
+            keyEquivalent: "Q"
+        )
+        quitComplete.target = self
+        appMenu.addItem(quitComplete)
         appItem.submenu = appMenu
         mainMenu.addItem(appItem)
 
@@ -344,6 +373,13 @@ final class PureNativeAppDelegate: NSObject, NSApplicationDelegate, NSWindowDele
             keyEquivalent: "q"
         )
         menu.addItem(quit)
+        let quitComplete = NSMenuItem(
+            title: OneAgentL10n.string("menu.app.quit_complete", localeIdentifier: locale),
+            action: #selector(quitCompletely),
+            keyEquivalent: ""
+        )
+        quitComplete.target = self
+        menu.addItem(quitComplete)
         item.menu = menu
     }
 
@@ -449,10 +485,47 @@ struct OneAgentNativeEntry {
     static func main() {
         let launchStart = DispatchTime.now().uptimeNanoseconds
         let opts = AppLaunchOptions.parse(CommandLine.arguments)
+
+        // Single-instance guard (normal launches only; --screenshot uses isolated data dirs).
+        var instanceGuard: SingleInstanceGuard?
+        if opts.screenshotPath == nil {
+            let dataDirURL: URL
+            if let explicit = opts.dataDirPath, !explicit.isEmpty {
+                dataDirURL = URL(fileURLWithPath: explicit, isDirectory: true)
+            } else {
+                dataDirURL = RuntimePaths.defaultMacOSPaths().dataDir
+            }
+            let paths = RuntimePaths(dataDir: dataDirURL)
+            let lockURL = paths.runDir.appendingPathComponent("oneagent-gui.lock")
+            let guardObj = SingleInstanceGuard(lockURL: lockURL)
+            let bundleID = Bundle.main.bundleIdentifier ?? "ai.oneagent.client"
+            let peer = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
+                .first(where: { $0.processIdentifier != getpid() && !$0.isTerminated })
+            if guardObj == nil || peer != nil {
+                DistributedNotificationCenter.default().postNotificationName(
+                    SingleInstanceGuard.activationNotificationName,
+                    object: nil,
+                    userInfo: nil,
+                    deliverImmediately: true
+                )
+                peer?.unhide()
+                peer?.activate(options: [.activateAllWindows])
+                guardObj?.release()
+                exit(0)
+            }
+            instanceGuard = guardObj
+        }
+
         let app = NSApplication.shared
         app.setActivationPolicy(opts.screenshotPath != nil ? .accessory : .regular)
         let delegate = PureNativeAppDelegate(options: opts, launchStartNanos: launchStart)
         app.delegate = delegate
-        app.run()
+        if let instanceGuard {
+            withExtendedLifetime(instanceGuard) {
+                app.run()
+            }
+        } else {
+            app.run()
+        }
     }
 }

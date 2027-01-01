@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"runtime"
@@ -47,6 +46,36 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "daemon paths error: %v\n", err)
 		return 1
 	}
+
+	// Single-instance guard: acquire the per-user exclusive lock before touching the
+	// socket or boot token. A duplicate daemon must never delete the live socket or
+	// overwrite ipc_boot_token.
+	instanceLock, err := platform.AcquireInstanceLock(paths.LockPath)
+	if err != nil {
+		if errors.Is(err, platform.ErrAlreadyLocked) {
+			healthy, livePID := probeExistingDaemon(paths)
+			pid := livePID
+			if pid == 0 {
+				pid = platform.ReadLockPID(paths.LockPath)
+			}
+			errPayload := map[string]any{
+				"error_code": transport.ErrCodeDaemonAlreadyRunning,
+				"message":    "another oneagent daemon is already running for this user session",
+				"healthy":    healthy,
+				"lock_path":  paths.LockPath,
+			}
+			if pid > 0 {
+				errPayload["pid"] = pid
+			}
+			encoded, _ := json.Marshal(errPayload)
+			fmt.Fprintln(stderr, string(encoded))
+			fmt.Fprintf(stderr, "error [%s]: %s\n", transport.ErrCodeDaemonAlreadyRunning, errPayload["message"])
+			return 1
+		}
+		fmt.Fprintf(stderr, "daemon lock error: %v\n", err)
+		return 1
+	}
+	defer instanceLock.Release()
 
 	if err := diag.Configure(diag.Config{
 		Enabled: debugFlag || diag.EnvEnabled(),
@@ -166,6 +195,10 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 			WorkspacePath string `json:"workspace_path"`
 		}
 		_ = json.Unmarshal(params, &p)
+		resolver := sessions.EnvResolver()
+		if resolver == nil {
+			resolver = orchestrator.DefaultEnvResolver()
+		}
 		labels := map[string]string{
 			"claude": "Claude Code",
 			"codex":  "Codex",
@@ -179,14 +212,26 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 			adapter := "internal adapter"
 			source := spec.Source
 			detail := ""
+			resolvedPath := ""
+			cliVersion := ""
+			probeVersion := false
 			if derr == nil && spec.Source == "builtin-adapter" && id != "kimi" {
-				if _, lerr := exec.LookPath(id); lerr != nil {
-					derr = fmt.Errorf("%w: %s binary not found on PATH (install %s CLI)", orchestrator.ErrDriverUnavailable, id, id)
+				if found, lerr := resolver.LookPath(id); lerr != nil {
+					derr = fmt.Errorf("%w: %s binary not found in resolved PATH (install %s CLI)", orchestrator.ErrDriverUnavailable, id, id)
+				} else {
+					resolvedPath = found
+					probeVersion = true
 				}
+			} else if derr == nil && id == "kimi" {
+				resolvedPath = spec.Command
+				probeVersion = true
+			} else if derr == nil {
+				resolvedPath = spec.Command
 			}
 			if derr != nil {
 				status = "unavailable"
 				source = ""
+				resolvedPath = ""
 				if id == "kimi" {
 					adapter = "native ACP v1"
 				} else {
@@ -197,6 +242,13 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 				adapter = "native ACP v1"
 			} else if spec.Source == "hotpatch" {
 				adapter = "hotpatch adapter"
+			}
+			if probeVersion && resolvedPath != "" {
+				vctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+				if v, verr := resolver.Version(vctx, resolvedPath); verr == nil {
+					cliVersion = v
+				}
+				cancel()
 			}
 			drivers = append(drivers, map[string]any{
 				"driver_id":                        id,
@@ -209,6 +261,8 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 				"supports_permission_interception": derr == nil && spec.SupportsPermissionInterception,
 				"supports_mcp_injection":           derr == nil && spec.SupportsMCPInjection,
 				"detail":                           detail,
+				"executable_path":                  resolvedPath,
+				"cli_version":                      cliVersion,
 			})
 		}
 		return map[string]any{"drivers": drivers}, nil
@@ -818,6 +872,33 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+// probeExistingDaemon performs a non-destructive health check against the already-running
+// daemon using the existing boot token. It never creates or removes files.
+func probeExistingDaemon(paths platform.RuntimePaths) (healthy bool, pid int) {
+	raw, err := os.ReadFile(paths.BootTokenPath)
+	if err != nil {
+		return false, 0
+	}
+	tok := strings.TrimSpace(string(raw))
+	if tok == "" {
+		return false, 0
+	}
+	client, err := transport.DialLocal(paths.SocketPath, tok)
+	if err != nil {
+		return false, 0
+	}
+	defer client.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 750*time.Millisecond)
+	defer cancel()
+	var st struct {
+		PID int `json:"pid"`
+	}
+	if err := client.CallContext(ctx, "daemon.status", nil, &st); err != nil {
+		return false, 0
+	}
+	return true, st.PID
 }
 
 func mapUpdateError(err error) *transport.RPCErrorObj {

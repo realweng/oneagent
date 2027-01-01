@@ -5,8 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
-	"path/filepath"
 	"runtime"
 )
 
@@ -29,30 +27,31 @@ var ErrDriverUnavailable = errors.New("driver unavailable")
 // FindKimiBinary prefers ~/.kimi-code/bin/kimi (v2.x native ACP binary) to bypass
 // older Homebrew npm installs shadowing PATH that lack the `acp` subcommand.
 func FindKimiBinary(home string) string {
-	if home == "" {
-		home, _ = os.UserHomeDir()
-	}
-	candidates := []string{}
+	res := DefaultEnvResolver()
 	if home != "" {
-		candidates = append(candidates, filepath.Join(home, ".kimi-code", "bin", "kimi"))
+		res = NewEnvResolverWithOptions(EnvResolverOptions{
+			HomeDir: home,
+			GOOS:    runtime.GOOS,
+			Getenv:  os.Getenv,
+		})
 	}
-	if p, err := exec.LookPath("kimi"); err == nil {
-		candidates = append(candidates, p)
-	}
-	for _, p := range candidates {
-		if fi, err := os.Stat(p); err == nil && !fi.IsDir() && fi.Mode()&0o111 != 0 {
-			return p
-		}
-	}
-	return ""
+	return res.FindKimiBinary()
 }
 
 // DefaultDriverResolver resolves Tier-1 drivers: kimi (native ACP), claude/codex (builtin subprocess adapters).
 func DefaultDriverResolver(selfExecutable string) DriverResolverFunc {
+	return DefaultDriverResolverWithEnv(selfExecutable, DefaultEnvResolver())
+}
+
+// DefaultDriverResolverWithEnv is DefaultDriverResolver using an explicit EnvResolver.
+func DefaultDriverResolverWithEnv(selfExecutable string, env *EnvResolver) DriverResolverFunc {
+	if env == nil {
+		env = DefaultEnvResolver()
+	}
 	return func(ctx context.Context, driverID, workspacePath string) (DriverSpec, error) {
 		switch driverID {
 		case "kimi":
-			bin := FindKimiBinary("")
+			bin := env.FindKimiBinary()
 			if bin == "" {
 				return DriverSpec{}, fmt.Errorf("%w: kimi binary not found (install kimi v2.x or ~/.kimi-code/bin/kimi)", ErrDriverUnavailable)
 			}

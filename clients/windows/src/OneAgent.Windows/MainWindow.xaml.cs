@@ -95,6 +95,27 @@ public sealed partial class MainWindow : Window
     private string _daemonSocketPath = "";
     private string _daemonStatusJson = "{}";
 
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+    /// <summary>Restores and focuses the primary window when a duplicate launch is redirected here.</summary>
+    public void BringToForeground()
+    {
+        try
+        {
+            var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
+            ShowWindow(hwnd, 9);
+            SetForegroundWindow(hwnd);
+        }
+        catch
+        {
+            // Best-effort foreground activation.
+        }
+    }
+
     public MainWindow()
     {
         _initializingDebugToggle = true;
@@ -1511,6 +1532,7 @@ public sealed partial class MainWindow : Window
                 break;
             }
             case "turn.completed":
+            case "turn.failed":
             {
                 var turnId = GetString(data, "turn_id");
                 if (!string.IsNullOrEmpty(turnId))
@@ -1727,6 +1749,7 @@ public sealed partial class MainWindow : Window
                 break;
             }
             case "turn.completed":
+            case "turn.failed":
             {
                 var turnId = GetString(data, "turn_id");
                 if (!string.IsNullOrEmpty(turnId))
@@ -1748,10 +1771,12 @@ public sealed partial class MainWindow : Window
                 var state = GetString(data, "state");
                 var errorText = GetString(data, "error");
                 var errorCode = GetString(data, "error_code");
-                UpdateThreadLocal(threadId, state == "failed" ? "failed" : "idle");
-                if (state == "failed" && !string.IsNullOrEmpty(errorText))
+                UpdateThreadLocal(threadId, "idle");
+                var isFailure = !string.IsNullOrEmpty(state) && state != "completed" && state != "cancelled_by_user" && state != "running";
+                if (isFailure)
                 {
-                    SetError(string.IsNullOrEmpty(errorCode) ? errorText : errorCode + ": " + errorText);
+                    var message = string.IsNullOrEmpty(errorText) ? state : errorText;
+                    SetError(string.IsNullOrEmpty(errorCode) ? message : errorCode + ": " + message);
                 }
                 if (threadId == _activeThreadId)
                 {

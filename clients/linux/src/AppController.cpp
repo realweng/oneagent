@@ -1779,7 +1779,8 @@ void AppController::onEventReceived(const QJsonObject &event) {
         const QString decision = data.value(QStringLiteral("decision")).toString();
         updateThreadStatus(tid, decision == QLatin1String("approved") ? QStringLiteral("running")
                                                                        : QStringLiteral("idle"));
-    } else if (eventName == QLatin1String("turn.completed")) {
+    } else if (eventName == QLatin1String("turn.completed") ||
+               eventName == QLatin1String("turn.failed")) {
         const QString tid = data.value(QStringLiteral("thread_id")).toString(threadId);
         const QString turnId = data.value(QStringLiteral("turn_id")).toString();
         const QString state = data.value(QStringLiteral("state")).toString();

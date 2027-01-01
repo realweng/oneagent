@@ -5,15 +5,14 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"os/signal"
-	"path/filepath"
 	"strings"
 	"syscall"
 
 	claudeadapter "oneagent/internal/adapters/claude"
 	codexadapter "oneagent/internal/adapters/codex"
 	"oneagent/internal/diag"
+	"oneagent/internal/orchestrator"
 	"oneagent/internal/platform"
 )
 
@@ -125,49 +124,32 @@ func printUsage(w io.Writer) {
 }
 
 func runDoctor(w io.Writer) int {
-	home, _ := os.UserHomeDir()
+	resolver := orchestrator.DefaultEnvResolver()
 	// Check kimi: prefer ~/.kimi-code/bin/kimi (v2.x native ACP) over shadowed older PATH installs.
-	kimiCandidates := []string{}
-	if home != "" {
-		kimiCandidates = append(kimiCandidates, filepath.Join(home, ".kimi-code", "bin", "kimi"))
+	claudePath, _ := resolver.LookPath("claude")
+	codexPath, _ := resolver.LookPath("codex")
+	for _, probe := range []struct {
+		name string
+		path string
+	}{
+		{"kimi", resolver.FindKimiBinary()},
+		{"claude", claudePath},
+		{"codex", codexPath},
+	} {
+		printProbe(w, probe.name, probe.path, resolver)
 	}
-	if p, err := exec.LookPath("kimi"); err == nil {
-		kimiCandidates = append(kimiCandidates, p)
-	}
-	printProbe(w, "kimi", firstExisting(kimiCandidates))
-
-	claudePath, _ := exec.LookPath("claude")
-	printProbe(w, "claude", claudePath)
-
-	codexPath, _ := exec.LookPath("codex")
-	printProbe(w, "codex", codexPath)
 	return 0
 }
 
-func firstExisting(paths []string) string {
-	for _, p := range paths {
-		if p == "" {
-			continue
-		}
-		if fi, err := os.Stat(p); err == nil && !fi.IsDir() {
-			return p
-		}
-	}
-	return ""
-}
-
-func printProbe(w io.Writer, name, binPath string) {
+func printProbe(w io.Writer, name, binPath string, resolver *orchestrator.EnvResolver) {
 	if binPath == "" {
 		fmt.Fprintf(w, "  %-8s NOT FOUND\n", name)
 		return
 	}
-	out, err := exec.Command(binPath, "--version").CombinedOutput()
-	ver := strings.TrimSpace(string(out))
-	if idx := strings.IndexByte(ver, '\n'); idx >= 0 {
-		ver = ver[:idx]
-	}
+	ver, err := resolver.Version(context.Background(), binPath)
 	if err != nil {
 		ver = fmt.Sprintf("error: %v", err)
 	}
+	ver = strings.TrimSpace(ver)
 	fmt.Fprintf(w, "  %-8s %s (%s)\n", name, binPath, ver)
 }

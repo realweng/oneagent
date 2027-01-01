@@ -28,6 +28,7 @@ const (
 	EventApprovalCreated  = "approval.created"
 	EventApprovalResolved = "approval.resolved"
 	EventTurnCompleted    = "turn.completed"
+	EventTurnFailed       = "turn.failed"
 	EventThreadUpdated    = "thread.updated"
 	EventUserMessage      = "user_message"
 	EventSystemNotice     = "system_notice"
@@ -124,6 +125,7 @@ type SessionManagerOptions struct {
 	SelfExecutable string
 	ApprovalTTL    time.Duration
 	DriverResolver DriverResolverFunc
+	EnvResolver    *EnvResolver
 	AdapterLoader  *AdapterLoader
 	SkillVerifier  func(ctx context.Context, workspacePath string) error
 	OnEvent        func(OutboundEvent)
@@ -160,10 +162,11 @@ func (a *activeTurn) snapshot() (*acp.Client, string) {
 
 // SessionManager coordinates workspace/thread/turn persistence, ACP driver dispatch, and approvals.
 type SessionManager struct {
-	store     *storage.Store
-	opts      SessionManagerOptions
-	approvals *ApprovalEngine
-	worktrees *WorktreeManager
+	store       *storage.Store
+	opts        SessionManagerOptions
+	approvals   *ApprovalEngine
+	worktrees   *WorktreeManager
+	envResolver *EnvResolver
 
 	mu     sync.Mutex
 	active map[string]*activeTurn // keyed by thread_id
@@ -177,21 +180,28 @@ func NewSessionManager(store *storage.Store, approvals *ApprovalEngine, opts Ses
 	if opts.ApprovalTTL <= 0 {
 		opts.ApprovalTTL = 45 * time.Second
 	}
+	if opts.EnvResolver == nil {
+		opts.EnvResolver = DefaultEnvResolver()
+	}
 	if opts.DriverResolver == nil {
-		opts.DriverResolver = DefaultDriverResolver(opts.SelfExecutable)
+		opts.DriverResolver = DefaultDriverResolverWithEnv(opts.SelfExecutable, opts.EnvResolver)
 	}
 	if approvals == nil {
 		approvals = NewApprovalEngine()
 	}
 	return &SessionManager{
-		store:     store,
-		opts:      opts,
-		approvals: approvals,
-		worktrees: NewWorktreeManager(),
-		active:    make(map[string]*activeTurn),
-		lastSeq:   make(map[string]uint64),
+		store:       store,
+		opts:        opts,
+		approvals:   approvals,
+		worktrees:   NewWorktreeManager(),
+		envResolver: opts.EnvResolver,
+		active:      make(map[string]*activeTurn),
+		lastSeq:     make(map[string]uint64),
 	}
 }
+
+// EnvResolver returns the environment/PATH resolver used for driver subprocesses.
+func (m *SessionManager) EnvResolver() *EnvResolver { return m.envResolver }
 
 // Approvals returns the shared ApprovalEngine.
 func (m *SessionManager) Approvals() *ApprovalEngine { return m.approvals }
@@ -784,6 +794,9 @@ func (m *SessionManager) buildDriverEnv(secretEnv map[string]string) []string {
 	if diag.Enabled() {
 		extra["ONEAGENT_DEBUG"] = "1"
 	}
+	if m.envResolver != nil {
+		return m.envResolver.EnvWithPATH(os.Environ(), extra)
+	}
 	return ScrubEnv(os.Environ(), extra)
 }
 
@@ -791,42 +804,62 @@ func (m *SessionManager) runTurn(ctx context.Context, thread Thread, turn Turn, 
 	ctx = diag.ContextWithTraceID(ctx, turn.TraceID)
 	spanEnd := diag.StartSpan(ctx, "orchestrator", "turn.run")
 	defer spanEnd(slog.String("turn_id", turn.ID))
+
+	var finishOnce sync.Once
+	finish := func(state, stopReason, errCode, errMsg string) {
+		finishOnce.Do(func() {
+			bg := context.Background()
+			now := time.Now().UnixMilli()
+			_ = m.updateTurnState(turn.ID, state, now)
+			payload := map[string]any{
+				"turn_id":     turn.ID,
+				"thread_id":   thread.ID,
+				"state":       state,
+				"stop_reason": stopReason,
+			}
+			if errCode != "" {
+				payload["error_code"] = errCode
+			}
+			if errMsg != "" {
+				payload["error"] = errMsg
+			}
+			payloadJSON := mustJSON(payload)
+			isFailure := state != "completed" && state != "cancelled_by_user"
+			// Append turn.completed (and turn.failed for failed states) while the slot is still
+			// held so NDJSON seq order is always completion before any subsequent turn's events;
+			// then release the slot and emit under m.mu so a racing turn.start cannot publish
+			// turn.started ahead of completion.
+			completedSeq, _ := m.appendEvent(bg, thread.ID, storage.EventRecord{
+				TurnID:  turn.ID,
+				Kind:    EventTurnCompleted,
+				Payload: payloadJSON,
+			})
+			var failedSeq uint64
+			if isFailure {
+				failedSeq, _ = m.appendEvent(bg, thread.ID, storage.EventRecord{
+					TurnID:  turn.ID,
+					Kind:    EventTurnFailed,
+					Payload: payloadJSON,
+				})
+			}
+			m.mu.Lock()
+			if cur, ok := m.active[thread.ID]; ok && cur == at {
+				delete(m.active, thread.ID)
+			}
+			m.emit(OutboundEvent{Event: EventTurnCompleted, ThreadID: thread.ID, TraceID: turn.TraceID, Seq: completedSeq, Data: payload})
+			if isFailure {
+				m.emit(OutboundEvent{Event: EventTurnFailed, ThreadID: thread.ID, TraceID: turn.TraceID, Seq: failedSeq, Data: payload})
+			}
+			m.mu.Unlock()
+		})
+	}
 	defer func() {
+		if r := recover(); r != nil {
+			finish("failed_adapter_crash", "", "ERR_ADAPTER_PANIC", fmt.Sprintf("adapter runtime panic: %v", r))
+		}
 		m.unregisterActive(thread.ID, at)
 		at.cancel()
 	}()
-
-	finish := func(state, stopReason, errCode, errMsg string) {
-		bg := context.Background()
-		now := time.Now().UnixMilli()
-		_ = m.updateTurnState(turn.ID, state, now)
-		payload := map[string]any{
-			"turn_id":     turn.ID,
-			"thread_id":   thread.ID,
-			"state":       state,
-			"stop_reason": stopReason,
-		}
-		if errCode != "" {
-			payload["error_code"] = errCode
-		}
-		if errMsg != "" {
-			payload["error"] = errMsg
-		}
-		// Append turn.completed while the slot is still held so NDJSON seq order is always
-		// turn.completed before any subsequent turn's events; then release the slot and emit
-		// under m.mu so a racing turn.start cannot publish turn.started ahead of completion.
-		completedSeq, _ := m.appendEvent(bg, thread.ID, storage.EventRecord{
-			TurnID:  turn.ID,
-			Kind:    EventTurnCompleted,
-			Payload: mustJSON(payload),
-		})
-		m.mu.Lock()
-		if cur, ok := m.active[thread.ID]; ok && cur == at {
-			delete(m.active, thread.ID)
-		}
-		m.emit(OutboundEvent{Event: EventTurnCompleted, ThreadID: thread.ID, TraceID: turn.TraceID, Seq: completedSeq, Data: payload})
-		m.mu.Unlock()
-	}
 
 	workDir := thread.WorktreePath
 	if workDir == "" {

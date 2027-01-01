@@ -5,8 +5,12 @@
 #include <QCommandLineParser>
 #include <QCoreApplication>
 #include <QGuiApplication>
+#include <QLocalServer>
+#include <QLocalSocket>
 #include <QQuickStyle>
 #include <QStringList>
+
+#include <unistd.h>
 
 namespace {
 void configureApplicationMetadata(bool gui) {
@@ -69,7 +73,38 @@ int main(int argc, char *argv[]) {
     // Basic style keeps all visuals driven by the shared v3.1 Light/Dark design tokens.
     QQuickStyle::setStyle(QStringLiteral("Basic"));
 
+    // Single-instance guard: a duplicate launch forwards "activate" to the running
+    // workbench over a per-user QLocalServer/QLocalSocket and exits immediately.
+    const QString singleInstanceName =
+        QStringLiteral("oneagent-linux-gui-%1").arg(static_cast<qulonglong>(::getuid()));
+    QLocalSocket instanceProbe;
+    instanceProbe.connectToServer(singleInstanceName);
+    if (instanceProbe.waitForConnected(200)) {
+        instanceProbe.write("activate");
+        instanceProbe.flush();
+        instanceProbe.waitForBytesWritten(200);
+        instanceProbe.disconnectFromServer();
+        return 0;
+    }
+
+    QLocalServer instanceServer;
+    QLocalServer::removeServer(singleInstanceName);
+    const bool instanceServerListening = instanceServer.listen(singleInstanceName);
+
     MainWindow window;
+    if (instanceServerListening) {
+        QObject::connect(&instanceServer, &QLocalServer::newConnection, &window,
+                         [&instanceServer, &window]() {
+                             while (QLocalSocket *socket = instanceServer.nextPendingConnection()) {
+                                 socket->readAll();
+                                 socket->disconnectFromServer();
+                                 socket->deleteLater();
+                             }
+                             window.showNormal();
+                             window.raise();
+                             window.activateWindow();
+                         });
+    }
     window.show();
     return app.exec();
 }

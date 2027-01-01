@@ -7,13 +7,16 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"os"
 	"os/exec"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"oneagent/internal/adapters/tailbuf"
 	"oneagent/internal/diag"
+	"oneagent/internal/orchestrator"
 )
 
 // Adapter bridges OneAgent's frozen ACP v1 stdio protocol to Claude Code's
@@ -296,18 +299,22 @@ func (a *Adapter) runTurn(turnCtx context.Context, acpReqID json.RawMessage, pro
 	// Not using CommandContext: a session/cancel must first try the graceful interrupt control
 	// request and only fall back to Kill after 3s, while turnCtx cancellation unblocks pending
 	// permission waits.
+	resolver := orchestrator.DefaultEnvResolver()
 	claudePath := a.ClaudePath
 	if claudePath == "" {
-		if p, lerr := exec.LookPath("claude"); lerr == nil {
+		if p, lerr := resolver.LookPath("claude"); lerr == nil {
 			claudePath = p
 		} else {
 			claudePath = "claude"
 		}
 	}
+	stderrBuf := tailbuf.New(8 * 1024)
 	cmd := exec.Command(claudePath, args...)
 	if cwd != "" {
 		cmd.Dir = cwd
 	}
+	cmd.Env = resolver.EnvWithPATH(os.Environ(), nil)
+	cmd.Stderr = stderrBuf
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		end(slog.Int("bytes_in", len(promptText)), slog.String("err_code", "ERR_CLAUDE_PIPE"))
@@ -326,6 +333,26 @@ func (a *Adapter) runTurn(turnCtx context.Context, acpReqID json.RawMessage, pro
 	a.cmd = cmd
 	a.procStdin = stdin
 	a.procMu.Unlock()
+	waited := false
+	waitCmd := func(timeout time.Duration) error {
+		if waited {
+			return nil
+		}
+		done := make(chan error, 1)
+		go func() { done <- cmd.Wait() }()
+		select {
+		case werr := <-done:
+			waited = true
+			return werr
+		case <-time.After(timeout):
+			if cmd.Process != nil {
+				_ = cmd.Process.Kill()
+			}
+			werr := <-done
+			waited = true
+			return werr
+		}
+	}
 	defer func() {
 		a.procMu.Lock()
 		if a.turnCtx == turnCtx {
@@ -336,7 +363,9 @@ func (a *Adapter) runTurn(turnCtx context.Context, acpReqID json.RawMessage, pro
 		}
 		a.procMu.Unlock()
 		_ = stdin.Close()
-		_ = cmd.Wait()
+		if !waited {
+			_ = waitCmd(2 * time.Second)
+		}
 	}()
 
 	userMsg := map[string]any{
@@ -537,6 +566,8 @@ func (a *Adapter) runTurn(turnCtx context.Context, acpReqID json.RawMessage, pro
 	err = sc.Err()
 	if cancelled.Load() {
 		// Turn was cancelled by session/cancel; converge with a clean ACP cancelled result.
+		_ = stdin.Close()
+		_ = waitCmd(2 * time.Second)
 		n, _ := a.writeACPBytes(map[string]any{
 			"jsonrpc": "2.0",
 			"id":      acpReqID,
@@ -551,20 +582,47 @@ func (a *Adapter) runTurn(turnCtx context.Context, acpReqID json.RawMessage, pro
 		}
 		return nil
 	}
+	// No result frame arrived before stdout closed. Close stdin, reap the child to
+	// obtain its exit status, and surface a readable ACP error instead of returning
+	// nil (which previously left the daemon/UI hanging forever with no response).
+	_ = stdin.Close()
+	waitErr := waitCmd(2 * time.Second)
+	exitCode := -1
+	if cmd.ProcessState != nil {
+		exitCode = cmd.ProcessState.ExitCode()
+	}
+	stderrSummary := stderrBuf.Summary(2048)
+	stderrBytes := stderrBuf.Len()
+	var msg string
+	if err != nil {
+		msg = fmt.Sprintf("claude stream failed (exit code %d): %v", exitCode, err)
+	} else {
+		msg = fmt.Sprintf("claude exited without a result frame (exit code %d)", exitCode)
+	}
+	if waitErr != nil && exitCode < 0 {
+		msg += fmt.Sprintf(" [%v]", waitErr)
+	}
+	if stderrSummary != "" {
+		msg += ": " + stderrSummary
+	}
+	errCode := "ERR_CLAUDE_EOF"
+	if err != nil {
+		errCode = "ERR_CLAUDE_STREAM"
+	}
 	if debugOn {
 		attrs := []slog.Attr{
 			slog.Int("bytes_in", len(b)),
 			slog.Int("bytes_out", bytesOutTotal),
+			slog.String("err_code", errCode),
+			slog.Int("exit_code", exitCode),
+			slog.Int("stderr_bytes", stderrBytes),
 		}
 		if hasTTFB {
 			attrs = append(attrs, slog.Float64("ttfb_ms", diag.RoundMS(ttfb)))
 		}
-		if err != nil {
-			attrs = append(attrs, slog.String("err_code", "ERR_CLAUDE_STREAM"))
-		}
 		end(attrs...)
 	}
-	return err
+	return fmt.Errorf("%s", msg)
 }
 
 func toolKindFromName(name string) string {

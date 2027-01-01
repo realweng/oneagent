@@ -1457,7 +1457,7 @@ final class WorkbenchStore {
                 )
             }
 
-        case "turn.completed":
+        case "turn.completed", "turn.failed":
             guard let d = ev.decodeData(TurnCompletedPayload.self) else { return }
             guard live else { return }
             let tid = d.threadID ?? ev.threadID ?? ""

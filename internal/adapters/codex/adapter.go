@@ -4,9 +4,11 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
+	"os"
 	"os/exec"
 	"strconv"
 	"strings"
@@ -14,7 +16,9 @@ import (
 	"sync/atomic"
 	"time"
 
+	"oneagent/internal/adapters/tailbuf"
 	"oneagent/internal/diag"
+	"oneagent/internal/orchestrator"
 )
 
 // Adapter bridges OneAgent's frozen ACP v1 stdio protocol to Codex CLI's
@@ -230,7 +234,7 @@ func (a *Adapter) resolveCodexPath() string {
 	if a.CodexPath != "" {
 		return a.CodexPath
 	}
-	if p, err := exec.LookPath("codex"); err == nil {
+	if p, err := orchestrator.DefaultEnvResolver().LookPath("codex"); err == nil {
 		return p
 	}
 	return "codex"
@@ -252,11 +256,15 @@ func (a *Adapter) runTurn(parentCtx context.Context, acpReqID json.RawMessage, p
 	cwd := a.cwd
 	a.stateMu.Unlock()
 
+	stderrBuf := tailbuf.New(8 * 1024)
 	cmd := exec.Command(a.resolveCodexPath(), BuildArgs()...)
 	configureProcessGroup(cmd)
 	if cwd != "" {
 		cmd.Dir = cwd
 	}
+	resolver := orchestrator.DefaultEnvResolver()
+	cmd.Env = resolver.EnvWithPATH(os.Environ(), nil)
+	cmd.Stderr = stderrBuf
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		end(slog.String("err_code", "ERR_CODEX_PIPE"))
@@ -293,6 +301,9 @@ func (a *Adapter) runTurn(parentCtx context.Context, acpReqID json.RawMessage, p
 		done:           make(chan struct{}),
 		turnCtx:        turnCtx,
 		conversationID: sessionID,
+		stderr:         stderrBuf,
+		cmd:            cmd,
+		waitDone:       waitDone,
 	}
 	a.procMu.Lock()
 	a.active = sess
@@ -471,6 +482,10 @@ type codexSession struct {
 	pending map[string]chan codexResp
 	turnCtx context.Context
 
+	stderr   *tailbuf.Buffer
+	cmd      *exec.Cmd
+	waitDone chan struct{}
+
 	convMu          sync.Mutex
 	conversationID  string
 	sawTextDelta    atomic.Bool
@@ -578,6 +593,15 @@ func (s *codexSession) call(ctx context.Context, method string, params any) (map
 			_ = json.Unmarshal(resp.Result, &out)
 		}
 		return out, nil
+	case <-s.done:
+		cleanup()
+		s.outcomeMu.Lock()
+		out := s.outcome
+		s.outcomeMu.Unlock()
+		if out.errMsg != "" {
+			return nil, errors.New(out.errMsg)
+		}
+		return nil, errors.New("codex app-server closed before response")
 	case <-ctx.Done():
 		cleanup()
 		return nil, ctx.Err()
@@ -649,12 +673,33 @@ func (s *codexSession) readLoop(stdout io.Reader) {
 		return
 	}
 	if !s.isDone() {
-		if err := sc.Err(); err != nil {
-			s.finish(turnOutcome{errMsg: "codex app-server closed unexpectedly: " + err.Error()})
-		} else {
-			s.finish(turnOutcome{errMsg: "codex app-server closed unexpectedly"})
+		s.finish(turnOutcome{errMsg: s.unexpectedExitMessage(sc.Err())})
+	}
+}
+
+// unexpectedExitMessage builds a readable error containing the child exit code and
+// stderr tail summary whenever codex app-server closes before a turn result.
+func (s *codexSession) unexpectedExitMessage(scanErr error) string {
+	if s.waitDone != nil {
+		select {
+		case <-s.waitDone:
+		case <-time.After(300 * time.Millisecond):
 		}
 	}
+	exitCode := -1
+	if s.cmd != nil && s.cmd.ProcessState != nil {
+		exitCode = s.cmd.ProcessState.ExitCode()
+	}
+	msg := fmt.Sprintf("codex app-server closed unexpectedly (exit code %d)", exitCode)
+	if scanErr != nil {
+		msg += ": " + scanErr.Error()
+	}
+	if s.stderr != nil {
+		if summary := s.stderr.Summary(2048); summary != "" {
+			msg += ": " + summary
+		}
+	}
+	return msg
 }
 
 func (s *codexSession) handleNotification(method string, params map[string]any) {

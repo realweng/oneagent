@@ -1,5 +1,6 @@
 "menu.app.toggle_window" = "显示/隐藏主窗口";
 "menu.app.settings" = "设置…";
+"menu.app.quit_complete" = "完全退出（停止守护进程）";
 "menu.app.quit" = "退出 OneAgent";
 "menu.edit.title" = "编辑";
 "menu.edit.copy" = "拷贝";

@@ -24,6 +24,10 @@ func TestMain(m *testing.M) {
 }
 
 func runFakeCodexCLI() {
+	if os.Getenv("ONEAGENT_FAKE_CODEX_MODE") == "exit-nonzero" {
+		_, _ = os.Stderr.WriteString("fatal: simulated codex app-server crash\n")
+		os.Exit(9)
+	}
 	failingItem := os.Getenv("ONEAGENT_FAKE_CODEX_MODE") == "failing-item"
 	out := os.Getenv("FAKE_CODEX_OUT")
 	enc := json.NewEncoder(os.Stdout)

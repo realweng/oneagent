@@ -108,6 +108,7 @@ const (
 	ErrCodeRemoteApprovalDenied  = "ERR_REMOTE_APPROVAL_DENIED"
 	ErrCodeCancelled             = "ERR_CANCELLED"
 	ErrCodeTimeout               = "ERR_TIMEOUT"
+	ErrCodeDaemonAlreadyRunning  = "ERR_DAEMON_ALREADY_RUNNING"
 	ErrCodeConnectionClosed      = "ERR_CONNECTION_CLOSED"
 	ErrCodeUpdateCheckFailed     = "ERR_UPDATE_CHECK_FAILED"
 	ErrCodeUpdateNoAsset         = "ERR_UPDATE_NO_ASSET"

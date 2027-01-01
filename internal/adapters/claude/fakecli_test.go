@@ -22,6 +22,10 @@ func TestMain(m *testing.M) {
 }
 
 func runFakeClaudeCLI() {
+	if os.Getenv("ONEAGENT_FAKE_CLAUDE_MODE") == "exit-nonzero" {
+		_, _ = os.Stderr.WriteString("fatal: simulated claude crash: invalid api key format\n")
+		os.Exit(7)
+	}
 	out := os.Getenv("FAKE_CLAUDE_OUT")
 	enc := json.NewEncoder(os.Stdout)
 	emit := func(v any) { _ = enc.Encode(v) }

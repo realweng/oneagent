@@ -245,3 +245,91 @@ func TestAdapterStreamJSONTranslationAndPermissionBridge(t *testing.T) {
 		t.Fatalf("fake claude outcomes = %q, want [allow deny]", string(raw))
 	}
 }
+
+func TestAdapterReturnsErrorWhenClaudeExitsWithoutResult(t *testing.T) {
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatalf("resolve test executable: %v", err)
+	}
+	t.Setenv("ONEAGENT_FAKE_CLAUDE_CLI", "1")
+	t.Setenv("ONEAGENT_FAKE_CLAUDE_MODE", "exit-nonzero")
+
+	inR, inW := io.Pipe()
+	outR, outW := io.Pipe()
+	ad := &claude.Adapter{ClaudePath: exe, In: inR, Out: outW}
+	runDone := make(chan error, 1)
+	go func() { runDone <- ad.Run(context.Background()) }()
+	defer func() {
+		_ = inW.Close()
+		select {
+		case <-runDone:
+		case <-time.After(3 * time.Second):
+		}
+	}()
+
+	frames := make(chan map[string]any, 32)
+	go func() {
+		sc := bufio.NewScanner(outR)
+		sc.Buffer(make([]byte, 64*1024), 4*1024*1024)
+		for sc.Scan() {
+			var m map[string]any
+			if err := json.Unmarshal(sc.Bytes(), &m); err == nil {
+				frames <- m
+			}
+		}
+		close(frames)
+	}()
+	send := func(v any) {
+		b, _ := json.Marshal(v)
+		if _, err := inW.Write(append(b, '\n')); err != nil {
+			t.Fatalf("write adapter input: %v", err)
+		}
+	}
+	next := func() map[string]any {
+		select {
+		case m, ok := <-frames:
+			if !ok {
+				t.Fatal("adapter output closed before prompt error response")
+			}
+			return m
+		case <-time.After(5 * time.Second):
+			t.Fatal("adapter hung: no ACP error returned after claude exited without result")
+			return nil
+		}
+	}
+	send(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "session/new", "params": map[string]any{"cwd": t.TempDir()}})
+	if m := next(); m["id"] == nil {
+		t.Fatalf("expected session/new response, got %v", m)
+	}
+	send(map[string]any{"jsonrpc": "2.0", "id": 2, "method": "session/prompt", "params": map[string]any{
+		"sessionId": "claude-pending-test",
+		"prompt":    []map[string]any{{"type": "text", "text": "hello"}},
+	}})
+	// Skip any non-prompt frames (none expected) until the prompt id=2 response arrives.
+	deadline := time.After(5 * time.Second)
+	for {
+		select {
+		case m, ok := <-frames:
+			if !ok {
+				t.Fatal("adapter output closed before prompt error response")
+			}
+			if fmt.Sprint(m["id"]) != "2" {
+				continue
+			}
+			errObj, _ := m["error"].(map[string]any)
+			if errObj == nil {
+				t.Fatalf("expected ACP error response, got %v", m)
+			}
+			msg, _ := errObj["message"].(string)
+			if !strings.Contains(msg, "exit code 7") {
+				t.Fatalf("error message missing exit code: %q", msg)
+			}
+			if !strings.Contains(msg, "simulated claude crash") {
+				t.Fatalf("error message missing stderr summary: %q", msg)
+			}
+			return
+		case <-deadline:
+			t.Fatal("adapter hung: no ACP error returned after claude exited without result")
+		}
+	}
+}

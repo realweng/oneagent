@@ -1,5 +1,6 @@
 "menu.app.toggle_window" = "Toggle Window";
 "menu.app.settings" = "Settings…";
+"menu.app.quit_complete" = "Quit Completely (Stop Daemon)";
 "menu.app.quit" = "Quit OneAgent";
 "menu.edit.title" = "Edit";
 "menu.edit.copy" = "Copy";
