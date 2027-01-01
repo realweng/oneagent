@@ -60,7 +60,7 @@
 | **成功 / 强管控** | `success` / `successSoft` | `#059669` / `11%` | `#34D399` / `14%` | Daemon 在线、工具成功、强管控标识 |
 | **警告 / 待审批** | `warning` / `warningSoft` | `#B45309` / `12%` | `#FBBF24` / `16%` | 等待审批、TTL 倒计时、连接中 |
 | **危险 / 拒绝** | `danger` / `dangerSoft` | `#DC2626` / `10%` | `#F87171` / `18%` | 错误横幅、Deny 悬停、审批过期、Diff 删除行 |
-| **文字层级** | `textPrimary` / `Secondary` / `Muted` | `#0F172A` / `#334155` / `#64748B` | `#F8FAFC` / `#CBD5E1` / `#8A97B0` | 明确主/次/元信息三级对比度 |
+| **文字层级** | `textPrimary` / `Secondary` / `Muted` | `#0F172A` / `#334155` / `#5B6B82` | `#F8FAFC` / `#CBD5E1` / `#8A97B0` | 明确主/次/元信息三级对比度；Light `textMuted` 在侧栏底上保持 ≥ 4.5:1 |
 
 ---
 
@@ -73,7 +73,7 @@
    - 紧凑标签与图标按钮（分支徽章、工具栏图标按钮、Segmented 内块）：**`6pt`**
    - 状态指示胶囊（Daemon 状态、TTL 倒计时、角标数字）：全圆角 **`Capsule`**
 3. **跨栏对齐尺寸基准**：
-   - 顶部通栏标题栏：**`44pt`**（macOS 左侧预留 `78pt` 给红黄绿交通灯；Windows 右侧预留 `138px` 给最小化/最大化/关闭按钮）
+   - 顶部通栏标题栏：**`44pt`**（macOS 左侧预留 `78pt` 给红黄绿交通灯；Windows 右侧预留 `138px` 给最小化/最大化/关闭按钮，另加 `8px` 间隙并设置最小窗口宽度 `960px`，长 workspace 路径用省略号截断）
    - 跨栏二级头（中栏线程头、右栏 Diff/Runtime 头、侧边栏底部栏）：严格统一 **`40pt`**
    - 左侧边栏宽度：**`256pt`**（保证分支名 `wt/auth-refactor` + 策略标签单行不折行）
    - 右侧 Inspector + Terminal 面板：**`392pt`**（终端抽屉默认高度 `216pt`，终端头 `34pt`）
@@ -83,6 +83,9 @@
 5. **单一品牌锚点（Single Brand Anchor）**：
    - 品牌图标 + `OneAgent` 字标全窗只出现 **一次**，固定在 `44pt` 顶栏左上角（macOS 在交通灯右侧，Windows 在标题栏左侧，Linux 在顶栏左侧）。
    - 侧边栏（Workbench 主壳）**不再重复** logo / `OneAgent` / `Local Workbench` 副标题块，直接从主导航（Projects / Threads / Approval Inbox）开始；设置页左栏仅保留页面标题 `Settings & Diagnostics` 与版本文本，不重复品牌标记。macOS / Windows / Linux / HarmonyOS 四端统一遵守。
+   - 空态插画 / 对话头像复用产品图标或 `OA` 字母组合属于功能性头像，不视为第二处品牌锚点。
+   - 窗口标题统一模板：`OneAgent — Workbench`（`zh-CN`：`OneAgent — 工作台`）。
+   - Windows 当前客户端为 MVP 骨架（Workspace/Thread 会话流 + Inspector + 终端抽屉）；完整 02/05 的 diff 审阅主区、侧栏导航与整页设置列为 P1 后续里程碑，验收时不得表述为已完全对齐 02/05。
 
 ---
 
