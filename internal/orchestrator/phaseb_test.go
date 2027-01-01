@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -50,6 +51,9 @@ func writeLoaderFixture(t *testing.T, root, driverID, content string) (adapterPa
 }
 
 func TestAdapterLoaderHotpatchChecksumAndPermissions(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX permission-bit and symlink semantics; covered on Unix hosts")
+	}
 	ctx := context.Background()
 
 	// No manifest => built-in fallback.

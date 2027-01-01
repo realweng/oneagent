@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -17,6 +18,9 @@ import (
 
 func writeFakeCodex(t *testing.T) (string, string) {
 	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX shebang fake CLI fixture; adapter execution is covered on Unix hosts")
+	}
 	dir := t.TempDir()
 	outFile := filepath.Join(dir, "decisions.log")
 	script := filepath.Join(dir, "codex")
@@ -307,6 +311,9 @@ func TestCodexAdapterSessionLoadAndNewerNotificationShapes(t *testing.T) {
 
 func writeFailingItemCodex(t *testing.T) string {
 	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX shebang fake CLI fixture; adapter execution is covered on Unix hosts")
+	}
 	dir := t.TempDir()
 	script := filepath.Join(dir, "codex")
 	body := `#!/usr/bin/env python3

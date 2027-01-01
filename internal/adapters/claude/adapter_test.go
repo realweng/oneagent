@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -84,6 +85,9 @@ func TestAdapterACPHandshakeAndSessionLoad(t *testing.T) {
 
 func writeFakeClaude(t *testing.T) (string, string) {
 	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX shebang fake CLI fixture; adapter execution is covered on Unix hosts")
+	}
 	dir := t.TempDir()
 	outFile := filepath.Join(dir, "outcomes.log")
 	script := filepath.Join(dir, "claude")
