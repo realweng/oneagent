@@ -80,6 +80,9 @@
 4. **对话流两列对齐栅格**：
    - 左侧固定 **`28pt`** 头像列（`YO` / `OA` / 系统图标）+ **`12pt`** 列间距 + 右侧内容主列。
    - 用户气泡、工具执行时间线、Assistant 正文与代码块全部共享同一左边缘基准线，视觉扫视路径笔直不跳动。
+5. **单一品牌锚点（Single Brand Anchor）**：
+   - 品牌图标 + `OneAgent` 字标全窗只出现 **一次**，固定在 `44pt` 顶栏左上角（macOS 在交通灯右侧，Windows 在标题栏左侧，Linux 在顶栏左侧）。
+   - 侧边栏（Workbench 主壳）**不再重复** logo / `OneAgent` / `Local Workbench` 副标题块，直接从主导航（Projects / Threads / Approval Inbox）开始；设置页左栏仅保留页面标题 `Settings & Diagnostics` 与版本文本，不重复品牌标记。macOS / Windows / Linux / HarmonyOS 四端统一遵守。
 
 ---
 
@@ -143,7 +146,7 @@
 1. **基准对照**：先阅读 `docs/designs/stitch/` 对应平台与页面的 Light/Dark HTML 与 PNG（如 `02-windows11-workbench.png`、`03-linux-gtk4-workbench.png`、`05-settings-drivers-ssh-mcp.png`），对齐信息架构与色板 Token。
 2. **留底对比**：改动前先用 `--screenshot --theme light/dark` 截取 Before 图，列出具体偏差清单。
 3. **7 项视觉 Checklist 复核**（推荐使用独立审查子代理做客观像素级核查）：
-   - [ ] 标题栏/窗口按钮融合无灰条断层，品牌锚点与红黄绿灯/窗口按钮零碰撞
+   - [ ] 标题栏/窗口按钮融合无灰条断层，品牌锚点与红黄绿灯/窗口按钮零碰撞；全窗仅顶栏一处品牌锚点，侧边栏无重复 logo/字标块
    - [ ] Light/Dark 4 层表面色温一致，无生硬黑/白分割线
    - [ ] 相邻分栏二级头部（`40pt`）水平绝对齐平
    - [ ] `zh-CN` 与 `en-US` 双语下均无意外换行或省略号截断
