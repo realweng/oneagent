@@ -143,21 +143,42 @@ Complete every item before pushing a release tag that users can consume:
 
 The Linux matrix runs on GitHub-hosted Ubuntu 24.04 runners:
 
-- `ubuntu-24.04` for `amd64` (Qt host `linux`, arch `linux_gcc_64`)
-- `ubuntu-24.04-arm` for `arm64` (Qt host `linux_arm64`, arch `linux_gcc_arm64`)
+- `ubuntu-24.04` for `amd64` (official Qt 6.8.3 `linux_gcc_64` binaries via
+  `aqtinstall`, `qt_source: false`)
+- `ubuntu-24.04-arm` for `arm64` (Qt 6.8.3 built from source inside the
+  glibc-2.28 container, `qt_source: true`)
 
-Host steps install minimal packaging tools, install the official Qt 6.8.3 Linux
-binaries with `aqtinstall`, fetch the `lxqt-build-tools` 2.4.0 and `qtermwidget`
-2.4.0 sources, and cross-build the pure-Go daemon (`CGO_ENABLED=0`, < 18 MiB).
-The Qt 6 client build, QTermWidget build, and deb/rpm packaging run inside the
-matching `quay.io/pypa/manylinux_2_28_x86_64` / `manylinux_2_28_aarch64`
-container (AlmaLinux 8, glibc 2.28, GCC 14 toolchain, CMake 4). Inside the
-container the workflow installs `rpm-build`, the XCB helper libraries
-(`xcb-util-cursor` from the image's EPEL 8 repository), `libxkbcommon-x11`, and
-`gtk3` from AlmaLinux 8 repositories, builds
-`lxqt-build-tools` and QTermWidget with `-DCMAKE_INSTALL_PREFIX=/usr/lib/oneagent`
-(so QTermWidget's compile-time data paths point at the app-private prefix), then
-runs:
+The official Qt 6.8.3 `linux_gcc_arm64` binaries are built on Debian 11 and
+require glibc 2.30+ (`GLIBC_2.33`/`2.34`/`2.38` and newer `GLIBCXX_3.4.26+`
+symbols), so they cannot run in the glibc 2.28 manylinux container used for
+UOS/Deepin 20.x compatibility. For arm64 the host step downloads the Qt 6.8.3
+`qtbase`, `qtshadertools`, `qtdeclarative`, and `qttools` source tarballs,
+CMake 3.31.6, and Ninja 1.12.1 into `$RUNNER_TEMP`, and caches the installed
+`/opt/qt` tree under `$RUNNER_TEMP/oa-qt-arm64` with `actions/cache@v4`. Inside
+the container Qt is configured with `-dbus-runtime -no-glib -no-icu -no-openssl
+-no-cups -no-gtk -opengl desktop -xcb` (runtime DBus keeps QtDBus and the IBus
+input-context plugin available without linking libdbus), built with the image's
+GCC 14 toolchain (`gcc-toolset-14`), and installed to `/opt/qt`; the
+`qtdeclarative` build disables unused features (QML debug/network/XmlListModel,
+particles, ShaderEffect, Sprite, Quick Designer, and all Qt Quick Controls styles
+except `Basic`, which the client selects explicitly) to keep build time and
+package size down. Built libraries still target only `GLIBC_2.28` and
+`GLIBCXX_3.4.21`/`CXXABI_1.3.11`, compatible with UOS/Deepin 20.x system
+`libstdc++`.
+
+Host steps also install minimal packaging tools, fetch the `lxqt-build-tools`
+2.4.0 and `qtermwidget` 2.4.0 sources, and cross-build the pure-Go daemon
+(`CGO_ENABLED=0`, < 18 MiB). The Qt 6 client build, QTermWidget build, and
+deb/rpm packaging run inside the matching
+`quay.io/pypa/manylinux_2_28_x86_64` / `manylinux_2_28_aarch64` container
+(AlmaLinux 8, glibc 2.28, GCC 14 toolchain, CMake 4 for amd64; downloaded CMake
+3.31.6 and Ninja 1.12.1 for the arm64 Qt source build). Inside the container the
+workflow installs `rpm-build` (plus the Qt source-build development libraries on
+arm64), the XCB helper libraries (`xcb-util-cursor` from the image's EPEL 8
+repository), `libxkbcommon-x11`, and `gtk3` from AlmaLinux 8 repositories,
+builds `lxqt-build-tools` and QTermWidget with
+`-DCMAKE_INSTALL_PREFIX=/usr/lib/oneagent` (so QTermWidget's compile-time data
+paths point at the app-private prefix), then runs:
 
 ```bash
 bash clients/linux/scripts/build_packages.sh \
@@ -205,10 +226,11 @@ clients/linux/scripts/build_packages.sh --format deb,rpm --arch amd64 \
 ```
 
 **Compatibility note:** because the client is built in manylinux_2_28 on both
-architectures, bundled libraries require at most glibc 2.28, targeting
-UOS/Deepin 20.x, Debian 10+, and newer desktop distributions with GLVND/Mesa
-installed. (The earlier v0.2.0 release was built on Ubuntu 24.04 and required
-glibc 2.38; use v0.2.2 or newer for Debian 12/UOS/Deepin 20.x compatibility.)
+architectures (including the source-built arm64 Qt 6.8.3), bundled libraries
+require at most glibc 2.28, targeting UOS/Deepin 20.x, Debian 10+, and newer
+desktop distributions with GLVND/Mesa installed. (The earlier v0.2.0 release was
+built on Ubuntu 24.04 and required glibc 2.38; use v0.2.3 or newer for
+Debian 12/UOS/Deepin 20.x compatibility on both amd64 and arm64.)
 
 The existing AppImage script remains available for single-file distribution:
 
@@ -297,15 +319,21 @@ rpm -qip dist/linux/amd64/oneagent-0.1.0-1.x86_64.rpm
   confirm metadata, file layout, app-private QTermWidget data, and the
   `libglvnd-egl`/`libglvnd-glx` requirements; installation on an RPM-based
   desktop was not run in this environment.
-- Linux `arm64` remains covered by the GitHub Actions matrix and is validated by
-  the release workflow run.
+- Linux `arm64` Qt source build was validated locally on the devbox
+  `manylinux_2_28` flow with the same configuration as the workflow: Qt 6.8.3
+  built with GCC 14 produced libraries with max `GLIBC_2.28`,
+  `GLIBCXX_3.4.21`, and `CXXABI_1.3.11`; the resulting deb bundled only the
+  required Qt modules (Basic Quick Controls style), installed and launched under
+  Xvfb with the workbench and terminal panel rendering correctly
+  (`terminal.start`, `/bin/bash` child, no QML/scheme errors). Actual arm64 CI
+  package artifacts are validated by the `v0.2.3` release workflow run.
 - macOS `arm64`: the v0.2.0 DMG artifact was installed on the local Mac
   (`ditto`, quarantine removal, `codesign --verify --deep --strict`), launched,
   and verified in zh-CN/en-US/dark screenshots; live `update.status`/
   `update.check` reported `0.2.0` up to date, and a simulated `0.1.0` daemon
   completed download, SHA-256 verification, staging, and `update.install` handoff
   to the mounted DMG. The traffic-light buttons are now vertically centered in
-  the custom 44 pt title bar (fix included in v0.2.2).
+  the custom 44 pt title bar (fix included in v0.2.3; verify the final DMG).
 - Windows `x64`: the v0.2.0 MSIX artifact was extracted and run unpackaged on
   Windows 11 (`winbox`); the client connected to the named-pipe daemon and the
   Settings update card reported `v0.2.0` up to date. Unsigned MSIX
@@ -315,9 +343,11 @@ rpm -qip dist/linux/amd64/oneagent-0.1.0-1.x86_64.rpm
   `github.com` are blocked in that test environment, so `update.download` was
   not exercised there.
 - The updated Linux workflow has been syntax-checked as valid YAML and its
-  embedded shell scripts pass `bash -n`; v0.2.2 is the workflow validation run
-  (the v0.2.1 tag run failed at `dnf install` because `xcb-util-cursor` lives
-  in EPEL 8, and no v0.2.1 release was published).
+  embedded shell scripts pass `bash -n`; v0.2.3 is the workflow validation run
+  for the arm64 source-built Qt fix (v0.2.1 failed at `dnf install` because
+  `xcb-util-cursor` lives in EPEL 8; v0.2.2 Linux amd64 succeeded but arm64
+  failed because official arm64 Qt requires glibc 2.30+; no v0.2.1/v0.2.2
+  release was published).
 
 ## Repository
 

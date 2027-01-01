@@ -164,9 +164,13 @@ flow (Qt 6.8.3, QTermWidget 2.4.0, amd64), 2027-01-01:
    verified metadata, architecture, file layout, app-private QTermWidget data,
    and `libglvnd-egl`/`libglvnd-glx` requirements. Installation on an RPM-based
    desktop was not run locally.
-4. `arm64` packages and the GitHub Actions workflow are validated by the release
-   workflow run; the workflow embeds the same manylinux_2_28 container steps for
-   amd64 and arm64.
+4. `arm64` source-built Qt 6.8.3 (GCC 14 in `manylinux_2_28_aarch64`, Basic Quick
+   Controls style only) was validated locally with the same configuration as the
+   release workflow: staged libraries require max `GLIBC_2.28` and
+   `GLIBCXX_3.4.21`, and the package launches the workbench and terminal under
+   Xvfb. Final `arm64` packages and the GitHub Actions workflow are validated by
+   the `v0.2.3` release run; the workflow embeds the same manylinux_2_28
+   container steps for amd64 and arm64.
 5. Static checks (`python3 clients/linux/scripts/static_check.py`) pass, with
    zh_CN/en_US translation parity across 300 messages.
 

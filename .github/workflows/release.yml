@@ -73,7 +73,7 @@ jobs:
     name: Linux ${{ matrix.arch }} (deb + rpm)
     needs: prepare
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
+    timeout-minutes: 150
     strategy:
       fail-fast: false
       matrix:
@@ -83,12 +83,14 @@ jobs:
             runner: ubuntu-24.04
             qt_host: linux
             qt_arch: linux_gcc_64
+            qt_source: false
             container_image: quay.io/pypa/manylinux_2_28_x86_64
           - arch: arm64
             goarch: arm64
             runner: ubuntu-24.04-arm
             qt_host: linux_arm64
             qt_arch: linux_gcc_arm64
+            qt_source: true
             container_image: quay.io/pypa/manylinux_2_28_aarch64
     steps:
       - name: Checkout release tag
@@ -110,6 +112,7 @@ jobs:
             ca-certificates curl xz-utils python3-venv dpkg-dev rpm
 
       - name: Install Qt 6.8.3 official binaries
+        if: ${{ !matrix.qt_source }}
         run: |
           set -euo pipefail
           python3 -m venv "$RUNNER_TEMP/aqt"
@@ -135,6 +138,35 @@ jobs:
           curl -fsSL -o "$RUNNER_TEMP/oa-src/qtermwidget.tar.xz" \
             https://github.com/lxqt/qtermwidget/releases/download/2.4.0/qtermwidget-2.4.0.tar.xz
 
+      - name: Fetch Qt 6.8.3 sources and glibc 2.28 build tools (arm64)
+        if: matrix.qt_source
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/oa-src" "$RUNNER_TEMP/oa-tools/cmake" \
+            "$RUNNER_TEMP/oa-tools/ninja" "$RUNNER_TEMP/oa-qt-arm64"
+          for module in qtbase qtshadertools qtdeclarative qttools; do
+            curl -fsSL --retry 3 \
+              -o "$RUNNER_TEMP/oa-src/${module}-everywhere-src-6.8.3.tar.xz" \
+              "https://download.qt.io/archive/qt/6.8/6.8.3/submodules/${module}-everywhere-src-6.8.3.tar.xz"
+          done
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/oa-tools/cmake.tar.gz" \
+            https://github.com/Kitware/CMake/releases/download/v3.31.6/cmake-3.31.6-linux-aarch64.tar.gz
+          tar -xzf "$RUNNER_TEMP/oa-tools/cmake.tar.gz" --strip-components=1 \
+            -C "$RUNNER_TEMP/oa-tools/cmake"
+          "$RUNNER_TEMP/oa-tools/cmake/bin/cmake" --version
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/oa-tools/ninja.zip" \
+            https://github.com/ninja-build/ninja/releases/download/v1.12.1/ninja-linux-aarch64.zip
+          python3 -m zipfile -e "$RUNNER_TEMP/oa-tools/ninja.zip" "$RUNNER_TEMP/oa-tools/ninja"
+          chmod +x "$RUNNER_TEMP/oa-tools/ninja/ninja"
+          test -x "$RUNNER_TEMP/oa-tools/ninja/ninja"
+
+      - name: Restore cached arm64 source-built Qt
+        if: matrix.qt_source
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/oa-qt-arm64
+          key: oa-qt-6-8-3-manylinux-2-28-arm64-v2
+
       - name: Cross-build Go daemon (CGO disabled)
         env:
           RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
@@ -159,19 +191,125 @@ jobs:
           # deb/rpm versions use '~' for pre-release ordering (hyphen is not
           # accepted in RPM Version fields).
           LINUX_VERSION="${RELEASE_VERSION//-/~}"
-          QT_REL="${QT_ROOT#$HOME/Qt/}"
-          QT_IN_CONTAINER="/qt/$QT_REL"
+          if [[ "${{ matrix.qt_source }}" != "true" ]]; then
+            QT_REL="${QT_ROOT#$HOME/Qt/}"
+            QT_IN_CONTAINER="/qt/$QT_REL"
+          else
+            QT_IN_CONTAINER="/opt/qt"
+          fi
           cat > "$RUNNER_TEMP/linux-container-build.sh" <<'CONTAINER_EOF'
           set -euo pipefail
-          # Install build/runtime libraries from AlmaLinux 8 (glibc 2.28) so every
-          # bundled shared library remains compatible with UOS/Deepin 20.x and
-          # Debian 10+, while gcc-toolset provides a compiler new enough for Qt 6.8.
-          # xcb-util-cursor comes from the EPEL 8 repository enabled in the image.
-          dnf install -y --setopt=install_weak_deps=False \
-            rpm-build xcb-util-cursor xcb-util-wm xcb-util-image xcb-util-keysyms \
-            xcb-util-renderutil libxkbcommon-x11 gtk3
-          export CMAKE_POLICY_VERSION_MINIMUM=3.5
-          export CMAKE_PREFIX_PATH="$QT_IN_CONTAINER:/usr/lib/oneagent"
+          if [ "${QT_SOURCE_BUILD:-false}" = "true" ]; then
+            # The official arm64 Qt 6.8.3 binaries are built on Debian 11 and
+            # require glibc 2.30+, so build a glibc-2.28-compatible Qt from the
+            # 6.8.3 sources inside this AlmaLinux 8 container. GCC 14 from
+            # gcc-toolset still only references libstdc++ symbols available in
+            # UOS/Deepin 20.x (max GLIBCXX_3.4.21).
+            dnf install -y --setopt=install_weak_deps=False \
+              rpm-build make which perl pkgconf-pkg-config bison flex \
+              xcb-util-cursor xcb-util-wm xcb-util-image xcb-util-keysyms \
+              xcb-util-renderutil libxkbcommon-x11 gtk3 \
+              fontconfig-devel freetype-devel \
+              libX11-devel libXext-devel libXfixes-devel libXrandr-devel \
+              libXrender-devel libXcomposite-devel libXdamage-devel \
+              libXcursor-devel libXinerama-devel libXi-devel libXtst-devel \
+              libSM-devel libICE-devel libX11-xcb libxcb-devel \
+              xcb-util-devel xcb-util-image-devel xcb-util-keysyms-devel \
+              xcb-util-renderutil-devel xcb-util-wm-devel \
+              xcb-util-cursor-devel libxkbcommon-devel libxkbcommon-x11-devel \
+              libxshmfence-devel mesa-libGL-devel mesa-libEGL-devel \
+              libglvnd-devel
+            ln -sf /oa-tools/ninja/ninja /usr/bin/ninja-build
+            ln -sf /oa-tools/ninja/ninja /usr/bin/ninja
+            export PATH="/oa-tools/cmake/bin:$PATH"
+            export CC=/opt/rh/gcc-toolset-14/root/usr/bin/gcc
+            export CXX=/opt/rh/gcc-toolset-14/root/usr/bin/g++
+            unset CMAKE_POLICY_VERSION_MINIMUM
+            QT_PREFIX=/opt/qt
+            if [ ! -f "$QT_PREFIX/lib/cmake/Qt6/Qt6Config.cmake" ]; then
+              mkdir -p /work/qt-src
+              cd /work/qt-src
+              for module in qtbase qtshadertools qtdeclarative qttools; do
+                tar -xf "/oa-src/${module}-everywhere-src-6.8.3.tar.xz"
+              done
+              mkdir -p /work/build-qtbase
+              cd /work/build-qtbase
+              /work/qt-src/qtbase-everywhere-src-6.8.3/configure \
+                -prefix "$QT_PREFIX" -release -opensource -confirm-license \
+                -nomake examples -nomake tests \
+                -dbus-runtime -no-glib -no-icu -no-openssl -no-cups -no-gtk \
+                -opengl desktop -xcb
+              cmake --build . --parallel "$(nproc)"
+              cmake --install .
+              for module in qtshadertools qtdeclarative; do
+                module_flags=()
+                if [ "$module" = "qtdeclarative" ]; then
+                  # OneAgent explicitly uses the Basic Quick Controls style.
+                  module_flags=(
+                    -DFEATURE_qml_debug=OFF
+                    -DFEATURE_qml_network=OFF
+                    -DFEATURE_qml_xmllistmodel=OFF
+                    -DFEATURE_quick_particles=OFF
+                    -DFEATURE_quick_shadereffect=OFF
+                    -DFEATURE_quick_sprite=OFF
+                    -DFEATURE_quick_designer=OFF
+                    -DFEATURE_quickcontrols2_fusion=OFF
+                    -DFEATURE_quickcontrols2_imagine=OFF
+                    -DFEATURE_quickcontrols2_material=OFF
+                    -DFEATURE_quickcontrols2_universal=OFF
+                    -DFEATURE_quickcontrols2_fluentwinui3=OFF
+                    -DFEATURE_quickcontrols2_macos=OFF
+                    -DFEATURE_quickcontrols2_ios=OFF
+                    -DFEATURE_quickcontrols2_windows=OFF
+                  )
+                fi
+                cmake -S "/work/qt-src/${module}-everywhere-src-6.8.3" \
+                  -B "/work/build-${module}" -G Ninja \
+                  -DCMAKE_BUILD_TYPE=Release \
+                  -DCMAKE_INSTALL_PREFIX="$QT_PREFIX" \
+                  -DCMAKE_PREFIX_PATH="$QT_PREFIX" \
+                  "${module_flags[@]}"
+                cmake --build "/work/build-${module}" --parallel "$(nproc)"
+                cmake --install "/work/build-${module}"
+              done
+              cmake -S /work/qt-src/qttools-everywhere-src-6.8.3 \
+                -B /work/build-qttools -G Ninja \
+                -DCMAKE_BUILD_TYPE=Release \
+                -DCMAKE_INSTALL_PREFIX="$QT_PREFIX" \
+                -DCMAKE_PREFIX_PATH="$QT_PREFIX" \
+                -DFEATURE_assistant=OFF -DFEATURE_clang=OFF \
+                -DFEATURE_clang_rtti=OFF -DFEATURE_qdoc=OFF \
+                -DFEATURE_clangcpp=OFF -DFEATURE_designer=OFF \
+                -DFEATURE_distancefieldgenerator=OFF \
+                -DFEATURE_kmap2qmap=OFF -DFEATURE_pixeltool=OFF \
+                -DFEATURE_qdbus=OFF -DFEATURE_qev=OFF \
+                -DFEATURE_qtattributionsscanner=OFF \
+                -DFEATURE_qtdiag=OFF -DFEATURE_qtplugininfo=OFF
+              cmake --build /work/build-qttools --parallel "$(nproc)"
+              cmake --install /work/build-qttools
+              test -f "$QT_PREFIX/lib/cmake/Qt6Quick/Qt6QuickConfig.cmake"
+              test -f "$QT_PREFIX/lib/cmake/Qt6LinguistTools/Qt6LinguistToolsConfig.cmake"
+            fi
+            export CMAKE_PREFIX_PATH="$QT_PREFIX:/usr/lib/oneagent"
+            export QT_PLUGINS_DIR="$QT_PREFIX/plugins"
+            export QT_QML_DIR="$QT_PREFIX/qml"
+            export QTERMWIDGET_SCHEMES_DIR=/usr/lib/oneagent/share/qtermwidget6/color-schemes
+            export LD_LIBRARY_PATH="$QT_PREFIX/lib:/usr/lib/oneagent/lib64:/usr/lib/oneagent/lib"
+          else
+            # Install build/runtime libraries from AlmaLinux 8 (glibc 2.28) so every
+            # bundled shared library remains compatible with UOS/Deepin 20.x and
+            # Debian 10+, while gcc-toolset provides a compiler new enough for Qt 6.8.
+            # xcb-util-cursor comes from the EPEL 8 repository enabled in the image.
+            dnf install -y --setopt=install_weak_deps=False \
+              rpm-build xcb-util-cursor xcb-util-wm xcb-util-image xcb-util-keysyms \
+              xcb-util-renderutil libxkbcommon-x11 gtk3
+            export CMAKE_POLICY_VERSION_MINIMUM=3.5
+            export CMAKE_PREFIX_PATH="$QT_IN_CONTAINER:/usr/lib/oneagent"
+            export QT_PLUGINS_DIR="$QT_IN_CONTAINER/plugins"
+            export QT_QML_DIR="$QT_IN_CONTAINER/qml"
+            export QTERMWIDGET_SCHEMES_DIR=/usr/lib/oneagent/share/qtermwidget6/color-schemes
+            export LD_LIBRARY_PATH="$QT_IN_CONTAINER/lib:/usr/lib/oneagent/lib64:/usr/lib/oneagent/lib"
+          fi
           mkdir -p /work
           cd /work
           tar -xf /oa-src/lxqt-build-tools.tar.xz
@@ -187,10 +325,6 @@ jobs:
           cmake --build build-qterm -j"$(nproc)"
           cmake --install build-qterm
           test -f /usr/lib/oneagent/share/qtermwidget6/color-schemes/DarkPastels.colorscheme
-          export QT_PLUGINS_DIR="$QT_IN_CONTAINER/plugins"
-          export QT_QML_DIR="$QT_IN_CONTAINER/qml"
-          export QTERMWIDGET_SCHEMES_DIR=/usr/lib/oneagent/share/qtermwidget6/color-schemes
-          export LD_LIBRARY_PATH="$QT_IN_CONTAINER/lib:/usr/lib/oneagent/lib64:/usr/lib/oneagent/lib"
           cd /src
           bash clients/linux/scripts/build_packages.sh \
             --format deb,rpm \
@@ -201,17 +335,26 @@ jobs:
             --daemon /runner-oneagent \
             --output-dir "/src/dist/linux/$TARGET_ARCH"
           CONTAINER_EOF
-          docker run --rm \
-            -v "$GITHUB_WORKSPACE:/src" \
-            -v "$RUNNER_TEMP/oa-src:/oa-src:ro" \
-            -v "$HOME/Qt:/qt:ro" \
-            -v "$RUNNER_TEMP/oa-bin/oneagent:/runner-oneagent:ro" \
-            -v "$RUNNER_TEMP/linux-container-build.sh:/build.sh:ro" \
-            -e QT_IN_CONTAINER="$QT_IN_CONTAINER" \
-            -e LINUX_VERSION="$LINUX_VERSION" \
-            -e TARGET_ARCH="${{ matrix.arch }}" \
-            "${{ matrix.container_image }}" \
-            bash /build.sh
+          DOCKER_ARGS=(
+            --rm
+            -v "$GITHUB_WORKSPACE:/src"
+            -v "$RUNNER_TEMP/oa-src:/oa-src:ro"
+            -v "$RUNNER_TEMP/oa-bin/oneagent:/runner-oneagent:ro"
+            -v "$RUNNER_TEMP/linux-container-build.sh:/build.sh:ro"
+            -e QT_IN_CONTAINER="$QT_IN_CONTAINER"
+            -e LINUX_VERSION="$LINUX_VERSION"
+            -e TARGET_ARCH="${{ matrix.arch }}"
+            -e QT_SOURCE_BUILD="${{ matrix.qt_source }}"
+          )
+          if [[ "${{ matrix.qt_source }}" == "true" ]]; then
+            DOCKER_ARGS+=(
+              -v "$RUNNER_TEMP/oa-tools:/oa-tools:ro"
+              -v "$RUNNER_TEMP/oa-qt-arm64:/opt/qt"
+            )
+          else
+            DOCKER_ARGS+=(-v "$HOME/Qt:/qt:ro")
+          fi
+          docker run "${DOCKER_ARGS[@]}" "${{ matrix.container_image }}" bash /build.sh
           sudo chown -R "$(id -u):$(id -g)" "dist/linux/${{ matrix.arch }}"
 
       - name: Inspect package metadata
