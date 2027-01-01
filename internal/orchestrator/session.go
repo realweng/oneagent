@@ -1184,10 +1184,10 @@ func (m *SessionManager) insertPendingApproval(ctx context.Context, rec Approval
 	return m.store.WithWriteTx(tctx, func(conn *sql.Conn) error {
 		_, err := conn.ExecContext(tctx, `
 			INSERT OR REPLACE INTO approval_requests
-			(id, turn_id, thread_id, driver_id, tool_name, action_summary, target_path, raw_payload_json, state, expires_at_ms, created_at_ms)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?);`,
+			(id, turn_id, thread_id, driver_id, tool_name, action_summary, target_path, raw_payload_json, state, expires_at_ms, created_at_ms, trace_id)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?);`,
 			rec.ID, rec.TurnID, rec.ThreadID, driverID, rec.ToolName, summary, rec.TargetPath, string(raw),
-			rec.ExpiresAt.UnixMilli(), rec.CreatedAt.UnixMilli())
+			rec.ExpiresAt.UnixMilli(), rec.CreatedAt.UnixMilli(), rec.TraceID)
 		return err
 	})
 }

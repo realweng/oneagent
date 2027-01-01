@@ -178,8 +178,8 @@ func TestMigrationV1ToV2RetryWithStaleBackup(t *testing.T) {
 	if err := st.Reader().QueryRowContext(ctx, `PRAGMA user_version;`).Scan(&uv); err != nil {
 		t.Fatalf("user_version: %v", err)
 	}
-	if uv != 2 {
-		t.Fatalf("user_version = %d, want 2", uv)
+	if uv != CurrentSchemaVersion {
+		t.Fatalf("user_version = %d, want %d", uv, CurrentSchemaVersion)
 	}
 	var count int
 	if err := st.Reader().QueryRowContext(ctx, `SELECT COUNT(*) FROM projects WHERE id = 'prj_legacy';`).Scan(&count); err != nil || count != 1 {

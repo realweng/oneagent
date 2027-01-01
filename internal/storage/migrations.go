@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 )
 
-const CurrentSchemaVersion = 2
+const CurrentSchemaVersion = 3
 
 const schemaV1DDL = `
 CREATE TABLE IF NOT EXISTS projects (
@@ -148,6 +148,11 @@ CREATE TABLE IF NOT EXISTS diff_comments (
 CREATE INDEX IF NOT EXISTS idx_diff_comments_thread ON diff_comments(thread_id, file_path, line_number, created_at_ms);
 `
 
+// schemaV3DDL persists the trace id on approval rows for audit/recovery correlation.
+const schemaV3DDL = `
+ALTER TABLE approval_requests ADD COLUMN trace_id TEXT;
+`
+
 func migrate(ctx context.Context, db *sql.DB, dbPath string) error {
 	var ver int
 	if err := db.QueryRowContext(ctx, `PRAGMA user_version;`).Scan(&ver); err != nil {
@@ -196,6 +201,13 @@ func migrate(ctx context.Context, db *sql.DB, dbPath string) error {
 			return fmt.Errorf("apply v2 schema: %w", err)
 		}
 		ver = 2
+	}
+	if ver < 3 {
+		if _, err := tx.ExecContext(ctx, schemaV3DDL); err != nil {
+			rollback()
+			return fmt.Errorf("apply v3 schema: %w", err)
+		}
+		ver = 3
 	}
 	if _, err := tx.ExecContext(ctx, fmt.Sprintf(`PRAGMA user_version = %d;`, CurrentSchemaVersion)); err != nil {
 		rollback()

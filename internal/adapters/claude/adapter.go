@@ -296,7 +296,15 @@ func (a *Adapter) runTurn(turnCtx context.Context, acpReqID json.RawMessage, pro
 	// Not using CommandContext: a session/cancel must first try the graceful interrupt control
 	// request and only fall back to Kill after 3s, while turnCtx cancellation unblocks pending
 	// permission waits.
-	cmd := exec.Command(a.ClaudePath, args...)
+	claudePath := a.ClaudePath
+	if claudePath == "" {
+		if p, lerr := exec.LookPath("claude"); lerr == nil {
+			claudePath = p
+		} else {
+			claudePath = "claude"
+		}
+	}
+	cmd := exec.Command(claudePath, args...)
 	if cwd != "" {
 		cmd.Dir = cwd
 	}

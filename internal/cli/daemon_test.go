@@ -101,12 +101,45 @@ func TestDaemonEndToEndLifecycle(t *testing.T) {
 	var status struct {
 		Version string `json:"version"`
 		DataDir string `json:"data_dir"`
+		Pid     int    `json:"pid"`
 	}
 	if err := client.Call("daemon.status", nil, &status); err != nil {
 		t.Fatalf("daemon.status: %v", err)
 	}
 	if status.DataDir != dir {
 		t.Fatalf("data_dir = %q, want %q", status.DataDir, dir)
+	}
+	if status.Pid == 0 || status.Pid != os.Getpid() {
+		t.Fatalf("daemon.status pid = %d, want %d", status.Pid, os.Getpid())
+	}
+
+	// 1b. driver.list reports all Tier-1 drivers with the doctor schema.
+	var driverList struct {
+		Drivers []map[string]any `json:"drivers"`
+	}
+	if err := client.Call("driver.list", map[string]any{}, &driverList); err != nil {
+		t.Fatalf("driver.list: %v", err)
+	}
+	if len(driverList.Drivers) != 3 {
+		t.Fatalf("driver.list returned %d drivers, want 3", len(driverList.Drivers))
+	}
+	seenDrivers := map[string]bool{}
+	for _, d := range driverList.Drivers {
+		id, _ := d["driver_id"].(string)
+		seenDrivers[id] = true
+		for _, key := range []string{"label", "adapter", "source", "status", "protocol", "policy", "detail"} {
+			if _, ok := d[key]; !ok {
+				t.Fatalf("driver %q missing field %q: %+v", id, key, d)
+			}
+		}
+		if d["status"] != "ready" && d["status"] != "unavailable" {
+			t.Fatalf("driver %q unexpected status %v", id, d["status"])
+		}
+	}
+	for _, id := range []string{"claude", "codex", "kimi"} {
+		if !seenDrivers[id] {
+			t.Fatalf("driver.list missing %q: %+v", id, seenDrivers)
+		}
 	}
 
 	// 2. Verify legacy WebView ws.mint_session RPC is removed (pure-native v3.1)
@@ -160,6 +193,33 @@ func TestDaemonEndToEndLifecycle(t *testing.T) {
 	// 4b. Structured error codes: approval not found + path escape + settings persistence
 	if err := client.Call("approval.resolve", map[string]any{"approval_id": "apr_missing", "allow": true}, nil); err == nil || !strings.Contains(err.Error(), transport.ErrCodeApprovalNotFound) {
 		t.Fatalf("expected %s, got %v", transport.ErrCodeApprovalNotFound, err)
+	}
+	// Approval resolve uses the allow boolean contract (not decision strings).
+	var reg2 struct {
+		ID string `json:"id"`
+	}
+	if err := client.Call("approval.register", map[string]any{
+		"thread_id": "thr_e2e",
+		"tool_name": "shell_exec",
+		"command":   "go test ./internal/...",
+	}, &reg2); err != nil || reg2.ID == "" {
+		t.Fatalf("approval.register second: %v (%+v)", err, reg2)
+	}
+	var resolved struct {
+		Decision string `json:"decision"`
+		Actor    string `json:"actor"`
+		Reason   string `json:"reason"`
+	}
+	if err := client.Call("approval.resolve", map[string]any{
+		"approval_id": reg2.ID,
+		"allow":       true,
+		"actor":       "linux-desktop",
+		"reason":      "approved in test",
+	}, &resolved); err != nil {
+		t.Fatalf("approval.resolve allow=true: %v", err)
+	}
+	if resolved.Decision != "approved" || resolved.Actor != "linux-desktop" || resolved.Reason != "approved in test" {
+		t.Fatalf("approval.resolve allow=true returned %+v", resolved)
 	}
 	if err := client.Call("path.validate_open", map[string]any{"root_dir": dir, "target_path": "../escape.txt"}, nil); err == nil || !strings.Contains(err.Error(), transport.ErrCodePathEscape) {
 		t.Fatalf("expected %s, got %v", transport.ErrCodePathEscape, err)

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"strings"
@@ -84,7 +85,6 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 	selfExe, _ := os.Executable()
-	driverResolver := orchestrator.DefaultDriverResolver(selfExe)
 	sessions := orchestrator.NewSessionManager(store, approvals, orchestrator.SessionManagerOptions{
 		DataDir:        paths.DataDir,
 		SelfExecutable: selfExe,
@@ -150,11 +150,16 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 		order := []string{"claude", "codex", "kimi"}
 		drivers := make([]map[string]any, 0, len(order))
 		for _, id := range order {
-			spec, derr := driverResolver(ctx, id, p.WorkspacePath)
+			spec, derr := sessions.ResolveDriver(ctx, id, p.WorkspacePath)
 			status := "ready"
 			adapter := "internal adapter"
 			source := spec.Source
 			detail := ""
+			if derr == nil && spec.Source == "builtin-adapter" && id != "kimi" {
+				if _, lerr := exec.LookPath(id); lerr != nil {
+					derr = fmt.Errorf("%w: %s binary not found on PATH (install %s CLI)", orchestrator.ErrDriverUnavailable, id, id)
+				}
+			}
 			if derr != nil {
 				status = "unavailable"
 				source = ""
@@ -166,6 +171,8 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 				detail = derr.Error()
 			} else if spec.Source == "native" {
 				adapter = "native ACP v1"
+			} else if spec.Source == "hotpatch" {
+				adapter = "hotpatch adapter"
 			}
 			drivers = append(drivers, map[string]any{
 				"driver_id":                        id,

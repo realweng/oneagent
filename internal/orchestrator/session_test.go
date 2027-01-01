@@ -270,11 +270,13 @@ func TestSessionManagerFullTurnWithApprovalAndPersistence(t *testing.T) {
 		t.Fatalf("unexpected StartTurn result: %+v", res)
 	}
 
-	// Real-time approval.created must arrive over the event sink.
+	// Real-time approval.created must arrive over the event sink with the turn trace id.
 	apvEv := waitEvent(t, events, func(ev orchestrator.OutboundEvent) bool {
 		return ev.Event == orchestrator.EventApprovalCreated && ev.ThreadID == thr.ID
 	}, 10*time.Second)
-	_ = apvEv
+	if apvEv.TraceID == "" {
+		t.Fatal("approval.created event missing trace_id")
+	}
 
 	pending := sm.Approvals().ListPending()
 	if len(pending) != 1 {
@@ -282,6 +284,9 @@ func TestSessionManagerFullTurnWithApprovalAndPersistence(t *testing.T) {
 	}
 	if pending[0].RiskLevel != "high" || pending[0].ToolName != "Bash" {
 		t.Fatalf("unexpected approval record: %+v", pending[0])
+	}
+	if pending[0].TraceID == "" || pending[0].TraceID != apvEv.TraceID {
+		t.Fatalf("approval trace_id = %q, event trace_id = %q", pending[0].TraceID, apvEv.TraceID)
 	}
 	if _, err := sm.Approvals().ResolveContext(ctx, pending[0].ID, true, "tester", "ok"); err != nil {
 		t.Fatalf("ResolveContext: %v", err)
@@ -319,12 +324,16 @@ func TestSessionManagerFullTurnWithApprovalAndPersistence(t *testing.T) {
 	if turnState != "completed" {
 		t.Fatalf("turn state = %q, want completed", turnState)
 	}
-	if err := st.Reader().QueryRowContext(ctx, `SELECT state FROM approval_requests WHERE id = ?;`, pending[0].ID).Scan(&aprState); err != nil {
+	var aprTraceID string
+	if err := st.Reader().QueryRowContext(ctx, `SELECT state, COALESCE(trace_id, '') FROM approval_requests WHERE id = ?;`, pending[0].ID).Scan(&aprState, &aprTraceID); err != nil {
 		t.Fatalf("query approval state: %v", err)
 	}
 	if aprState != "pending" && aprState != "approved" {
 		// SyncApprovalResolution is called by daemon RPC handler; SessionManager direct resolve relies on approvals only.
 		t.Logf("approval row state = %q (SyncApprovalResolution is invoked via daemon RPC)", aprState)
+	}
+	if aprTraceID == "" || aprTraceID != pending[0].TraceID {
+		t.Fatalf("persisted approval trace_id = %q, want %q", aprTraceID, pending[0].TraceID)
 	}
 
 	// Verify thread list shows completed status and driver_session_id persisted.
