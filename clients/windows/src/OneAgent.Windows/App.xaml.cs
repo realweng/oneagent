@@ -75,7 +75,7 @@ public partial class App : Application
             var mainInstance = AppInstance.FindOrRegisterForKey(AppInstanceKey);
             if (!mainInstance.IsCurrent)
             {
-                _ = mainInstance.RedirectActivationToAsync(AppInstance.GetCurrent());
+                _ = mainInstance.RedirectActivationToAsync(AppInstance.GetCurrent().GetActivatedEventArgs());
                 return false;
             }
         }
@@ -94,7 +94,7 @@ public partial class App : Application
             var mainInstance = AppInstance.FindOrRegisterForKey(AppInstanceKey);
             if (!mainInstance.IsCurrent)
             {
-                mainInstance.RedirectActivationToAsync(AppInstance.GetCurrent()).AsTask().Wait(1500);
+                mainInstance.RedirectActivationToAsync(AppInstance.GetCurrent().GetActivatedEventArgs()).AsTask().Wait(1500);
             }
         }
         catch
