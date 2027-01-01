@@ -56,7 +56,7 @@
             <SolidColorBrush x:Key="DangerSoftBrush" Color="#1ADC2626" />
             <SolidColorBrush x:Key="TextPrimaryBrush" Color="#0F172A" />
             <SolidColorBrush x:Key="TextSecondaryBrush" Color="#334155" />
-            <SolidColorBrush x:Key="TextMutedBrush" Color="#64748B" />
+            <SolidColorBrush x:Key="TextMutedBrush" Color="#5B6B82" />
             <SolidColorBrush x:Key="TerminalBgBrush" Color="#F8FAFC" />
             <SolidColorBrush x:Key="TerminalFgBrush" Color="#0F172A" />
             <SolidColorBrush x:Key="OnAccentBrush" Color="#FFFFFF" />

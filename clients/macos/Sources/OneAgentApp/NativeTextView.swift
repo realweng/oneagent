@@ -79,7 +79,7 @@ struct NativeSelectableTextView: NSViewRepresentable {
     private func applySyntaxHighlight(to attr: NSMutableAttributedString, source: String) {
         let keywordColor = isDark ? OneAgentColors.hex(0x818CF8) : OneAgentColors.hex(0x4F46E5)
         let stringColor = isDark ? OneAgentColors.hex(0x34D399) : OneAgentColors.hex(0x059669)
-        let commentColor = isDark ? OneAgentColors.hex(0x8A97B0) : OneAgentColors.hex(0x64748B)
+        let commentColor = isDark ? OneAgentColors.hex(0x8A97B0) : OneAgentColors.hex(0x5B6B82)
 
         let nsText = source as NSString
         let fullRange = NSRange(location: 0, length: nsText.length)

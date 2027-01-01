@@ -144,7 +144,7 @@ enum OneAgentColors {
     // MARK: Typography
     static let textPrimary = adaptive(light: hex(0x0F172A), dark: hex(0xF8FAFC))
     static let textSecondary = adaptive(light: hex(0x334155), dark: hex(0xCBD5E1))
-    static let textMuted = adaptive(light: hex(0x64748B), dark: hex(0x8A97B0))
+    static let textMuted = adaptive(light: hex(0x5B6B82), dark: hex(0x8A97B0))
 
     // MARK: Brand & Semantic Accents
     static let accent = adaptive(light: hex(0x4F46E5), dark: hex(0x6366F1))
