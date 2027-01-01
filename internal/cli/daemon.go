@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
 	"time"
@@ -19,6 +20,7 @@ import (
 	"oneagent/internal/platform"
 	"oneagent/internal/storage"
 	"oneagent/internal/transport"
+	"oneagent/internal/update"
 )
 
 func invalidParams(msg string) *transport.RPCErrorObj {
@@ -114,6 +116,28 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 		},
 	})
 
+	updateRepo, validRepo := update.RepositoryFromEnv(os.Getenv("ONEAGENT_UPDATE_REPO"))
+	if !validRepo {
+		fmt.Fprintln(stderr, "daemon update: ignoring invalid ONEAGENT_UPDATE_REPO")
+	}
+	updateSvc, err := update.NewService(update.Options{
+		CurrentVersion: Version,
+		Repository:     updateRepo,
+		DataDir:        paths.DataDir,
+		CacheDir:       update.DefaultCacheDir(runtime.GOOS, paths.DataDir),
+		OnState: func(st update.Status) {
+			srv.Publish(transport.PushEvent{
+				Event: "update.state",
+				Data:  st,
+			})
+		},
+	})
+	if err != nil {
+		fmt.Fprintf(stderr, "daemon update init error: %v\n", err)
+		return 1
+	}
+	defer updateSvc.Close()
+
 	srv.Handle("daemon.status", func(ctx context.Context, params json.RawMessage) (any, *transport.RPCErrorObj) {
 		activeTurns := 0
 		if threads, lerr := sessions.ListThreads(ctx, "", true); lerr == nil {
@@ -133,7 +157,7 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 			"pending_approvals":  len(approvals.ListPending()),
 			"active_turns":       activeTurns,
 			"debug":              diag.Enabled(),
-			"capabilities":       []string{"events.push", "events.replay", "sessions", "git.diff", "worktree.list", "worktree.merge", "worktree.remove", "comment.add", "comment.list", "comment.delete", "comment.assemble_prompt", "skill.status", "skill.lock", "skill.verify", "ssh.call", "driver.list"},
+			"capabilities":       []string{"events.push", "events.replay", "sessions", "git.diff", "worktree.list", "worktree.merge", "worktree.remove", "comment.add", "comment.list", "comment.delete", "comment.assemble_prompt", "skill.status", "skill.lock", "skill.verify", "ssh.call", "driver.list", "update"},
 		}, nil
 	})
 
@@ -736,6 +760,43 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 		return map[string]any{"ok": true, "key": p.Key}, nil
 	})
 
+	srv.Handle("update.status", func(ctx context.Context, params json.RawMessage) (any, *transport.RPCErrorObj) {
+		return updateSvc.Status(), nil
+	})
+	srv.Handle("update.check", func(ctx context.Context, params json.RawMessage) (any, *transport.RPCErrorObj) {
+		var p update.CheckParams
+		if len(params) > 0 && strings.TrimSpace(string(params)) != "null" {
+			if err := json.Unmarshal(params, &p); err != nil {
+				return nil, invalidParams("invalid update.check params: " + err.Error())
+			}
+		}
+		res, err := updateSvc.Check(ctx, p)
+		if err != nil {
+			return nil, mapUpdateError(err)
+		}
+		return res, nil
+	})
+	srv.Handle("update.download", func(ctx context.Context, params json.RawMessage) (any, *transport.RPCErrorObj) {
+		st, err := updateSvc.StartDownload()
+		if err != nil {
+			return nil, mapUpdateError(err)
+		}
+		return st, nil
+	})
+	srv.Handle("update.cancel", func(ctx context.Context, params json.RawMessage) (any, *transport.RPCErrorObj) {
+		st, err := updateSvc.Cancel()
+		if err != nil {
+			return nil, mapUpdateError(err)
+		}
+		return st, nil
+	})
+	srv.Handle("update.install", func(ctx context.Context, params json.RawMessage) (any, *transport.RPCErrorObj) {
+		res, err := updateSvc.Install()
+		if err != nil {
+			return nil, mapUpdateError(err)
+		}
+		return res, nil
+	})
 	srv.Handle("daemon.shutdown", func(ctx context.Context, params json.RawMessage) (any, *transport.RPCErrorObj) {
 		go func() {
 			time.Sleep(50 * time.Millisecond)
@@ -757,6 +818,22 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+func mapUpdateError(err error) *transport.RPCErrorObj {
+	code := update.CodeOf(err)
+	switch code {
+	case update.ErrCodeBusy:
+		return &transport.RPCErrorObj{Code: transport.CodeConflict, ErrorCode: code, Message: err.Error()}
+	case update.ErrCodeCancelledExternal:
+		return &transport.RPCErrorObj{Code: transport.CodeInternalError, ErrorCode: transport.ErrCodeCancelled, Message: err.Error()}
+	case update.ErrCodeNotChecked, update.ErrCodeNotAvailable, update.ErrCodeNoAsset, update.ErrCodeNoChecksum, update.ErrCodeNotStaged, update.ErrCodeChecksumMismatch, update.ErrCodeUnsupported:
+		return &transport.RPCErrorObj{Code: transport.CodeInvalidRequest, ErrorCode: code, Message: err.Error()}
+	case update.ErrCodeCheckFailed, update.ErrCodeDownloadFailed, update.ErrCodeInstallFailed:
+		return &transport.RPCErrorObj{Code: transport.CodeInternalError, ErrorCode: code, Message: err.Error()}
+	default:
+		return internalError(err)
+	}
 }
 
 func mapSessionError(err error) *transport.RPCErrorObj {

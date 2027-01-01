@@ -74,7 +74,10 @@ func namedPipeSecurityAttributes() (*windows.SecurityAttributes, *windows.SECURI
 }
 
 // normalizePipeName ensures endpoint is a valid \\.\pipe\... name. A non-pipe
-// endpoint (for example a test path) maps deterministically to a per-endpoint pipe.
+// endpoint (for example a test path) maps deterministically to a per-endpoint
+// pipe by trimming whitespace and hashing the trimmed endpoint as-is (no extra
+// lexical clean; callers with filesystem paths clean first via filepath.Join in
+// platform.PathsFromRoot, matching the Windows client's JoinWindowsPath).
 func normalizePipeName(endpoint string) (string, error) {
 	endpoint = strings.TrimSpace(endpoint)
 	if endpoint == "" {

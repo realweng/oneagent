@@ -109,6 +109,17 @@ const (
 	ErrCodeCancelled             = "ERR_CANCELLED"
 	ErrCodeTimeout               = "ERR_TIMEOUT"
 	ErrCodeConnectionClosed      = "ERR_CONNECTION_CLOSED"
+	ErrCodeUpdateCheckFailed     = "ERR_UPDATE_CHECK_FAILED"
+	ErrCodeUpdateNoAsset         = "ERR_UPDATE_NO_ASSET"
+	ErrCodeUpdateNoChecksum      = "ERR_UPDATE_NO_CHECKSUM"
+	ErrCodeUpdateNotChecked      = "ERR_UPDATE_NOT_CHECKED"
+	ErrCodeUpdateNotAvailable    = "ERR_UPDATE_NOT_AVAILABLE"
+	ErrCodeUpdateDownloadFailed  = "ERR_UPDATE_DOWNLOAD_FAILED"
+	ErrCodeUpdateChecksum        = "ERR_UPDATE_CHECKSUM_MISMATCH"
+	ErrCodeUpdateBusy            = "ERR_UPDATE_BUSY"
+	ErrCodeUpdateNotStaged       = "ERR_UPDATE_NOT_STAGED"
+	ErrCodeUpdateUnsupported     = "ERR_UPDATE_UNSUPPORTED"
+	ErrCodeUpdateInstallFailed   = "ERR_UPDATE_INSTALL_FAILED"
 )
 
 // HandlerFunc handles one authenticated control-plane JSON-RPC method.

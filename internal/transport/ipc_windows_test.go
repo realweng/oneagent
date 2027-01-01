@@ -72,9 +72,29 @@ func TestNormalizePipeName(t *testing.T) {
 	if err != nil || !strings.HasPrefix(a, `\\.\pipe\oneagentd-test-`) {
 		t.Fatalf("path endpoint mapping failed: %q, %v", a, err)
 	}
+	// Pin the FNV-1a 32-bit vector shared with the Windows client
+	// (DaemonPaths.Resolve -> NamedPipeIpcClient.ToPipeName) so ONEAGENT_DATA_DIR
+	// overrides keep using the per-data-dir test pipe on both sides.
+	if want := `\\.\pipe\oneagentd-test-ba4c7b9e`; a != want {
+		t.Fatalf("path endpoint mapping = %q, want %q", a, want)
+	}
 	b, _ := normalizePipeName(`C:\tmp\test\oneagentd.sock`)
 	if a != b {
 		t.Fatalf("path endpoint mapping not deterministic: %q vs %q", a, b)
+	}
+	// PathsFromRoot cleans the override lexically (filepath.Join) before the
+	// endpoint reaches normalizePipeName; pin the resulting vector so clients
+	// mirroring Go filepath.Clean on non-canonical overrides stay in sync.
+	cleaned := platform.PathsFromRoot("C:/tmp/test").SocketPath
+	c, err := normalizePipeName(cleaned)
+	if err != nil {
+		t.Fatalf("cleaned override mapping: %v", err)
+	}
+	if want := `\\.\pipe\oneagentd-test-34421701`; c != want {
+		t.Fatalf("cleaned override mapping = %q (endpoint %q), want %q", c, cleaned, want)
+	}
+	if padded, perr := normalizePipeName("  C:\\tmp\\test\\run\\oneagentd.sock  "); perr != nil || padded != c {
+		t.Fatalf("whitespace-padded endpoint mapping = %q err=%v, want %q", padded, perr, c)
 	}
 }
 
