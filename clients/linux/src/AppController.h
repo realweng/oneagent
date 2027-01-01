@@ -231,6 +231,8 @@ private:
     bool m_debugEnabled = false;
     QString m_diffText;
     QString m_diffSummary;
+    int m_diffAdded = 0;
+    int m_diffRemoved = 0;
     bool m_terminalVisible = false;
     bool m_initialized = false;
     bool m_shuttingDown = false;

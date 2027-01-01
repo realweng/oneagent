@@ -53,7 +53,9 @@ void UdsIpcClient::disconnectFromDaemon() {
 }
 
 void UdsIpcClient::onConnected() {
-    qCDebug(oaIpc) << "connected to daemon socket" << m_socketPath;
+    if (OA_DIAG_ENABLED) {
+        qCDebug(oaIpc) << "connected to daemon socket" << m_socketPath;
+    }
     sendAuthHello();
 }
 
@@ -74,7 +76,9 @@ void UdsIpcClient::onSocketError(QLocalSocket::LocalSocketError socketError) {
     Q_UNUSED(socketError);
     const QString message = m_socket->errorString();
     m_lastError = message;
-    qCDebug(oaIpc) << "socket error" << socketError << message;
+    if (OA_DIAG_ENABLED) {
+        qCDebug(oaIpc) << "socket error" << socketError << message;
+    }
     Q_EMIT protocolError(QStringLiteral("ERR_IPC_SOCKET"), message);
 }
 

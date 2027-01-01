@@ -101,14 +101,14 @@ Rectangle {
                 Layout.fillWidth: true
                 iconName: "folder"
                 label: qsTr("Projects")
-                active: sidebar.currentSection === "workbench"
+                active: sidebar.currentSection === "workbench" && !app.activeThreadId
                 onClicked: sidebar.sectionRequested("workbench")
             }
             SidebarNavItem {
                 Layout.fillWidth: true
                 iconName: "thread"
                 label: qsTr("Threads")
-                active: false
+                active: sidebar.currentSection === "workbench" && !!app.activeThreadId
                 onClicked: sidebar.sectionRequested("workbench")
             }
             SidebarNavItem {

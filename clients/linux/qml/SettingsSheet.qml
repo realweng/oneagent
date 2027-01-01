@@ -408,7 +408,7 @@ Rectangle {
                         }
                         Text {
                             Layout.fillWidth: true
-                            text: qsTr("Shared v3.1 Daylight Slate and Obsidian Navy tokens keep all panes on one cool colour temperature.")
+                            text: qsTr("Choose a light or dark workspace theme. Both keep every pane on the same cool colour temperature.")
                             color: t.textMuted
                             font.pixelSize: t.fontSizeSmall
                             wrapMode: Text.Wrap
@@ -531,48 +531,6 @@ Rectangle {
                             }
                         }
 
-                        SettingsCard {
-                            Text {
-                                text: qsTr("Active token palette")
-                                color: t.textPrimary
-                                font.pixelSize: t.fontSizeBody
-                                font.weight: Font.Medium
-                            }
-                            Flow {
-                                Layout.fillWidth: true
-                                spacing: t.spaceSm
-                                Repeater {
-                                    model: [
-                                        { name: "windowBg", value: t.windowBg },
-                                        { name: "sidebarTint", value: t.sidebarTint },
-                                        { name: "chromeBg", value: t.chromeBg },
-                                        { name: "cardBg", value: t.cardBg },
-                                        { name: "wellBg", value: t.wellBg },
-                                        { name: "accent", value: t.accent },
-                                        { name: "success", value: t.success },
-                                        { name: "warning", value: t.warning },
-                                        { name: "danger", value: t.danger }
-                                    ]
-                                    delegate: RowLayout {
-                                        spacing: 6
-                                        Rectangle {
-                                            implicitWidth: 18
-                                            implicitHeight: 18
-                                            radius: 5
-                                            color: modelData.value
-                                            border.width: 1
-                                            border.color: t.hairlineStrong
-                                        }
-                                        Text {
-                                            text: modelData.name
-                                            color: t.textSecondary
-                                            font.pixelSize: t.fontSizeCaption
-                                            font.family: "monospace"
-                                        }
-                                    }
-                                }
-                            }
-                        }
                     }
 
                     // ---------------- CLI Drivers ----------------
@@ -663,7 +621,10 @@ Rectangle {
                                 Layout.fillWidth: true
                                 spacing: 12
                                 Text {
+                                    Layout.fillWidth: false
                                     Layout.preferredWidth: 150
+                                    Layout.minimumWidth: 150
+                                    Layout.maximumWidth: 150
                                     text: qsTr("DRIVER")
                                     color: t.textMuted
                                     font.pixelSize: 10
@@ -671,7 +632,10 @@ Rectangle {
                                     font.letterSpacing: 0.6
                                 }
                                 Text {
+                                    Layout.fillWidth: false
                                     Layout.preferredWidth: 160
+                                    Layout.minimumWidth: 160
+                                    Layout.maximumWidth: 160
                                     text: qsTr("ADAPTER")
                                     color: t.textMuted
                                     font.pixelSize: 10
@@ -679,7 +643,10 @@ Rectangle {
                                     font.letterSpacing: 0.6
                                 }
                                 Text {
+                                    Layout.fillWidth: false
                                     Layout.preferredWidth: 104
+                                    Layout.minimumWidth: 104
+                                    Layout.maximumWidth: 104
                                     text: qsTr("STATUS")
                                     color: t.textMuted
                                     font.pixelSize: 10
@@ -687,7 +654,10 @@ Rectangle {
                                     font.letterSpacing: 0.6
                                 }
                                 Text {
+                                    Layout.fillWidth: false
                                     Layout.preferredWidth: 84
+                                    Layout.minimumWidth: 84
+                                    Layout.maximumWidth: 84
                                     text: qsTr("PROTOCOL")
                                     color: t.textMuted
                                     font.pixelSize: 10
@@ -817,7 +787,7 @@ Rectangle {
                                     Text {
                                         visible: !!(modelData.detail && modelData.detail.length > 0)
                                         Layout.fillWidth: true
-                                        Layout.leftMargin: 162
+                                        Layout.leftMargin: 0
                                         text: modelData.detail || ""
                                         color: t.warning
                                         font.pixelSize: 10

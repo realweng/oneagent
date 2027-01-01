@@ -662,8 +662,8 @@
             <translation>无 TCP 监听、无嵌入式浏览器、无 Rust 运行时；所有 IPC 均通过本地 Unix 域套接字通信。</translation>
         </message>
         <message>
-            <source>Shared v3.1 Daylight Slate and Obsidian Navy tokens keep all panes on one cool colour temperature.</source>
-            <translation>共享的 v3.1 Daylight Slate 与 Obsidian Navy 令牌让所有面板保持统一的冷色调。</translation>
+            <source>Choose a light or dark workspace theme. Both keep every pane on the same cool colour temperature.</source>
+            <translation>选择浅色或深色工作区主题，两个主题都让所有面板保持统一的冷色调。</translation>
         </message>
         <message>
             <source>Light</source>
@@ -680,10 +680,6 @@
         <message>
             <source>Obsidian Navy · low-glare dark workspace</source>
             <translation>Obsidian Navy · 低眩光深色工作区</translation>
-        </message>
-        <message>
-            <source>Active token palette</source>
-            <translation>当前色板</translation>
         </message>
         <message>
             <source>CLI Drivers &amp; Doctor</source>

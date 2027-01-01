@@ -662,8 +662,8 @@
             <translation>No TCP listener, no embedded web view, no Rust runtime; all IPC stays on the local Unix domain socket.</translation>
         </message>
         <message>
-            <source>Shared v3.1 Daylight Slate and Obsidian Navy tokens keep all panes on one cool colour temperature.</source>
-            <translation>Shared v3.1 Daylight Slate and Obsidian Navy tokens keep all panes on one cool colour temperature.</translation>
+            <source>Choose a light or dark workspace theme. Both keep every pane on the same cool colour temperature.</source>
+            <translation>Choose a light or dark workspace theme. Both keep every pane on the same cool colour temperature.</translation>
         </message>
         <message>
             <source>Light</source>
@@ -680,10 +680,6 @@
         <message>
             <source>Obsidian Navy · low-glare dark workspace</source>
             <translation>Obsidian Navy · low-glare dark workspace</translation>
-        </message>
-        <message>
-            <source>Active token palette</source>
-            <translation>Active token palette</translation>
         </message>
         <message>
             <source>CLI Drivers &amp; Doctor</source>

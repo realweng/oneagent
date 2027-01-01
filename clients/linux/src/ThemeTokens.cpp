@@ -36,7 +36,7 @@ QVariantMap ThemeTokens::lightTokens() {
     t.insert(QStringLiteral("dangerSoft"), QStringLiteral("#1ADC2626"));
     t.insert(QStringLiteral("textPrimary"), QStringLiteral("#0F172A"));
     t.insert(QStringLiteral("textSecondary"), QStringLiteral("#334155"));
-    t.insert(QStringLiteral("textMuted"), QStringLiteral("#64748B"));
+    t.insert(QStringLiteral("textMuted"), QStringLiteral("#5B6B82"));
     t.insert(QStringLiteral("terminalBg"), QStringLiteral("#F8FAFC"));
     t.insert(QStringLiteral("terminalFg"), QStringLiteral("#0F172A"));
     t.insert(QStringLiteral("onAccent"), QStringLiteral("#FFFFFF"));

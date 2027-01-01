@@ -53,9 +53,8 @@ Rectangle {
         if (!approval) {
             return false
         }
-        var text = ((approval.tool_name || "") + " " + (approval.command || "")).toLowerCase()
-        return text.indexOf("ssh") >= 0 || text.indexOf("remote") >= 0
-            || text.indexOf("mcp") >= 0 && text.indexOf("ssh") >= 0
+        var tool = (approval.tool_name || "").toLowerCase()
+        return tool.indexOf("ssh.") === 0
     }
 
     function isHighRisk(approval) {

@@ -503,9 +503,9 @@ void AppController::replayThread(const QString &threadId) {
                 const QString turnId = record.value(QStringLiteral("turn_id")).toString();
                 const QJsonObject payload = record.value(QStringLiteral("payload")).toObject();
                 if (kind == QLatin1String("turn.delta")) {
-                    const QString text = payload.value(QStringLiteral("text")).toString();
-                    const QString thought = payload.value(QStringLiteral("thought")).toString();
-                    if (text.isEmpty() && thought.isEmpty()) {
+                    const QString delta = payload.value(QStringLiteral("text")).toString();
+                    const bool isThought = payload.value(QStringLiteral("thought")).toBool();
+                    if (delta.isEmpty()) {
                         continue;
                     }
                     const QString id = QStringLiteral("stream_") + turnId;
@@ -522,13 +522,12 @@ void AppController::replayThread(const QString &threadId) {
                         idx = replayed.size() - 1;
                     }
                     QVariantMap msg = replayed.at(idx).toMap();
-                    if (!text.isEmpty()) {
-                        msg.insert(QStringLiteral("text"),
-                                   msg.value(QStringLiteral("text")).toString() + text);
-                    }
-                    if (!thought.isEmpty()) {
+                    if (isThought) {
                         msg.insert(QStringLiteral("thought"),
-                                   msg.value(QStringLiteral("thought")).toString() + thought);
+                                   msg.value(QStringLiteral("thought")).toString() + delta);
+                    } else {
+                        msg.insert(QStringLiteral("text"),
+                                   msg.value(QStringLiteral("text")).toString() + delta);
                     }
                     replayed[idx] = msg;
                 } else if (kind == QLatin1String("tool.update")) {
@@ -551,14 +550,18 @@ void AppController::replayThread(const QString &threadId) {
                     } else {
                         replayed.append(tool);
                     }
-                } else if (kind == QLatin1String("turn.started")) {
-                    QVariantMap msg;
-                    msg.insert(QStringLiteral("id"), QStringLiteral("user_") + turnId);
-                    msg.insert(QStringLiteral("kind"), QStringLiteral("user"));
-                    msg.insert(QStringLiteral("text"),
-                               payload.value(QStringLiteral("prompt")).toString());
-                    msg.insert(QStringLiteral("time"), QString());
-                    if (!msg.value(QStringLiteral("text")).toString().isEmpty()) {
+                } else if (kind == QLatin1String("user_message")) {
+                    const QString text = payload.value(QStringLiteral("text")).toString();
+                    if (text.isEmpty()) {
+                        continue;
+                    }
+                    const QString id = QStringLiteral("user_") + turnId;
+                    if (findTimelineIndex(replayed, id) < 0) {
+                        QVariantMap msg;
+                        msg.insert(QStringLiteral("id"), id);
+                        msg.insert(QStringLiteral("kind"), QStringLiteral("user"));
+                        msg.insert(QStringLiteral("text"), text);
+                        msg.insert(QStringLiteral("time"), QString());
                         replayed.append(msg);
                     }
                 }
@@ -835,9 +838,7 @@ void AppController::issueLease(const QString &threadId, const QString &scope, in
     }
     QString normalizedScope = scope == QLatin1String("write") ? QStringLiteral("write")
                                                               : QStringLiteral("read");
-    if (ttlSeconds <= 0) {
-        ttlSeconds = 900;
-    }
+    ttlSeconds = qBound(30, ttlSeconds <= 0 ? 900 : ttlSeconds, 86400);
     QJsonObject params;
     params.insert(QStringLiteral("thread_id"), threadId.trimmed());
     params.insert(QStringLiteral("scope"), normalizedScope);
@@ -859,7 +860,7 @@ void AppController::issueLease(const QString &threadId, const QString &scope, in
             QVariantMap lease;
             lease.insert(QStringLiteral("id"), leaseId);
             lease.insert(QStringLiteral("token_masked"),
-                         token.left(12) + QStringLiteral("…"));
+                         token.left(4) + QStringLiteral("…") + token.right(4));
             lease.insert(QStringLiteral("thread_id"),
                          obj.value(QStringLiteral("thread_id")).toString());
             lease.insert(QStringLiteral("scope"),
@@ -978,8 +979,10 @@ void AppController::resolveApproval(const QString &approvalId, bool allow) {
     }
     QJsonObject params;
     params.insert(QStringLiteral("approval_id"), approvalId);
-    params.insert(QStringLiteral("decision"), allow ? QStringLiteral("approved")
-                                                     : QStringLiteral("denied"));
+    params.insert(QStringLiteral("allow"), allow);
+    params.insert(QStringLiteral("actor"), QStringLiteral("linux-desktop"));
+    params.insert(QStringLiteral("reason"), allow ? QStringLiteral("approved in desktop UI")
+                                                  : QStringLiteral("denied in desktop UI"));
     m_client->call(
         QStringLiteral("approval.resolve"), params,
         [this, approvalId](const QJsonValue &, const IpcError &error) {
@@ -1002,6 +1005,8 @@ void AppController::refreshDiff() {
         if (!m_diffText.isEmpty() || !m_diffSummary.isEmpty()) {
             m_diffText.clear();
             m_diffSummary.clear();
+            m_diffAdded = 0;
+            m_diffRemoved = 0;
             Q_EMIT diffChanged();
         }
         return;
@@ -1021,9 +1026,9 @@ void AppController::refreshDiff() {
             }
             const QJsonObject obj = result.toObject();
             m_diffText = obj.value(QStringLiteral("patch")).toString();
-            const int added = obj.value(QStringLiteral("added")).toInt(0);
-            const int removed = obj.value(QStringLiteral("removed")).toInt(0);
-            m_diffSummary = tr("%1 added · %2 removed").arg(added).arg(removed);
+            m_diffAdded = obj.value(QStringLiteral("added")).toInt(0);
+            m_diffRemoved = obj.value(QStringLiteral("removed")).toInt(0);
+            m_diffSummary = tr("%1 added · %2 removed").arg(m_diffAdded).arg(m_diffRemoved);
             Q_EMIT diffChanged();
         });
 }
@@ -1129,8 +1134,22 @@ void AppController::setLanguage(const QString &languageCode) {
     applyLanguage();
     QSettings settings(QStringLiteral("OneAgent"), QStringLiteral("OneAgentLinux"));
     settings.setValue(QStringLiteral("ui/language"), m_language);
+    if (!m_diffSummary.isEmpty() || !m_diffText.isEmpty()) {
+        m_diffSummary = tr("%1 added · %2 removed").arg(m_diffAdded).arg(m_diffRemoved);
+        Q_EMIT diffChanged();
+    }
+    if (!m_errorBanner.isEmpty()) {
+        m_errorBanner.clear();
+        Q_EMIT errorBannerChanged();
+    }
+    if (!m_worktreeError.isEmpty() || !m_worktreeNotice.isEmpty()) {
+        m_worktreeError.clear();
+        m_worktreeNotice.clear();
+        Q_EMIT worktreesChanged();
+    }
     Q_EMIT languageChanged();
     Q_EMIT statusMessageChanged();
+    Q_EMIT activeThreadIdChanged();
 }
 
 void AppController::setDebugEnabled(bool enabled) {
@@ -1291,12 +1310,9 @@ void AppController::onEventReceived(const QJsonObject &event) {
         const QString tid = data.value(QStringLiteral("thread_id")).toString(threadId);
         const QString turnId = data.value(QStringLiteral("turn_id")).toString();
         const QString text = data.value(QStringLiteral("text")).toString();
-        const QString thought = data.value(QStringLiteral("thought")).toString();
-        if (!thought.isEmpty()) {
-            appendDelta(tid, turnId, thought, true);
-        }
+        const bool isThought = data.value(QStringLiteral("thought")).toBool();
         if (!text.isEmpty()) {
-            appendDelta(tid, turnId, text, false);
+            appendDelta(tid, turnId, text, isThought);
         }
     } else if (eventName == QLatin1String("tool.update")) {
         const QString tid = data.value(QStringLiteral("thread_id")).toString(threadId);
