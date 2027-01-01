@@ -8,7 +8,6 @@
   <data name="ApprovalApproveButton.Content" xml:space="preserve"><value>批准</value></data>
   <data name="ApprovalDenyButton.Content" xml:space="preserve"><value>拒绝</value></data>
   <data name="ApprovalRequiredTitle.Text" xml:space="preserve"><value>需要审批</value></data>
-  <data name="BrandMarkText.Text" xml:space="preserve"><value>OA</value></data>
   <data name="BrandName.Text" xml:space="preserve"><value>OneAgent</value></data>
   <data name="ClientDiagnosticsTitle.Text" xml:space="preserve"><value>客户端诊断</value></data>
   <data name="ComposerHint.Text" xml:space="preserve"><value>Ctrl+Enter 发送 · 受审批保护的工具会暂停等待确认</value></data>

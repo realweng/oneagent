@@ -82,6 +82,7 @@
    - 用户气泡、工具执行时间线、Assistant 正文与代码块全部共享同一左边缘基准线，视觉扫视路径笔直不跳动。
 5. **单一品牌锚点（Single Brand Anchor）**：
    - 品牌图标 + `OneAgent` 字标全窗只出现 **一次**，固定在 `44pt` 顶栏左上角（macOS 在交通灯右侧，Windows 在标题栏左侧，Linux 在顶栏左侧）。
+   - 三端顶栏品牌图标统一使用品牌套件 `docs/designs/brand/kit/png/app-icon-128.png`（或对应矢量 mark）；禁止用 `OA` 文本方块或通用 Material 图标占位。
    - 侧边栏（Workbench 主壳）**不再重复** logo / `OneAgent` / `Local Workbench` 副标题块，直接从主导航（Projects / Threads / Approval Inbox）开始；设置页左栏仅保留页面标题 `Settings & Diagnostics` 与版本文本，不重复品牌标记。macOS / Windows / Linux / HarmonyOS 四端统一遵守。
    - 空态插画 / 对话头像复用产品图标或 `OA` 字母组合属于功能性头像，不视为第二处品牌锚点。
    - 窗口标题统一模板：`OneAgent — Workbench`（`zh-CN`：`OneAgent — 工作台`）。

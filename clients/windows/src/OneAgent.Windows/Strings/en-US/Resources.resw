@@ -8,7 +8,6 @@
   <data name="ApprovalApproveButton.Content" xml:space="preserve"><value>Approve</value></data>
   <data name="ApprovalDenyButton.Content" xml:space="preserve"><value>Deny</value></data>
   <data name="ApprovalRequiredTitle.Text" xml:space="preserve"><value>Approval required</value></data>
-  <data name="BrandMarkText.Text" xml:space="preserve"><value>OA</value></data>
   <data name="BrandName.Text" xml:space="preserve"><value>OneAgent</value></data>
   <data name="ClientDiagnosticsTitle.Text" xml:space="preserve"><value>Client diagnostics</value></data>
   <data name="ComposerHint.Text" xml:space="preserve"><value>Ctrl+Enter sends · Approval-gated tools pause for review</value></data>
