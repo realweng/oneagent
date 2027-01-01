@@ -18,6 +18,7 @@
 >    - `internal/transport/ipc_server.go` 的 `RPCErrorObj` 携带稳定、语言无关的 `error_code` 字段（`ERR_UNAUTHENTICATED`、`ERR_APPROVAL_EXPIRED`、`ERR_APPROVAL_NOT_FOUND`、`ERR_APPROVAL_FINALIZED`、`ERR_PATH_ESCAPE`、`ERR_SYMLINK_BLOCKED`、`ERR_NON_TTY_BLOCKED`、`ERR_LEASE_INVALID`、`ERR_LEASE_REVOKED`、`ERR_LEASE_EXPIRED` 等）；Go 内核保持语言无关，仅保留英文 `message` 供 CLI 与日志回退。
 >    - 各原生客户端默认跟随系统语言（首期完整支持 `zh-CN` 与 `en-US`），通过 `settings.get` / `settings.set` 持久化语言偏好，并依据 `error_code` 映射本地化错误提示。
 > 5. **全链路 Debug 性能追踪与跨平台日志规范**：新增独立章节 [全链路 Debug 性能追踪与跨平台日志规范（Observability & Tracing Contract）](#全链路-debug-性能追踪与跨平台日志规范observability--tracing-contract)，约定 `ONEAGENT_DEBUG=1` / `--debug` 零开销开关、四端统一 JSONL Schema、跨进程 `trace_id` 透传、脱敏红线与各 OS 原生 Profiler 探针映射。
+> 6. **共享 Go 升级更新模块（GitHub Releases）**：三端客户端共用 `internal/update`（纯 Go 标准库），通过控制面 RPC `update.status`、`update.check`、`update.download`、`update.cancel`、`update.install` 与事件 `events.push`（`"update.state"`）交互，`daemon.status.capabilities` 增加 `"update"`。错误码包括 `ERR_UPDATE_CHECK_FAILED`、`ERR_UPDATE_NO_ASSET`、`ERR_UPDATE_NO_CHECKSUM`、`ERR_UPDATE_NOT_CHECKED`、`ERR_UPDATE_NOT_AVAILABLE`、`ERR_UPDATE_DOWNLOAD_FAILED`、`ERR_UPDATE_CHECKSUM_MISMATCH`、`ERR_UPDATE_BUSY`、`ERR_UPDATE_NOT_STAGED`、`ERR_UPDATE_UNSUPPORTED`、`ERR_UPDATE_INSTALL_FAILED`（用户取消复用 `ERR_CANCELLED`）。v1 仅做 HTTPS + `SHA256SUMS.txt` 校验并固定返回 `publisher_verified=false`；发布流程禁止 `--clobber`，已存在的 Release 一律 fail closed，要求发布新 tag。详见 [docs/designs/update-module.md](update-module.md)。
 
 ## Overview
 
@@ -590,7 +591,7 @@ CREATE TABLE settings (
     *   审批与派发：`ListApprovals`、`ResolveApproval`、`DispatchTask`、`GetTaskStatus`
     *   驱动与 MCP：`ListDrivers`、`SaveCustomDriver`、`RunDriverDoctor`、`ListMcpServers`、`SaveMcpServer`、`DeleteMcpServer`
     *   Token、诊断与设置：`IssueMcpToken`、`RevokeMcpToken`、`GetSettings`、`UpdateSettings`、`GetDiagnostics`、`SubscribeInspect`、`ImportLegacyState`
-*   **控制面 JSON-RPC（原生壳 / CLI ↔ `oneagent daemon`）**：`auth.hello(ipc_boot_token)`、`ws.mint_session(client_instance_id)`、`path.validate_open(thread_id, path)`、`quick.submit_prompt(prompt, attachment_paths, driver_id, workspace_path)`、`legacy.import_state(payload)`、`mcp.tool_call(mcp_lease_token, tool, args)`、`approval.resolve(approval_id, decision, resolved_by)`、`token.issue(...)`、`token.revoke(token_id)`、`inspect.subscribe(filter)`、`daemon.shutdown()`。
+*   **控制面 JSON-RPC（原生壳 / CLI ↔ `oneagent daemon`）**：`auth.hello(ipc_boot_token)`、`path.validate_open(thread_id, path)`、`quick.submit_prompt(prompt, attachment_paths, driver_id, workspace_path)`、`legacy.import_state(payload)`、`mcp.tool_call(mcp_lease_token, tool, args)`、`approval.resolve(approval_id, decision, resolved_by)`、`token.issue(...)`、`token.revoke(token_id)`、`inspect.subscribe(filter)`、`update.status` / `update.check` / `update.download` / `update.cancel` / `update.install`、`daemon.shutdown()`（v3.1 已移除 `ws.mint_session` 与本地回环桥）。
 
 ### Target Files to Create/Modify (V1a)
 

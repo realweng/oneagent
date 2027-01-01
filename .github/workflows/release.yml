@@ -11,13 +11,13 @@ on:
         required: true
         type: string
       publish:
-        description: 'Create or update the GitHub Release after all builds pass'
+        description: 'Create the GitHub Release after all builds pass (fails if it already exists)'
         required: true
         type: boolean
         default: true
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-${{ inputs.tag || github.ref_name }}
@@ -34,6 +34,7 @@ jobs:
     outputs:
       tag: ${{ steps.meta.outputs.tag }}
       version: ${{ steps.meta.outputs.version }}
+      prerelease: ${{ steps.meta.outputs.prerelease }}
     steps:
       - name: Checkout release tag
         uses: actions/checkout@v4
@@ -48,8 +49,10 @@ jobs:
         run: |
           set -euo pipefail
           tag="$TAG_INPUT"
-          if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-.+][0-9A-Za-z0-9.-]+)?$ ]]; then
-            echo "::error::Release tag must match v<major>.<minor>.<patch> (got: $tag)"
+          # Strict SemVer 2.0 with a leading "v", matching internal/update.ParseTag.
+          semver_re='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-((0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(\.(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*))?(\+([0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*))?$'
+          if (( ${#tag} > 128 )) || [[ ! "$tag" =~ $semver_re ]]; then
+            echo "::error::Release tag must be strict SemVer 2.0 v<major>.<minor>.<patch>[-prerelease][+build] (got: $tag)"
             exit 1
           fi
           git fetch --tags --force origin >/dev/null 2>&1 || true
@@ -57,8 +60,14 @@ jobs:
             echo "::error::Tag $tag does not exist; create and push it first."
             exit 1
           }
+          version="${tag#v}"
+          prerelease=false
+          if [[ "${version%%+*}" == *-* ]]; then
+            prerelease=true
+          fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
 
   linux:
     name: Linux ${{ matrix.arch }} (deb + rpm)
@@ -160,7 +169,7 @@ jobs:
           export LD_LIBRARY_PATH="$QT_ROOT/lib:$QTERMWIDGET_PREFIX/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
           # deb/rpm versions use '~' for pre-release ordering (hyphen is not
           # accepted in RPM Version fields).
-          LINUX_VERSION="${RELEASE_VERSION//-/\~}"
+          LINUX_VERSION="${RELEASE_VERSION//-/~}"
           bash clients/linux/scripts/build_packages.sh \
             --format deb,rpm \
             --arch "${{ matrix.arch }}" \
@@ -308,6 +317,8 @@ jobs:
       }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    permissions:
+      contents: write
     steps:
       - name: Download all build artifacts
         uses: actions/download-artifact@v4
@@ -325,22 +336,25 @@ jobs:
           cat SHA256SUMS.txt
           sha256sum -c SHA256SUMS.txt
 
-      - name: Create or update GitHub Release
+      - name: Create GitHub Release (immutable; fail closed if it exists)
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ needs.prepare.outputs.tag }}
           VERSION: ${{ needs.prepare.outputs.version }}
+          PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
         run: |
           set -euo pipefail
           shopt -s nullglob
           assets=(release-assets/*)
           test "${#assets[@]}" -gt 0
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "${assets[@]}" --clobber
-          else
-            gh release create "$TAG" "${assets[@]}" \
-              --title "OneAgent ${VERSION}" \
-              --generate-notes \
-              --verify-tag
+            echo "::error::GitHub Release for $TAG already exists. Published releases are immutable; bump the version, push a new tag, and publish that new tag instead of overwriting assets." >&2
+            exit 1
           fi
+          notes='> **Trust notice:** release artifacts are unsigned or ad-hoc/self-signed. The v1 in-app updater verifies HTTPS SHA-256 checksums against `SHA256SUMS.txt` only (`publisher_verified=false`); no publisher signature is verified. Install only from this official repository.'
+          args=(--title "OneAgent ${VERSION}" --generate-notes --notes "$notes" --verify-tag)
+          if [[ "$PRERELEASE" == "true" ]]; then
+            args+=(--prerelease)
+          fi
+          gh release create "$TAG" "${assets[@]}" "${args[@]}"

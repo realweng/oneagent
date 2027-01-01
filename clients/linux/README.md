@@ -25,6 +25,7 @@ listener, and talks directly to the Go daemon over the local Unix-domain socket
   - structured JSONL at `<dataDir>/logs/linux-debug.jsonl` with `trace_id`, `dur_ms`,
     `bytes_in`, `bytes_out`, `err_code`, plus process RSS from `/proc/self/statm`
   - zero hot-path logging/file overhead when disabled; tokens are never logged.
+- Settings update card (`SettingsSheet.qml` / `AppController`) backed by the shared Go update RPCs (`update.status/check/download/cancel/install`) and `update.state` events: stable-channel update check (the daemon RPC supports an opt-in pre-release channel, not exposed in v1 UI), download progress, checksum-verified install hand-off via `xdg-open` with a manual `sudo apt install` / `sudo dnf install` hint when needed, localized error codes, and an explicit `publisher_verified=false` (checksum-only, unsigned artifacts) warning. In-app updates do not run `sudo` or invoke package managers.
 - Dynamic Qt 6 linking and LGPL v3 / QTermWidget notices (see `NOTICE.md`).
 
 ## Build prerequisites (Linux)
@@ -157,6 +158,15 @@ QTermWidget 2.4.0 (amd64):
 5. `arm64` package builds and the GitHub Actions Qt 6.8.3 toolchain path are
    covered by `.github/workflows/release.yml` and remain to be validated by the
    first workflow run.
+6. Update-module verification: a clean rebuild of the Qt client with Qt 6.8.2
+   and QTermWidget in the `debian:trixie-slim` devbox container, followed by an
+   Xvfb smoke run against the latest Go daemon, verified the Settings update
+   card in English (idle → checking → localized error `Failed to check for
+   updates.` when GitHub is unreachable; logs show `update.status` and
+   `update.check` RPCs; screenshot inspected). The round 3 rebuild/smoke with
+   version `0.2.0-rc.1` again showed the online daemon and preserved the error
+   after the follow-up status refresh. Static checks also verify the
+   error/notice texts render as plain text.
 
 Remaining functional validation on a Linux desktop session: Light/Dark theme
 switching, `zh_CN`/`en_US` switching, UDS streaming, approvals, git diff, and
