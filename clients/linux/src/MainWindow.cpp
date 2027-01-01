@@ -125,10 +125,8 @@ void MainWindow::onLanguageChanged() {
     if (m_terminal) {
         m_terminal->retranslateUi();
     }
-    if (m_quickWidget) {
-        if (m_quickWidget->engine()) {
-            m_quickWidget->engine()->clearComponentCache();
-        }
-        loadQml();
-    }
+    // QML bindings that call qsTr() are re-evaluated automatically when the translator
+    // changes (QEvent::LanguageChange). Do not reload Main.qml from here: setSource()
+    // destroys the existing QML tree synchronously while the clicked handler that
+    // triggered the language switch is still on the stack.
 }

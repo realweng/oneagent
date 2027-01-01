@@ -250,6 +250,22 @@ if command -v find >/dev/null 2>&1 && command -v ldd >/dev/null 2>&1; then
     done
 fi
 
+# Bundle QTermWidget color schemes (the client registers this directory at runtime).
+QTERMWIDGET_SCHEMES_DIR="${QTERMWIDGET_SCHEMES_DIR:-}"
+if [ -z "$QTERMWIDGET_SCHEMES_DIR" ] && command -v pkg-config >/dev/null 2>&1; then
+    QTERMWIDGET_SCHEMES_DIR="$(pkg-config --variable=prefix qtermwidget6 2>/dev/null || true)/share/qtermwidget6/color-schemes"
+fi
+for scheme_candidate in "$QTERMWIDGET_SCHEMES_DIR" \
+    /usr/local/share/qtermwidget6/color-schemes \
+    /usr/share/qtermwidget6/color-schemes; do
+    if [ -n "$scheme_candidate" ] && [ -d "$scheme_candidate" ]; then
+        mkdir -p "$APPDIR/usr/share/qtermwidget6/color-schemes"
+        cp -L "$scheme_candidate/"*.colorscheme "$APPDIR/usr/share/qtermwidget6/color-schemes/" 2>/dev/null || true
+        log "Bundled QTermWidget color schemes from $scheme_candidate"
+        break
+    fi
+done
+
 # --- 6. AppRun launcher -------------------------------------------------------------------
 cat > "$APPDIR/AppRun" <<'EOF'
 #!/bin/sh

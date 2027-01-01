@@ -16,6 +16,8 @@
 #include "Diagnostics.h"
 #include "ThemeTokens.h"
 
+#include <QCoreApplication>
+#include <QDir>
 #include <QEvent>
 #include <QFileInfo>
 #include <QFontDatabase>
@@ -74,6 +76,17 @@ TerminalPanel::TerminalPanel(QWidget *parent) : QWidget(parent) {
     root->addWidget(m_terminal, 1);
 
     connect(m_closeButton, &QToolButton::clicked, this, &TerminalPanel::closeRequested);
+
+    // QTermWidget ships its color schemes as data files next to the library prefix. In the
+    // AppImage they live under usr/share/qtermwidget6/color-schemes; register the bundled
+    // directory before the first setColorScheme() call so Light/Dark themes apply.
+    const QString bundledSchemes =
+        QDir(QCoreApplication::applicationDirPath() +
+             QStringLiteral("/../share/qtermwidget6/color-schemes")).absolutePath();
+    if (QFileInfo::exists(bundledSchemes + QStringLiteral("/DarkPastels.colorscheme"))) {
+        QTermWidget::addCustomColorSchemeDir(bundledSchemes);
+    }
+
     retranslateUi();
     applyTheme(true);
 }
