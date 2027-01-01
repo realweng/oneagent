@@ -1,6 +1,7 @@
 using System.Globalization;
-using Windows.ApplicationModel.Resources;
+using Microsoft.Windows.ApplicationModel.Resources;
 using Windows.Globalization;
+using ResourceLoader = Windows.ApplicationModel.Resources.ResourceLoader;
 
 namespace OneAgent.Windows.Services;
 
@@ -10,10 +11,50 @@ namespace OneAgent.Windows.Services;
 /// </summary>
 public static class Localization
 {
-    private static ResourceLoader _loader = ResourceLoader.GetForViewIndependentUse();
+    private static ResourceLoader? _loader = SafeGetLoader();
+    private static ResourceManager? _manager = SafeGetManager();
+    private static ResourceContext? _context = _manager != null ? SafeCreateContext(_manager, "en-US") : null;
     private static string _language = "en-US";
 
     public static string Language => _language;
+
+    private static ResourceLoader? SafeGetLoader()
+    {
+        try
+        {
+            return ResourceLoader.GetForViewIndependentUse();
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static ResourceManager? SafeGetManager()
+    {
+        try
+        {
+            return new ResourceManager();
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static ResourceContext? SafeCreateContext(ResourceManager manager, string language)
+    {
+        try
+        {
+            var context = manager.CreateResourceContext();
+            context.QualifierValues["Language"] = language;
+            return context;
+        }
+        catch
+        {
+            return null;
+        }
+    }
 
     public static string NormalizeLanguage(string? language)
     {
@@ -28,6 +69,19 @@ public static class Localization
     {
         try
         {
+            // Windows App SDK MRT Core exposes the effective language list for unpackaged apps.
+            var first = Microsoft.Windows.Globalization.ApplicationLanguages.Languages?.FirstOrDefault();
+            if (!string.IsNullOrEmpty(first))
+            {
+                return NormalizeLanguage(first);
+            }
+        }
+        catch
+        {
+            // Fall back to the WinRT language list below.
+        }
+        try
+        {
             var first = ApplicationLanguages.Languages.FirstOrDefault();
             return NormalizeLanguage(first);
         }
@@ -40,22 +94,72 @@ public static class Localization
     public static void SetLanguage(string? language)
     {
         _language = NormalizeLanguage(language);
+        var overriding = false;
         try
         {
-            ApplicationLanguages.PrimaryLanguageOverride = _language;
+            // Unpackaged WinUI 3 apps ignore Windows.Globalization.ApplicationLanguages.PrimaryLanguageOverride;
+            // the MRT Core equivalent applies to XAML x:Uid lookups and ResourceManager contexts.
+            Microsoft.Windows.Globalization.ApplicationLanguages.PrimaryLanguageOverride = _language;
+            overriding = true;
         }
         catch
         {
-            // Unpackaged runtimes may not allow overriding the language list; resource fallback still applies.
+            // Older Windows App SDK versions may lack the MRT Core override; try the WinRT one.
         }
-        _loader = ResourceLoader.GetForViewIndependentUse();
+        if (!overriding)
+        {
+            try
+            {
+                ApplicationLanguages.PrimaryLanguageOverride = _language;
+            }
+            catch
+            {
+                // Unpackaged runtimes may not allow overriding the language list; resource fallback still applies.
+            }
+        }
+        try
+        {
+            _loader = ResourceLoader.GetForViewIndependentUse();
+        }
+        catch
+        {
+            // ResourceLoader fallback stays on the previous instance.
+        }
+        if (_manager != null)
+        {
+            var context = SafeCreateContext(_manager, _language);
+            if (context != null)
+            {
+                _context = context;
+            }
+        }
     }
 
     public static string Get(string key)
     {
+        if (_manager != null && _context != null)
+        {
+            try
+            {
+                var candidate = _manager.MainResourceMap.TryGetValue("Resources/" + key, _context);
+                if (candidate != null)
+                {
+                    var value = candidate.ValueAsString;
+                    if (!string.IsNullOrEmpty(value))
+                    {
+                        return value;
+                    }
+                }
+                return key;
+            }
+            catch
+            {
+                // Fall through to the legacy ResourceLoader below.
+            }
+        }
         try
         {
-            var value = _loader.GetString(key);
+            var value = _loader?.GetString(key);
             if (!string.IsNullOrEmpty(value))
             {
                 return value;
