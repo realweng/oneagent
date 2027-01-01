@@ -8,7 +8,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -16,73 +15,22 @@ import (
 	"oneagent/internal/adapters/codex"
 )
 
+// writeFakeCodex returns the path of a cross-platform fake Codex CLI: the test
+// binary itself, re-executed as the fake `codex app-server` process (see
+// TestMain in fakecli_test.go). No shebang script or Python runtime is
+// required, so the adapter's real exec.Command path is exercised on Windows as
+// well as Unix.
 func writeFakeCodex(t *testing.T) (string, string) {
 	t.Helper()
-	if runtime.GOOS == "windows" {
-		t.Skip("POSIX shebang fake CLI fixture; adapter execution is covered on Unix hosts")
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatalf("resolve test executable: %v", err)
 	}
+	t.Setenv("ONEAGENT_FAKE_CODEX_CLI", "1")
+	t.Setenv("ONEAGENT_FAKE_CODEX_MODE", "standard")
 	dir := t.TempDir()
 	outFile := filepath.Join(dir, "decisions.log")
-	script := filepath.Join(dir, "codex")
-	body := `#!/usr/bin/env python3
-import sys, json, os
-out = os.environ.get("FAKE_CODEX_OUT", "")
-def emit(o):
-    sys.stdout.write(json.dumps(o) + "\n")
-    sys.stdout.flush()
-
-def log(msg):
-    if out:
-        with open(out, "a") as f:
-            f.write(msg + "\n")
-
-for line in sys.stdin:
-    line = line.strip()
-    if not line:
-        continue
-    try:
-        msg = json.loads(line)
-    except Exception:
-        continue
-    method = msg.get("method")
-    mid = msg.get("id")
-    if method == "initialize":
-        emit({"jsonrpc": "2.0", "id": mid, "result": {"userAgent": "codex-fake/0.1"}})
-    elif method == "newConversation":
-        log("newConversation")
-        emit({"jsonrpc": "2.0", "id": mid, "result": {"conversationId": "conv_fake_1", "model": "fake-model"}})
-    elif method == "resumeConversation":
-        log("resumeConversation:" + str(msg.get("params", {}).get("conversationId", "")))
-        emit({"jsonrpc": "2.0", "id": mid, "result": {"conversationId": msg.get("params", {}).get("conversationId", "conv_fake_1")}})
-    elif method == "interruptConversation":
-        emit({"jsonrpc": "2.0", "id": mid, "result": {}})
-    elif method == "sendUserTurn":
-        conv = msg.get("params", {}).get("conversationId", "conv_fake_1")
-        emit({"jsonrpc": "2.0", "id": mid, "result": {"turnId": "turn_1"}})
-        emit({"jsonrpc": "2.0", "method": "codex/event", "params": {"conversationId": conv, "msg": {"type": "agent_message_delta", "delta": "Hel"}}})
-        emit({"jsonrpc": "2.0", "method": "codex/event", "params": {"conversationId": conv, "msg": {"type": "agent_message_delta", "delta": "lo"}}})
-        emit({"jsonrpc": "2.0", "id": 900, "method": "execCommandApproval", "params": {"conversationId": conv, "callId": "call_1", "command": ["bash", "-lc", "echo hi"], "cwd": "/tmp", "reason": "run command"}})
-        decision = "missing"
-        for l2 in sys.stdin:
-            l2 = l2.strip()
-            if not l2:
-                continue
-            try:
-                r = json.loads(l2)
-            except Exception:
-                continue
-            if r.get("id") == 900 and "result" in r:
-                decision = r["result"].get("decision", "unknown")
-                break
-        log(decision)
-        emit({"jsonrpc": "2.0", "method": "codex/event", "params": {"conversationId": conv, "msg": {"type": "exec_command_begin", "call_id": "call_1", "command": ["bash", "-lc", "echo hi"]}}})
-        emit({"jsonrpc": "2.0", "method": "codex/event", "params": {"conversationId": conv, "msg": {"type": "exec_command_end", "call_id": "call_1", "exit_code": 0}}})
-        emit({"jsonrpc": "2.0", "method": "codex/event", "params": {"conversationId": conv, "msg": {"type": "task_complete", "last_agent_message": "done"}}})
-`
-	if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
-		t.Fatalf("write fake codex: %v", err)
-	}
-	return script, outFile
+	return exe, outFile
 }
 
 func TestBuildArgs(t *testing.T) {
@@ -309,46 +257,18 @@ func TestCodexAdapterSessionLoadAndNewerNotificationShapes(t *testing.T) {
 	_ = inW.Close()
 }
 
+// writeFailingItemCodex returns the test binary re-executed in failing-item
+// fake Codex mode (see TestMain in fakecli_test.go).
 func writeFailingItemCodex(t *testing.T) string {
 	t.Helper()
-	if runtime.GOOS == "windows" {
-		t.Skip("POSIX shebang fake CLI fixture; adapter execution is covered on Unix hosts")
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatalf("resolve test executable: %v", err)
 	}
-	dir := t.TempDir()
-	script := filepath.Join(dir, "codex")
-	body := `#!/usr/bin/env python3
-import sys, json
-def emit(o):
-    sys.stdout.write(json.dumps(o) + "\n")
-    sys.stdout.flush()
-for line in sys.stdin:
-    line = line.strip()
-    if not line:
-        continue
-    try:
-        msg = json.loads(line)
-    except Exception:
-        continue
-    method = msg.get("method")
-    mid = msg.get("id")
-    if method == "initialize":
-        emit({"jsonrpc": "2.0", "id": mid, "result": {"userAgent": "codex-fake/0.2"}})
-    elif method == "newConversation":
-        emit({"jsonrpc": "2.0", "id": mid, "result": {"conversationId": "conv_fail_1"}})
-    elif method == "resumeConversation":
-        emit({"jsonrpc": "2.0", "id": mid, "result": {"conversationId": msg.get("params", {}).get("conversationId", "")}})
-    elif method == "sendUserTurn":
-        conv = msg.get("params", {}).get("conversationId", "conv_fail_1")
-        emit({"jsonrpc": "2.0", "id": mid, "result": {"turnId": "turn_fail"}})
-        emit({"jsonrpc": "2.0", "method": "item/completed", "params": {"conversationId": conv, "item": {"type": "agentMessage", "id": "msg_1", "text": "full answer"}}})
-        emit({"jsonrpc": "2.0", "method": "turn/completed", "params": {"conversationId": conv, "turn": {"status": "failed", "error": {"message": "boom failure"}}}})
-    elif method == "interruptConversation":
-        emit({"jsonrpc": "2.0", "id": mid, "result": {}})
-`
-	if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
-		t.Fatalf("write failing fake codex: %v", err)
-	}
-	return script
+	t.Setenv("ONEAGENT_FAKE_CODEX_CLI", "1")
+	t.Setenv("ONEAGENT_FAKE_CODEX_MODE", "failing-item")
+	t.Setenv("FAKE_CODEX_OUT", "")
+	return exe
 }
 
 func TestCodexAdapterPlaceholderSessionItemTextAndFailedTurn(t *testing.T) {

@@ -9,7 +9,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -83,58 +82,20 @@ func TestAdapterACPHandshakeAndSessionLoad(t *testing.T) {
 	}
 }
 
+// writeFakeClaude returns the path of a cross-platform fake Claude CLI: the test
+// binary itself, re-executed as the fake stream-json process (see TestMain in
+// fakecli_test.go). No shebang script or Python runtime is required, so the
+// adapter's real exec.Command path is exercised on Windows as well as Unix.
 func writeFakeClaude(t *testing.T) (string, string) {
 	t.Helper()
-	if runtime.GOOS == "windows" {
-		t.Skip("POSIX shebang fake CLI fixture; adapter execution is covered on Unix hosts")
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatalf("resolve test executable: %v", err)
 	}
+	t.Setenv("ONEAGENT_FAKE_CLAUDE_CLI", "1")
 	dir := t.TempDir()
 	outFile := filepath.Join(dir, "outcomes.log")
-	script := filepath.Join(dir, "claude")
-	body := `#!/usr/bin/env python3
-import sys, json, os
-out = os.environ.get("FAKE_CLAUDE_OUT", "")
-def emit(o):
-    sys.stdout.write(json.dumps(o) + "\n")
-    sys.stdout.flush()
-emit({"type": "system", "subtype": "init", "session_id": "claude-fake-sess-1"})
-for line in sys.stdin:
-    line = line.strip()
-    if not line:
-        continue
-    try:
-        msg = json.loads(line)
-    except Exception:
-        continue
-    if msg.get("type") != "user":
-        continue
-    emit({"type": "stream_event", "event": {"type": "content_block_delta", "delta": {"type": "text_delta", "text": "Hel"}}})
-    emit({"type": "stream_event", "event": {"type": "content_block_delta", "delta": {"type": "text_delta", "text": "lo"}}})
-    emit({"type": "stream_event", "event": {"type": "content_block_start", "content_block": {"type": "tool_use", "id": "toolu_1", "name": "Bash"}}})
-    emit({"type": "control_request", "request_id": "req_1", "request": {"subtype": "can_use_tool", "tool_name": "Bash", "input": {"command": "echo hi"}}})
-    allow = False
-    for l2 in sys.stdin:
-        l2 = l2.strip()
-        if not l2:
-            continue
-        try:
-            r = json.loads(l2)
-        except Exception:
-            continue
-        if r.get("type") == "control_response":
-            resp = r.get("response", {}).get("response", {})
-            allow = resp.get("behavior") == "allow"
-            break
-    if out:
-        with open(out, "a") as f:
-            f.write(("allow" if allow else "deny") + "\n")
-    emit({"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_1", "name": "Bash", "input": {"command": "echo hi"}}]}})
-    emit({"type": "result", "subtype": "success", "result": "done", "stop_reason": "end_turn", "session_id": "claude-fake-sess-1"})
-`
-	if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
-		t.Fatalf("write fake claude: %v", err)
-	}
-	return script, outFile
+	return exe, outFile
 }
 
 func TestAdapterStreamJSONTranslationAndPermissionBridge(t *testing.T) {

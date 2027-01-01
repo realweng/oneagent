@@ -16,6 +16,44 @@ import (
 	"oneagent/internal/orchestrator"
 )
 
+func sha256Hex(content string) string {
+	sum := sha256.Sum256([]byte(content))
+	return hex.EncodeToString(sum[:])
+}
+
+// loaderAdapterFile returns the on-disk adapter filename for driverID. Windows
+// validates hot-patch adapters by executable extension (.exe/.com/.bat/.cmd)
+// because mode bits do not carry ACL meaning there, so the fixture must use a
+// Windows executable name on that host.
+func loaderAdapterFile(driverID string) string {
+	if runtime.GOOS == "windows" {
+		return driverID + ".exe"
+	}
+	return driverID
+}
+
+func writeLoaderManifest(t *testing.T, root, driverID, file, shaHex string) string {
+	t.Helper()
+	mf := map[string]any{
+		"version": 1,
+		"adapters": map[string]any{
+			driverID: map[string]any{"file": file, "sha256": shaHex},
+		},
+	}
+	raw, err := json.Marshal(mf)
+	if err != nil {
+		t.Fatalf("marshal manifest: %v", err)
+	}
+	manifestPath := filepath.Join(root, "manifest.json")
+	if err := os.WriteFile(manifestPath, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(manifestPath, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return manifestPath
+}
+
 func writeLoaderFixture(t *testing.T, root, driverID, content string) (adapterPath string, shaHex string) {
 	t.Helper()
 	if err := os.MkdirAll(root, 0o700); err != nil {
@@ -24,152 +62,169 @@ func writeLoaderFixture(t *testing.T, root, driverID, content string) (adapterPa
 	if err := os.Chmod(root, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	adapterPath = filepath.Join(root, driverID)
+	file := loaderAdapterFile(driverID)
+	adapterPath = filepath.Join(root, file)
 	if err := os.WriteFile(adapterPath, []byte(content), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Chmod(adapterPath, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	sum := sha256.Sum256([]byte(content))
-	shaHex = hex.EncodeToString(sum[:])
-	mf := map[string]any{
-		"version": 1,
-		"adapters": map[string]any{
-			driverID: map[string]any{"file": driverID, "sha256": shaHex},
-		},
-	}
-	raw, _ := json.Marshal(mf)
-	manifestPath := filepath.Join(root, "manifest.json")
-	if err := os.WriteFile(manifestPath, raw, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Chmod(manifestPath, 0o600); err != nil {
-		t.Fatal(err)
-	}
+	shaHex = sha256Hex(content)
+	writeLoaderManifest(t, root, driverID, file, shaHex)
 	return adapterPath, shaHex
 }
 
+// TestAdapterLoaderHotpatchChecksumAndPermissions covers the portable adapter
+// loader guarantees on every platform: manifest pinning, checksum mismatch,
+// path traversal, invalid ids and malformed manifests all fail closed, while
+// missing/empty roots fall back to the built-in driver. POSIX-only mode-bit
+// assertions live in phaseb_unix_test.go; Windows-only executable extension
+// validation lives in phaseb_windows_test.go.
 func TestAdapterLoaderHotpatchChecksumAndPermissions(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("POSIX permission-bit and symlink semantics; covered on Unix hosts")
-	}
 	ctx := context.Background()
 
-	// No manifest => built-in fallback.
-	empty := t.TempDir()
-	if err := os.Chmod(empty, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	l := orchestrator.NewAdapterLoader(empty)
-	if spec, err := l.Resolve(ctx, "claude", "/tmp"); err != nil || spec != nil {
-		t.Fatalf("empty root Resolve = %+v, %v; want nil, nil", spec, err)
-	}
-
-	// Missing root is created 0700 and resolves to built-in fallback.
-	fresh := filepath.Join(t.TempDir(), "nested", "adapters")
-	lFresh := orchestrator.NewAdapterLoader(fresh)
-	if spec, err := lFresh.Resolve(ctx, "claude", "/tmp"); err != nil || spec != nil {
-		t.Fatalf("fresh root Resolve = %+v, %v; want nil, nil", spec, err)
-	}
-	if fi, err := os.Stat(fresh); err != nil || fi.Mode().Perm() != 0o700 {
-		t.Fatalf("fresh root perms = %v err=%v, want 0700", fi, err)
-	}
-
-	// Valid pinned hot-patch resolves to source=hotpatch.
-	root := t.TempDir()
-	adapterPath, sha := writeLoaderFixture(t, root, "claude", "#!/bin/sh\nexit 0\n")
-	loader := orchestrator.NewAdapterLoader(root)
-	spec, err := loader.Resolve(ctx, "claude", "/tmp")
-	if err != nil || spec == nil {
-		t.Fatalf("valid Resolve = %+v, %v", spec, err)
-	}
-	if spec.Source != "hotpatch" || spec.Command != adapterPath || !spec.SupportsPermissionInterception {
-		t.Fatalf("unexpected hotpatch spec: %+v", spec)
-	}
-	// Driver without an entry falls back to built-in.
-	if spec, err := loader.Resolve(ctx, "codex", "/tmp"); err != nil || spec != nil {
-		t.Fatalf("unlisted driver Resolve = %+v, %v; want nil, nil", spec, err)
-	}
-
-	// Tampered content fails closed with checksum mismatch.
-	if err := os.WriteFile(adapterPath, []byte("#!/bin/sh\necho evil\n"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := loader.Resolve(ctx, "claude", "/tmp"); !errors.Is(err, orchestrator.ErrAdapterChecksumMismatch) {
-		t.Fatalf("tampered Resolve err = %v, want ErrAdapterChecksumMismatch", err)
-	}
-	if _, err := os.Stat(adapterPath); err != nil {
-		t.Fatalf("adapter missing: %v", err)
-	}
-
-	// Restore correct content but loosen adapter permissions => fail closed.
-	if err := os.WriteFile(adapterPath, []byte("#!/bin/sh\nexit 0\n"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Chmod(adapterPath, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := loader.Resolve(ctx, "claude", "/tmp"); !errors.Is(err, orchestrator.ErrAdapterChecksumMismatch) {
-		t.Fatalf("loose adapter perms err = %v, want ErrAdapterChecksumMismatch", err)
-	}
-	_ = os.Chmod(adapterPath, 0o700)
-
-	// Manifest with group/world perms => fail closed.
-	mfPath := filepath.Join(root, "manifest.json")
-	_ = os.Chmod(mfPath, 0o644)
-	if _, err := loader.Resolve(ctx, "claude", "/tmp"); !errors.Is(err, orchestrator.ErrAdapterChecksumMismatch) {
-		t.Fatalf("loose manifest perms err = %v, want ErrAdapterChecksumMismatch", err)
-	}
-	_ = os.Chmod(mfPath, 0o600)
-
-	// Path traversal in manifest file field => fail closed.
-	bad, _ := json.Marshal(map[string]any{
-		"version":  1,
-		"adapters": map[string]any{"claude": map[string]any{"file": "../escape", "sha256": sha}},
+	t.Run("no manifest falls back to built-in", func(t *testing.T) {
+		empty := t.TempDir()
+		if err := os.Chmod(empty, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		l := orchestrator.NewAdapterLoader(empty)
+		if spec, err := l.Resolve(ctx, "claude", "/tmp"); err != nil || spec != nil {
+			t.Fatalf("empty root Resolve = %+v, %v; want nil, nil", spec, err)
+		}
 	})
-	_ = os.WriteFile(mfPath, bad, 0o600)
-	_ = os.Chmod(mfPath, 0o600)
-	if _, err := loader.Resolve(ctx, "claude", "/tmp"); !errors.Is(err, orchestrator.ErrAdapterChecksumMismatch) {
-		t.Fatalf("traversal err = %v, want ErrAdapterChecksumMismatch", err)
-	}
 
-	// Restore valid manifest, then test non-executable adapter, symlink swap, malformed manifest, and bad driver id.
-	good, _ := json.Marshal(map[string]any{
-		"version":  1,
-		"adapters": map[string]any{"claude": map[string]any{"file": "claude", "sha256": sha}},
+	t.Run("missing root is created and falls back to built-in", func(t *testing.T) {
+		fresh := filepath.Join(t.TempDir(), "nested", "adapters")
+		lFresh := orchestrator.NewAdapterLoader(fresh)
+		if spec, err := lFresh.Resolve(ctx, "claude", "/tmp"); err != nil || spec != nil {
+			t.Fatalf("fresh root Resolve = %+v, %v; want nil, nil", spec, err)
+		}
+		fi, err := os.Stat(fresh)
+		if err != nil {
+			t.Fatalf("fresh root not created: %v", err)
+		}
+		if !fi.IsDir() {
+			t.Fatalf("fresh root mode = %v, want directory", fi.Mode())
+		}
 	})
-	_ = os.WriteFile(mfPath, good, 0o600)
-	_ = os.Chmod(mfPath, 0o600)
-	if err := os.Chmod(adapterPath, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := loader.Resolve(ctx, "claude", "/tmp"); !errors.Is(err, orchestrator.ErrAdapterChecksumMismatch) {
-		t.Fatalf("non-executable adapter err = %v, want ErrAdapterChecksumMismatch", err)
-	}
-	_ = os.Chmod(adapterPath, 0o700)
-	realAdapter := filepath.Join(root, "real-claude")
-	if err := os.Rename(adapterPath, realAdapter); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink(realAdapter, adapterPath); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := loader.Resolve(ctx, "claude", "/tmp"); !errors.Is(err, orchestrator.ErrAdapterChecksumMismatch) {
-		t.Fatalf("symlink adapter err = %v, want ErrAdapterChecksumMismatch", err)
-	}
-	_ = os.Remove(adapterPath)
-	_ = os.Rename(realAdapter, adapterPath)
-	_ = os.WriteFile(mfPath, []byte("{malformed"), 0o600)
-	_ = os.Chmod(mfPath, 0o600)
-	if _, err := loader.Resolve(ctx, "claude", "/tmp"); !errors.Is(err, orchestrator.ErrAdapterChecksumMismatch) {
-		t.Fatalf("malformed manifest err = %v, want ErrAdapterChecksumMismatch", err)
-	}
-	_ = os.WriteFile(mfPath, good, 0o600)
-	_ = os.Chmod(mfPath, 0o600)
-	if _, err := loader.Resolve(ctx, "BadID!", "/tmp"); !errors.Is(err, orchestrator.ErrAdapterChecksumMismatch) {
-		t.Fatalf("invalid driver id err = %v, want ErrAdapterChecksumMismatch", err)
-	}
+
+	t.Run("valid pinned hotpatch resolves and unlisted driver falls back", func(t *testing.T) {
+		root := t.TempDir()
+		adapterPath, _ := writeLoaderFixture(t, root, "claude", "#!/bin/sh\nexit 0\n")
+		loader := orchestrator.NewAdapterLoader(root)
+		spec, err := loader.Resolve(ctx, "claude", "/tmp")
+		if err != nil || spec == nil {
+			t.Fatalf("valid Resolve = %+v, %v", spec, err)
+		}
+		if spec.Source != "hotpatch" || spec.Command != adapterPath || !spec.SupportsPermissionInterception {
+			t.Fatalf("unexpected hotpatch spec: %+v", spec)
+		}
+		// Driver without an entry falls back to built-in.
+		if spec, err := loader.Resolve(ctx, "codex", "/tmp"); err != nil || spec != nil {
+			t.Fatalf("unlisted driver Resolve = %+v, %v; want nil, nil", spec, err)
+		}
+	})
+
+	t.Run("tampered content fails closed with checksum mismatch", func(t *testing.T) {
+		root := t.TempDir()
+		adapterPath, _ := writeLoaderFixture(t, root, "claude", "#!/bin/sh\nexit 0\n")
+		loader := orchestrator.NewAdapterLoader(root)
+		if err := os.WriteFile(adapterPath, []byte("#!/bin/sh\necho evil\n"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := loader.Resolve(ctx, "claude", "/tmp"); !errors.Is(err, orchestrator.ErrAdapterChecksumMismatch) {
+			t.Fatalf("tampered Resolve err = %v, want ErrAdapterChecksumMismatch", err)
+		}
+		if _, err := os.Stat(adapterPath); err != nil {
+			t.Fatalf("adapter missing: %v", err)
+		}
+	})
+
+	t.Run("path traversal in manifest file fails closed", func(t *testing.T) {
+		root := t.TempDir()
+		_, sha := writeLoaderFixture(t, root, "claude", "#!/bin/sh\nexit 0\n")
+		loader := orchestrator.NewAdapterLoader(root)
+		bad, _ := json.Marshal(map[string]any{
+			"version":  1,
+			"adapters": map[string]any{"claude": map[string]any{"file": "../escape", "sha256": sha}},
+		})
+		mfPath := filepath.Join(root, "manifest.json")
+		if err := os.WriteFile(mfPath, bad, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(mfPath, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := loader.Resolve(ctx, "claude", "/tmp"); !errors.Is(err, orchestrator.ErrAdapterChecksumMismatch) {
+			t.Fatalf("traversal err = %v, want ErrAdapterChecksumMismatch", err)
+		}
+	})
+
+	t.Run("malformed manifest fails closed", func(t *testing.T) {
+		root := t.TempDir()
+		writeLoaderFixture(t, root, "claude", "#!/bin/sh\nexit 0\n")
+		loader := orchestrator.NewAdapterLoader(root)
+		mfPath := filepath.Join(root, "manifest.json")
+		if err := os.WriteFile(mfPath, []byte("{malformed"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(mfPath, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := loader.Resolve(ctx, "claude", "/tmp"); !errors.Is(err, orchestrator.ErrAdapterChecksumMismatch) {
+			t.Fatalf("malformed manifest err = %v, want ErrAdapterChecksumMismatch", err)
+		}
+	})
+
+	t.Run("invalid driver id fails closed", func(t *testing.T) {
+		root := t.TempDir()
+		_, sha := writeLoaderFixture(t, root, "claude", "#!/bin/sh\nexit 0\n")
+		writeLoaderManifest(t, root, "claude", loaderAdapterFile("claude"), sha)
+		loader := orchestrator.NewAdapterLoader(root)
+		if _, err := loader.Resolve(ctx, "BadID!", "/tmp"); !errors.Is(err, orchestrator.ErrAdapterChecksumMismatch) {
+			t.Fatalf("invalid driver id err = %v, want ErrAdapterChecksumMismatch", err)
+		}
+	})
+
+	t.Run("missing adapter file fails closed", func(t *testing.T) {
+		root := t.TempDir()
+		sha := sha256Hex("#!/bin/sh\nexit 0\n")
+		writeLoaderManifest(t, root, "claude", loaderAdapterFile("claude"), sha)
+		loader := orchestrator.NewAdapterLoader(root)
+		if _, err := loader.Resolve(ctx, "claude", "/tmp"); !errors.Is(err, orchestrator.ErrAdapterChecksumMismatch) {
+			t.Fatalf("missing adapter err = %v, want ErrAdapterChecksumMismatch", err)
+		}
+	})
+
+	t.Run("malformed manifest sha256 fails closed", func(t *testing.T) {
+		root := t.TempDir()
+		writeLoaderFixture(t, root, "claude", "#!/bin/sh\nexit 0\n")
+		writeLoaderManifest(t, root, "claude", loaderAdapterFile("claude"), "zz")
+		loader := orchestrator.NewAdapterLoader(root)
+		if _, err := loader.Resolve(ctx, "claude", "/tmp"); !errors.Is(err, orchestrator.ErrAdapterChecksumMismatch) {
+			t.Fatalf("malformed sha256 err = %v, want ErrAdapterChecksumMismatch", err)
+		}
+	})
+
+	t.Run("symlink adapter rejected", func(t *testing.T) {
+		root := t.TempDir()
+		adapterPath, _ := writeLoaderFixture(t, root, "claude", "#!/bin/sh\nexit 0\n")
+		loader := orchestrator.NewAdapterLoader(root)
+		realAdapter := filepath.Join(root, loaderAdapterFile("real-claude"))
+		if err := os.Rename(adapterPath, realAdapter); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(realAdapter, adapterPath); err != nil {
+			// Creating symlinks on Windows requires SeCreateSymbolicLinkPrivilege
+			// (admin or Developer Mode); skip only this POSIX-privileged sub-check.
+			t.Skipf("symlink creation unavailable on this host: %v", err)
+		}
+		if _, err := loader.Resolve(ctx, "claude", "/tmp"); !errors.Is(err, orchestrator.ErrAdapterChecksumMismatch) {
+			t.Fatalf("symlink adapter err = %v, want ErrAdapterChecksumMismatch", err)
+		}
+	})
 }
 
 func testGit(t *testing.T, repo string, args ...string) string {
