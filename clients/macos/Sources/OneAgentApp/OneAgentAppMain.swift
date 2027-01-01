@@ -199,6 +199,54 @@ final class PureNativeAppDelegate: NSObject, NSApplicationDelegate, NSWindowDele
             NSApp.activate(ignoringOtherApps: true)
         }
         self.mainWindow = win
+        alignTrafficLights(in: win)
+        DispatchQueue.main.async { [weak self, weak win] in
+            if let win { self?.alignTrafficLights(in: win) }
+        }
+    }
+
+    /// Centers the standard window buttons vertically in the custom 44pt unified
+    /// title bar. AppKit keeps them centered in the stock 28pt title bar, which
+    /// leaves them sitting ~7pt above the brand/nav controls in the full-size
+    /// content layout.
+    private func alignTrafficLights(in window: NSWindow) {
+        guard !window.styleMask.contains(.fullScreen) else { return }
+        let buttons = [
+            window.standardWindowButton(.closeButton),
+            window.standardWindowButton(.miniaturizeButton),
+            window.standardWindowButton(.zoomButton),
+        ]
+        let targetMidFromTop = OneAgentMetrics.topBarHeight / 2
+        for case let button? in buttons {
+            guard let container = button.superview else { continue }
+            let midFromTop = container.bounds.height - button.frame.midY
+            let delta = targetMidFromTop - midFromTop
+            if abs(delta) > 0.01 {
+                var frame = button.frame
+                frame.origin.y -= delta
+                button.frame = frame
+            }
+        }
+    }
+
+    func windowDidResize(_ notification: Notification) {
+        guard let win = notification.object as? NSWindow else { return }
+        alignTrafficLights(in: win)
+        DispatchQueue.main.async { [weak self, weak win] in
+            if let win { self?.alignTrafficLights(in: win) }
+        }
+    }
+
+    func windowDidBecomeKey(_ notification: Notification) {
+        guard let win = notification.object as? NSWindow else { return }
+        alignTrafficLights(in: win)
+    }
+
+    func windowDidExitFullScreen(_ notification: Notification) {
+        guard let win = notification.object as? NSWindow else { return }
+        DispatchQueue.main.async { [weak self, weak win] in
+            if let win { self?.alignTrafficLights(in: win) }
+        }
     }
 
     @objc private func toggleMainWindow() {
