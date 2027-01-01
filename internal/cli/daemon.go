@@ -84,6 +84,7 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 	selfExe, _ := os.Executable()
+	driverResolver := orchestrator.DefaultDriverResolver(selfExe)
 	sessions := orchestrator.NewSessionManager(store, approvals, orchestrator.SessionManagerOptions{
 		DataDir:        paths.DataDir,
 		SelfExecutable: selfExe,
@@ -124,6 +125,7 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 		}
 		return map[string]any{
 			"version":            Version,
+			"pid":                os.Getpid(),
 			"data_dir":           paths.DataDir,
 			"socket_path":        paths.SocketPath,
 			"interrupted_turns":  rec.InterruptedTurns,
@@ -131,8 +133,54 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 			"pending_approvals":  len(approvals.ListPending()),
 			"active_turns":       activeTurns,
 			"debug":              diag.Enabled(),
-			"capabilities":       []string{"events.push", "events.replay", "sessions", "git.diff", "worktree.list", "worktree.merge", "worktree.remove", "comment.add", "comment.list", "comment.delete", "comment.assemble_prompt", "skill.status", "skill.lock", "skill.verify", "ssh.call"},
+			"capabilities":       []string{"events.push", "events.replay", "sessions", "git.diff", "worktree.list", "worktree.merge", "worktree.remove", "comment.add", "comment.list", "comment.delete", "comment.assemble_prompt", "skill.status", "skill.lock", "skill.verify", "ssh.call", "driver.list"},
 		}, nil
+	})
+
+	srv.Handle("driver.list", func(ctx context.Context, params json.RawMessage) (any, *transport.RPCErrorObj) {
+		var p struct {
+			WorkspacePath string `json:"workspace_path"`
+		}
+		_ = json.Unmarshal(params, &p)
+		labels := map[string]string{
+			"claude": "Claude Code",
+			"codex":  "Codex",
+			"kimi":   "Kimi CLI",
+		}
+		order := []string{"claude", "codex", "kimi"}
+		drivers := make([]map[string]any, 0, len(order))
+		for _, id := range order {
+			spec, derr := driverResolver(ctx, id, p.WorkspacePath)
+			status := "ready"
+			adapter := "internal adapter"
+			source := spec.Source
+			detail := ""
+			if derr != nil {
+				status = "unavailable"
+				source = ""
+				if id == "kimi" {
+					adapter = "native ACP v1"
+				} else {
+					adapter = "internal adapter"
+				}
+				detail = derr.Error()
+			} else if spec.Source == "native" {
+				adapter = "native ACP v1"
+			}
+			drivers = append(drivers, map[string]any{
+				"driver_id":                        id,
+				"label":                            labels[id],
+				"adapter":                          adapter,
+				"source":                           source,
+				"status":                           status,
+				"protocol":                         "ACP v1",
+				"policy":                           "Enforced by OneAgent",
+				"supports_permission_interception": derr == nil && spec.SupportsPermissionInterception,
+				"supports_mcp_injection":           derr == nil && spec.SupportsMCPInjection,
+				"detail":                           detail,
+			})
+		}
+		return map[string]any{"drivers": drivers}, nil
 	})
 
 	// ---- Event subscription ----

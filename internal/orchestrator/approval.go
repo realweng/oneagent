@@ -35,6 +35,7 @@ var (
 // ApprovalRecord tracks a permission gate awaiting human TTY or UI confirmation.
 type ApprovalRecord struct {
 	ID         string           `json:"id"`
+	TraceID    string           `json:"trace_id,omitempty"`
 	ThreadID   string           `json:"thread_id"`
 	TurnID     string           `json:"turn_id"`
 	ToolName   string           `json:"tool_name"`
@@ -115,6 +116,9 @@ func (e *ApprovalEngine) registerInternal(ctx context.Context, rec ApprovalRecor
 	rec.Decision = DecisionPending
 	if rec.RiskLevel == "" {
 		rec.RiskLevel = "medium"
+	}
+	if rec.TraceID == "" {
+		rec.TraceID = diag.TraceIDFromContext(ctx)
 	}
 
 	e.mu.Lock()
