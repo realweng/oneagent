@@ -1,0 +1,8 @@
+{
+  "status": "installer_launched",
+  "manual_install_required": true,
+  "restart_required": false,
+  "artifact_path": "/tmp/cache/v0.2.0/OneAgent-0.2.0-macos-arm64.dmg",
+  "version": "0.2.0",
+  "message": "Disk image opened. Drag OneAgent to Applications, then restart."
+}

@@ -1,0 +1,9 @@
+{
+  "status": "staged",
+  "manual_install_required": true,
+  "restart_required": false,
+  "artifact_path": "/tmp/cache/v0.2.0/oneagent_0.2.0-1_amd64.deb",
+  "version": "0.2.0",
+  "command_hint": "sudo apt install '/tmp/cache/v0.2.0/oneagent_0.2.0-1_amd64.deb'",
+  "message": "No package opener is available. Run the command manually, then restart OneAgent."
+}

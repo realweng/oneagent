@@ -1,0 +1,53 @@
+{
+  "current_version": "0.1.0",
+  "platform": "darwin",
+  "arch": "arm64",
+  "repository": "realweng/oneagent",
+  "state": "ready",
+  "check": {
+    "update_available": true,
+    "current_version": "0.1.0",
+    "latest_version": "0.2.0",
+    "latest_tag": "v0.2.0",
+    "title": "OneAgent 0.2.0",
+    "notes": "Release notes",
+    "published_at": "2027-01-01T00:00:00Z",
+    "release_url": "https://github.com/realweng/oneagent/releases/tag/v0.2.0",
+    "prerelease": false,
+    "asset": {
+      "name": "OneAgent-0.2.0-macos-arm64.dmg",
+      "size": 123456,
+      "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "kind": "dmg"
+    },
+    "checksum_verified": true,
+    "publisher_verified": false,
+    "checked_at": "2027-01-01T00:00:00Z"
+  },
+  "download": {
+    "version": "0.2.0",
+    "asset_name": "OneAgent-0.2.0-macos-arm64.dmg",
+    "bytes_downloaded": 123456,
+    "total_bytes": 123456,
+    "percent": 100,
+    "state": "ready"
+  },
+  "staged": {
+    "version": "0.2.0",
+    "tag": "v0.2.0",
+    "name": "OneAgent-0.2.0-macos-arm64.dmg",
+    "path": "/tmp/cache/v0.2.0/OneAgent-0.2.0-macos-arm64.dmg",
+    "size": 123456,
+    "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    "kind": "dmg",
+    "verified": true
+  },
+  "last_install": {
+    "status": "installer_launched",
+    "manual_install_required": true,
+    "restart_required": false,
+    "artifact_path": "/tmp/cache/v0.2.0/OneAgent-0.2.0-macos-arm64.dmg",
+    "version": "0.2.0",
+    "message": "Disk image opened. Drag OneAgent to Applications, then restart."
+  }
+}
