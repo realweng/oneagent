@@ -105,6 +105,7 @@ public sealed partial class MainWindow : Window
         TimelineList.ItemsSource = _timeline;
         DriftList.ItemsSource = _driftFiles;
         RegisterXamlLocalizers();
+        TerminalDrawer.CloseRequested += TerminalDrawer_CloseRequested;
         _ipc.ConnectionChanged += OnConnectionChanged;
         _ipc.ProtocolError += OnProtocolError;
         _ipc.EventReceived += OnEventReceived;
@@ -2133,6 +2134,10 @@ public sealed partial class MainWindow : Window
             return;
         }
         _page = page;
+        if (page == "settings" && TerminalHost.Visibility == Visibility.Visible)
+        {
+            CloseTerminal();
+        }
         if (!string.IsNullOrEmpty(_searchQuery) || !string.IsNullOrEmpty(ContextSearchBox.Text))
         {
             _suppressSearchEvents = true;
@@ -2194,6 +2199,10 @@ public sealed partial class MainWindow : Window
 
     private void TerminalButton_Click(object sender, RoutedEventArgs e)
     {
+        if (_page == "settings")
+        {
+            SetPage("workbench");
+        }
         if (TerminalHost.Visibility == Visibility.Visible)
         {
             CloseTerminal();
