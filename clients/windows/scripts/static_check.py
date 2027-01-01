@@ -124,8 +124,6 @@ def main() -> int:
         SRC / "App.xaml.cs",
         SRC / "MainWindow.xaml",
         SRC / "MainWindow.xaml.cs",
-        SRC / "SettingsDialog.xaml",
-        SRC / "SettingsDialog.xaml.cs",
         SRC / "Themes" / "ThemeTokens.xaml",
         SRC / "Models" / "WorkbenchModels.cs",
         SRC / "Services" / "NamedPipeIpcClient.cs",
@@ -189,7 +187,6 @@ def main() -> int:
         SRC / "Package.appxmanifest",
         SRC / "App.xaml",
         SRC / "MainWindow.xaml",
-        SRC / "SettingsDialog.xaml",
         SRC / "Themes" / "ThemeTokens.xaml",
         SRC / "Terminal" / "TerminalView.xaml",
         STRINGS / "en-US" / "Resources.resw",
@@ -282,7 +279,7 @@ def main() -> int:
         check(bool(value.strip()), f"empty zh-CN value for {key}")
 
     xaml_uid_expected: dict[str, list[str]] = {}
-    xaml_files = [SRC / "MainWindow.xaml", SRC / "SettingsDialog.xaml", SRC / "Terminal" / "TerminalView.xaml", SRC / "App.xaml"]
+    xaml_files = [SRC / "MainWindow.xaml", SRC / "Terminal" / "TerminalView.xaml", SRC / "App.xaml"]
     for path in xaml_files:
         text = read(path)
         for match in re.finditer(r"<([A-Za-z0-9_:.]+)([^>]*?)\bx:Uid=\"([^\"]+)\"([^>]*?)/?>", text, re.S):
@@ -442,15 +439,38 @@ def main() -> int:
     for needle in [
         "AppTitleBar", "WorkspacesList", "ThreadsList", "ApprovalsItems", "TimelineList",
         "PromptBox", "DiffPanel", "SkillsPanel", "DiagnosticsPanel", "TerminalHost",
-        "TerminalView", "Mica", "SettingsButton",
+        "TerminalView", "Mica", "SettingsButton", "ContextSearchBox",
+        "ApprovalFilterAllButton", "ApprovalFilterLocalButton", "ApprovalFilterRemoteButton",
+        "ApprovalHighItems", "ApprovalRightItems", "DagApprovalItems", "DagSandboxTitle",
+        "WorktreesItems", "WorktreeBranchChip", "WorktreeErrorBanner", "WorktreeNoticeBanner",
+        "SidebarStatusText", "WorkbenchEmptyState", "ComposerInput",
+        "SettingsShell", "SettingsSidebarTitle", "SettingsStatusText",
+        "SettingsPanelGeneral", "SettingsPanelAppearance", "SettingsPanelDrivers",
+        "SettingsPanelOutbound", "SettingsPanelSsh", "SettingsPanelDiagnostics",
+        "SettingsLightCard", "SettingsDarkCard", "SettingsEnglishButton", "SettingsChineseButton",
+        "SettingsNavGeneralButton", "SettingsNavAppearanceButton", "SettingsNavDriversButton",
+        "SettingsNavOutboundButton", "SettingsNavSshButton", "SettingsNavDiagnosticsButton",
+        "DebugToggle", "DriversItems", "CapabilitiesItems", "LeasesItems", "LeaseThreadIdBox", "LeaseTtlBox",
+        "NewThreadDialogOverlay", "NewThreadWorktreeCheckBox", "NewThreadBranchBox",
+        "RemoveWorktreeOverlay", "ForceRemoveCheckBox",
     ]:
         if needle == "Mica":
             continue
         check(needle in main_xaml, f"MainWindow.xaml missing UI element: {needle}")
-    for needle in ["ContentDialog", "SettingsLightButton", "SettingsDarkButton", "SettingsEnglishButton", "SettingsChineseButton", "SettingsDebugToggle"]:
-        check(needle in read(SRC / "SettingsDialog.xaml"), f"SettingsDialog.xaml missing marker: {needle}")
-    for needle in ["PromptBox_KeyDown", "ApprovalDeny_Click", "ApprovalApprove_Click", "SettingsButton_Click", "TerminalButton_Click"]:
+    check("ContentDialog" not in main_xaml, "MainWindow.xaml must not use a modal ContentDialog settings dialog")
+    check("SettingsDialog" not in main_xaml, "MainWindow.xaml must not reference the removed SettingsDialog")
+    for needle in [
+        "PromptBox_KeyDown", "ApprovalDeny_Click", "ApprovalApprove_Click", "SettingsButton_Click",
+        "TerminalButton_Click", "ContextSearchBox_TextChanged", "NewThreadCreateButton_Click",
+        "SettingsEnglishButton_Click", "SettingsChineseButton_Click", "SettingsLightCard_Click",
+        "SettingsDarkCard_Click", "SettingsNavDriversButton_Click", "SettingsNavSshButton_Click",
+        "WorktreeMerge_Click", "WorktreeRemove_Click", "RemoveWorktreeConfirm_Click",
+        "LeaseRevoke_Click", "IssueLease_Click", "ApprovalFilterAllButton_Click",
+    ]:
         check(f'"{needle}"' in main_xaml, f"MainWindow.xaml missing handler wiring: {needle}")
+    terminal_xaml = read(SRC / "Terminal" / "TerminalView.xaml")
+    for needle in ["PtyActiveChip", "PtyActiveText", "OutputBox", "InputBox", "CloseButton"]:
+        check(needle in terminal_xaml, f"TerminalView.xaml missing marker: {needle}")
 
     # Static checks for C# and PowerShell syntax structure.
     for path in cs_files:

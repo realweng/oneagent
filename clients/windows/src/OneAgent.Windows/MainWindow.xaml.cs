@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using OneAgent.Windows.Models;
@@ -19,20 +20,41 @@ public sealed partial class MainWindow : Window
     private readonly NamedPipeIpcClient _ipc = new();
     private readonly DaemonLauncher _launcher = new();
     private readonly ObservableCollection<WorkspaceItem> _workspaces = new();
+    private readonly ObservableCollection<WorkspaceItem> _visibleWorkspaces = new();
     private readonly ObservableCollection<ThreadItem> _threads = new();
+    private readonly ObservableCollection<ThreadItem> _visibleThreads = new();
     private readonly ObservableCollection<ApprovalItem> _approvals = new();
+    private readonly ObservableCollection<ApprovalItem> _approvalHigh = new();
+    private readonly ObservableCollection<ApprovalItem> _approvalLeft = new();
+    private readonly ObservableCollection<ApprovalItem> _approvalRight = new();
+    private readonly ObservableCollection<DagNodeItem> _dagNodes = new();
+    private readonly ObservableCollection<WorktreeItem> _worktrees = new();
+    private readonly ObservableCollection<WorktreeItem> _visibleWorktrees = new();
+    private readonly ObservableCollection<DriverItem> _drivers = new();
+    private readonly ObservableCollection<DriverItem> _visibleDrivers = new();
+    private readonly ObservableCollection<string> _capabilities = new();
+    private readonly ObservableCollection<LeaseItem> _leases = new();
+    private readonly ObservableCollection<LeaseItem> _visibleLeases = new();
+    private readonly Dictionary<string, string> _leaseTokens = new();
     private readonly ObservableCollection<TimelineItem> _timeline = new();
     private readonly ObservableCollection<string> _driftFiles = new();
     private readonly Dictionary<string, List<TimelineItem>> _timelineByThread = new();
     private readonly Dictionary<string, string> _activeTurns = new();
+    private readonly List<Action> _localizers = new();
     private readonly SettingsStore _settings;
     private TrayIcon? _tray;
     private DispatcherTimer? _reconnectTimer;
     private DispatcherTimer? _memoryTimer;
+    private DispatcherTimer? _approvalPollTimer;
+    private DispatcherTimer? _countdownTimer;
     private bool _shuttingDown;
     private bool _enforcingMinSize;
     private bool _connected;
     private bool _suppressSelectionEvents;
+    private bool _suppressSearchEvents;
+    private bool _initializingDebugToggle;
+    private bool _approvalPollBusy;
+    private bool _approvalTwoColumns = true;
     private string _activeThreadId = "";
     private string _activeWorkspaceId = "";
     private string _activeWorkspacePath = "";
@@ -42,17 +64,46 @@ public sealed partial class MainWindow : Window
     private string _skillDetail = "";
     private string _skillLockPath = "";
     private string _skillMessage = "";
+    private string _page = "workbench";
+    private string _settingsPage = "general";
+    private string _inspectorPanel = "diff";
+    private string _searchQuery = "";
+    private string _approvalFilter = "all";
+    private string _worktreeError = "";
+    private string _worktreeNotice = "";
+    private string _worktreeRepoPath = "";
+    private string _worktreeCurrentBranch = "";
+    private string _worktreeBusyKey = "";
+    private bool _worktreeNoRepo;
+    private WorktreeItem? _worktreeRemoveTarget;
+    private string _newThreadDriver = "claude";
+    private string _leaseScope = "read";
+    private int _daemonPid;
+    private string _daemonVersion = "";
+    private string _daemonSocketPath = "";
+    private string _daemonStatusJson = "{}";
 
     public MainWindow()
     {
+        _initializingDebugToggle = true;
         InitializeComponent();
+        _initializingDebugToggle = false;
         _settings = SettingsStore.Load(_launcher.Paths.DataDir);
+        UiTheme.Dark = !string.Equals(_settings.ThemeMode, "light", StringComparison.OrdinalIgnoreCase);
         Diagnostics.Instance.Configure(_settings.EffectiveDebugEnabled, _launcher.Paths.DataDir);
-        WorkspacesList.ItemsSource = _workspaces;
-        ThreadsList.ItemsSource = _threads;
-        ApprovalsItems.ItemsSource = _approvals;
+        WorkspacesList.ItemsSource = _visibleWorkspaces;
+        ThreadsList.ItemsSource = _visibleThreads;
+        ApprovalHighItems.ItemsSource = _approvalHigh;
+        ApprovalsItems.ItemsSource = _approvalLeft;
+        ApprovalRightItems.ItemsSource = _approvalRight;
+        DagApprovalItems.ItemsSource = _dagNodes;
+        WorktreesItems.ItemsSource = _visibleWorktrees;
+        DriversItems.ItemsSource = _visibleDrivers;
+        CapabilitiesItems.ItemsSource = _capabilities;
+        LeasesItems.ItemsSource = _visibleLeases;
         TimelineList.ItemsSource = _timeline;
         DriftList.ItemsSource = _driftFiles;
+        RegisterXamlLocalizers();
         _ipc.ConnectionChanged += OnConnectionChanged;
         _ipc.ProtocolError += OnProtocolError;
         _ipc.EventReceived += OnEventReceived;
@@ -69,11 +120,35 @@ public sealed partial class MainWindow : Window
         {
             if (Diagnostics.Instance.Enabled)
             {
-                Diagnostics.Instance.RecordMemorySample(_launcher.DaemonPid, Diagnostics.Instance.NewTraceId());
+                Diagnostics.Instance.RecordMemorySample(_daemonPid > 0 ? _daemonPid : _launcher.DaemonPid, Diagnostics.Instance.NewTraceId());
             }
         };
+        _approvalPollTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+        _approvalPollTimer.Tick += async (_, _) =>
+        {
+            if (!_connected || _shuttingDown || _approvalPollBusy)
+            {
+                return;
+            }
+            _approvalPollBusy = true;
+            try
+            {
+                await RefreshApprovalsAsync();
+            }
+            catch (Exception ex)
+            {
+                SetError(DescribeError(ex));
+            }
+            finally
+            {
+                _approvalPollBusy = false;
+            }
+        };
+        _countdownTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        _countdownTimer.Tick += (_, _) => UpdateCountdowns();
+        ApprovalsContentPanel.SizeChanged += ApprovalsContentPanel_SizeChanged;
         Closed += MainWindow_Closed;
-        Title = Localization.Get("WindowTitle");
+        Title = "OneAgent";
         try
         {
             ExtendsContentIntoTitleBar = true;
@@ -86,11 +161,167 @@ public sealed partial class MainWindow : Window
         {
             // Window sizing/title bar integration is best effort.
         }
+        LeaseTtlBox.Text = "900";
         ApplyTheme(_settings.ThemeMode);
         InitializeTray();
+        ApplyPageVisibility();
+        ApplySettingsPageVisibility();
         RefreshDynamicTexts();
         UpdateMemoryTimer();
+        _countdownTimer.Start();
         _ = SafeAsync(ConnectDaemonAsync);
+    }
+
+    private void LocalizeText(TextBlock element, string key) => _localizers.Add(() => element.Text = Localization.Get(key));
+    private void LocalizeButton(Button element, string key) => _localizers.Add(() => element.Content = Localization.Get(key));
+    private void LocalizeTextBox(TextBox element, string key) => _localizers.Add(() => element.PlaceholderText = Localization.Get(key));
+    private void LocalizeToggle(ToggleSwitch element, string headerKey, string onKey, string offKey)
+    {
+        _localizers.Add(() =>
+        {
+            element.Header = Localization.Get(headerKey);
+            element.OnContent = Localization.Get(onKey);
+            element.OffContent = Localization.Get(offKey);
+        });
+    }
+
+    private void RegisterXamlLocalizers()
+    {
+        LocalizeText(BrandNameText, "BrandName.Text");
+        LocalizeButton(NavWorkbenchButton, "NavWorkbenchButton.Content");
+        LocalizeButton(NavApprovalsButton, "NavApprovalsButton.Content");
+        LocalizeButton(NavWorktreesButton, "NavWorktreesButton.Content");
+        LocalizeTextBox(ContextSearchBox, "ContextSearchBox.PlaceholderText");
+        LocalizeButton(LocDismissButton, "DismissButton.Content");
+        LocalizeText(SidebarBrandTitleText, "BrandName.Text");
+        LocalizeText(SidebarBrandSubtitleText, "SidebarBrandSubtitle.Text");
+        LocalizeText(SidebarProjectsText, "SidebarProjects.Text");
+        LocalizeText(SidebarThreadsText, "SidebarThreads.Text");
+        LocalizeText(SidebarApprovalInboxText, "SidebarApprovalInbox.Text");
+        LocalizeText(ProjectsHeaderText, "ProjectsHeader.Text");
+        LocalizeTextBox(WorkspacePathBox, "WorkspacePathBox.PlaceholderText");
+        LocalizeButton(AddWorkspaceButton, "AddWorkspaceButton.Content");
+        LocalizeText(NoWorkspacesText, "NoWorkspacesText.Text");
+        LocalizeText(ParallelThreadsHeaderText, "ParallelThreadsHeader.Text");
+        LocalizeText(NoThreadsText, "NoThreadsText.Text");
+        LocalizeText(SidebarSettingsText, "SidebarSettings.Text");
+        LocalizeText(LocGeneratingLabel, "GeneratingLabel.Text");
+        LocalizeText(EmptyStateTitleText, "EmptyStateTitle.Text");
+        LocalizeText(EmptyStateHintText, "EmptyStateHint.Text");
+        LocalizeButton(EmptyNewThreadButton, "EmptyNewThreadButton.Content");
+        LocalizeTextBox(PromptBox, "ComposerInput.PlaceholderText");
+        LocalizeText(ComposerHintText, "ComposerHint.Text");
+        LocalizeButton(SendButton, "SendButton.Content");
+        LocalizeButton(StopButton, "StopButton.Content");
+        LocalizeButton(DiffTabButton, "DiffTabButton.Content");
+        LocalizeButton(SkillsTabButton, "SkillsTabButton.Content");
+        LocalizeButton(DiagnosticsTabButton, "DiagnosticsTabButton.Content");
+        LocalizeTextBox(DiffBox, "DiffBoxControl.PlaceholderText");
+        LocalizeText(LocSkillPinningTitle, "SkillPinningTitle.Text");
+        LocalizeButton(LockSkillsButton, "LockSkillsButton.Content");
+        LocalizeButton(VerifySkillsButton, "VerifySkillsButton.Content");
+        LocalizeButton(RefreshSkillsButton, "RefreshSkillsButton.Content");
+        LocalizeText(LocDriftedFilesLabel, "DriftedFilesLabel.Text");
+        LocalizeText(LocClientDiagnosticsTitle, "ClientDiagnosticsTitle.Text");
+        LocalizeText(LocDiagnosticsHint, "DiagnosticsHint.Text");
+        LocalizeText(LocApprovalInboxTitle, "ApprovalInboxTitle.Text");
+        LocalizeText(LocFailClosedPolicyChip, "FailClosedPolicyChip.Text");
+        LocalizeText(LocTraceOrchestrationTitle, "TraceOrchestrationTitle.Text");
+        LocalizeText(LocW3cTraceChip, "W3cTraceChip.Text");
+        LocalizeText(LocDagRootPromptLabel, "DagRootPromptLabel.Text");
+        LocalizeText(LocDagRootPromptTitle, "DagRootPromptTitle.Text");
+        LocalizeText(LocDagSandboxTitle, "DagSandboxTitle.Text");
+        LocalizeText(LocDagSandboxGate, "DagSandboxGate.Text");
+        LocalizeText(LocDagSandboxChip, "DagSandboxChip.Text");
+        LocalizeText(LocWorktreesTitle, "WorktreesTitle.Text");
+        LocalizeText(SettingsSidebarTitleText, "SettingsSidebarTitle.Text");
+        LocalizeText(SettingsNavGeneralText, "SettingsNavGeneral.Text");
+        LocalizeText(SettingsNavAppearanceText, "SettingsNavAppearance.Text");
+        LocalizeText(SettingsNavDriversText, "SettingsNavDrivers.Text");
+        LocalizeText(SettingsNavOutboundText, "SettingsNavOutbound.Text");
+        LocalizeText(SettingsNavSshText, "SettingsNavSsh.Text");
+        LocalizeText(SettingsNavDiagnosticsText, "SettingsNavDiagnostics.Text");
+        LocalizeText(SettingsNoMatchText, "SettingsNoMatchText.Text");
+        LocalizeText(SettingsGeneralTitle, "SettingsNavGeneral.Text");
+        LocalizeText(LocGeneralSubtitle, "GeneralSubtitle.Text");
+        LocalizeText(LocLanguageLabel, "LanguageLabel.Text");
+        LocalizeText(LocLanguageHint, "LanguageHint.Text");
+        LocalizeButton(SettingsEnglishButton, "SettingsEnglishButton.Content");
+        LocalizeButton(SettingsChineseButton, "SettingsChineseButton.Content");
+        LocalizeText(LocWorkspaceLabel, "WorkspaceLabel.Text");
+        LocalizeTextBox(SettingsWorkspacePathBox, "WorkspacePathBox.PlaceholderText");
+        LocalizeButton(SettingsAddWorkspaceButton, "AddWorkspaceButton.Content");
+        LocalizeText(LocLocalDaemonLabel, "LocalDaemonLabel.Text");
+        LocalizeText(LocSettingsDaemonZeroTcpNote, "SettingsDaemonZeroTcpNote.Text");
+        LocalizeText(SettingsAppearanceTitle, "SettingsNavAppearance.Text");
+        LocalizeText(LocAppearanceSubtitle, "AppearanceSubtitle.Text");
+        LocalizeText(SettingsLightTitle, "SettingsLightTitle.Text");
+        LocalizeText(LocSettingsLightSubtitle, "SettingsLightSubtitle.Text");
+        LocalizeText(SettingsDarkTitle, "SettingsDarkTitle.Text");
+        LocalizeText(LocSettingsDarkSubtitle, "SettingsDarkSubtitle.Text");
+        LocalizeText(SettingsDriversTitle, "DriversTitle.Text");
+        LocalizeText(LocDriversSubtitle, "DriversSubtitle.Text");
+        LocalizeText(LocLocalFirstSandboxActive, "LocalFirstSandboxActive.Text");
+        LocalizeButton(RunDoctorButton, "RunDoctorButton.Content");
+        LocalizeText(LocDriversTableTitle, "DriversTableTitle.Text");
+        LocalizeText(LocDriversTableSubtitle, "DriversTableSubtitle.Text");
+        LocalizeText(LocDriverColumnHeader, "DriverColumnHeader.Text");
+        LocalizeText(LocAdapterColumnHeader, "AdapterColumnHeader.Text");
+        LocalizeText(LocStatusColumnHeader, "StatusColumnHeader.Text");
+        LocalizeText(LocProtocolColumnHeader, "ProtocolColumnHeader.Text");
+        LocalizeText(LocPolicyColumnHeader, "PolicyColumnHeader.Text");
+        LocalizeText(LocDetailColumnHeader, "DetailColumnHeader.Text");
+        LocalizeText(LocCustomAcpProfilesTitle, "CustomAcpProfilesTitle.Text");
+        LocalizeText(LocCustomAcpProfilesHint, "CustomAcpProfilesHint.Text");
+        LocalizeText(SettingsOutboundTitle, "OutboundTitle.Text");
+        LocalizeText(LocOutboundSubtitle, "OutboundSubtitle.Text");
+        LocalizeText(LocOutboundCapabilitiesTitle, "OutboundCapabilitiesTitle.Text");
+        LocalizeText(LocLocalStdioBridgeTitle, "LocalStdioBridgeTitle.Text");
+        LocalizeText(LocLocalStdioBridgeHint, "LocalStdioBridgeHint.Text");
+        LocalizeText(SettingsSshTitle, "SshTitle.Text");
+        LocalizeText(LocSshSubtitle, "SshSubtitle.Text");
+        LocalizeText(LocLeaseIssueTitle, "LeaseIssueTitle.Text");
+        LocalizeText(LocLeaseRawTokenHint, "LeaseRawTokenHint.Text");
+        LocalizeText(LocLeaseThreadIdLabel, "LeaseThreadIdLabel.Text");
+        LocalizeTextBox(LeaseThreadIdBox, "LeaseThreadIdBox.PlaceholderText");
+        LocalizeText(LocLeaseScopeLabel, "LeaseScopeLabel.Text");
+        LocalizeButton(LeaseScopeReadButton, "LeaseScopeReadButton.Content");
+        LocalizeButton(LeaseScopeWriteButton, "LeaseScopeWriteButton.Content");
+        LocalizeText(LocLeaseTtlLabel, "LeaseTtlLabel.Text");
+        LocalizeTextBox(LeaseTtlBox, "LeaseTtlBox.PlaceholderText");
+        LocalizeButton(IssueLeaseButton, "IssueLeaseButton.Content");
+        LocalizeText(LocActiveLeasesTitle, "ActiveLeasesTitle.Text");
+        LocalizeText(SettingsDiagnosticsTitle, "SettingsNavDiagnostics.Text");
+        LocalizeText(LocDiagnosticsSubtitle, "DiagnosticsSubtitle.Text");
+        LocalizeToggle(DebugToggle, "SettingsDebugToggle.Header", "SettingsDebugToggle.OnContent", "SettingsDebugToggle.OffContent");
+        LocalizeText(LocSettingsDebugHint, "SettingsDebugHint.Text");
+        LocalizeText(DebugEnvHint, "SettingsDebugEnvHint.Text");
+        LocalizeText(LocDaemonStatusJsonTitle, "DaemonStatusJsonTitle.Text");
+        LocalizeText(LocNewThreadDialogTitle, "NewThreadDialogTitle.Text");
+        LocalizeText(LocNewThreadTitleLabel, "NewThreadTitleLabel.Text");
+        LocalizeTextBox(NewThreadTitleBox, "NewThreadTitleBox.PlaceholderText");
+        LocalizeText(LocNewThreadDriverLabel, "NewThreadDriverLabel.Text");
+        LocalizeButton(DriverClaudeButton, "DriverClaudeButton.Content");
+        LocalizeButton(DriverCodexButton, "DriverCodexButton.Content");
+        LocalizeButton(DriverKimiButton, "DriverKimiButton.Content");
+        LocalizeText(LocNewThreadWorktreeLabel, "NewThreadWorktreeLabel.Text");
+        LocalizeText(LocNewThreadWorktreeHint, "NewThreadWorktreeHint.Text");
+        LocalizeTextBox(NewThreadBranchBox, "NewThreadBranchBox.PlaceholderText");
+        LocalizeButton(NewThreadCancelButton, "NewThreadCancelButton.Content");
+        LocalizeButton(NewThreadCreateButton, "NewThreadCreateButton.Content");
+        LocalizeText(LocRemoveWorktreeTitle, "RemoveWorktreeTitle.Text");
+        LocalizeText(LocForceRemoveLabel, "ForceRemoveLabel.Text");
+        LocalizeText(LocRemoveWorktreeHint, "RemoveWorktreeHint.Text");
+        LocalizeButton(RemoveWorktreeCancelButton, "RemoveWorktreeCancelButton.Content");
+        LocalizeButton(RemoveWorktreeConfirmButton, "RemoveWorktreeConfirmButton.Content");
+    }
+
+    private void ApplyLocalizers()
+    {
+        foreach (var apply in _localizers)
+        {
+            apply();
+        }
     }
 
     private async Task SafeAsync(Func<Task> action)
@@ -137,26 +368,96 @@ public sealed partial class MainWindow : Window
     private void ApplyTheme(string mode)
     {
         var dark = !string.Equals(mode, "light", StringComparison.OrdinalIgnoreCase);
+        UiTheme.Dark = dark;
         RootGrid.RequestedTheme = dark ? ElementTheme.Dark : ElementTheme.Light;
         MicaHelper.Apply(this, dark);
+        UpdateThemeStyles();
+    }
+
+    private void UpdateThemeStyles()
+    {
+        var lightSelected = string.Equals(_settings.ThemeMode, "light", StringComparison.OrdinalIgnoreCase);
+        SettingsLightCard.BorderBrush = lightSelected ? UiTheme.Accent : UiTheme.HairlineStrong;
+        SettingsLightCard.BorderThickness = new Thickness(lightSelected ? 2 : 1);
+        SettingsDarkCard.BorderBrush = !lightSelected ? UiTheme.Accent : UiTheme.HairlineStrong;
+        SettingsDarkCard.BorderThickness = new Thickness(!lightSelected ? 2 : 1);
+        SettingsLightCheck.Visibility = lightSelected ? Visibility.Visible : Visibility.Collapsed;
+        SettingsDarkCheck.Visibility = !lightSelected ? Visibility.Visible : Visibility.Collapsed;
+        UpdateSegmentStyles();
+        UpdatePageChrome();
+        UpdateStatusTexts();
+        UpdateInspectorTabStyles();
+        UpdateApprovalFilterButtons();
+        UpdateNewThreadDriverButtons();
+        UpdateLeaseScopeButtons();
+    }
+
+    private void RefreshCollectionBindings()
+    {
+        foreach (var workspace in _workspaces)
+        {
+            workspace.RefreshLocalization();
+        }
+        foreach (var thread in _threads)
+        {
+            thread.RefreshLocalization();
+        }
+        foreach (var approval in _approvals)
+        {
+            approval.RefreshLocalization();
+        }
+        foreach (var worktree in _worktrees)
+        {
+            worktree.RefreshLocalization();
+        }
+        foreach (var driver in _drivers)
+        {
+            driver.RefreshLocalization();
+        }
+        foreach (var lease in _leases)
+        {
+            lease.RefreshLocalization();
+        }
+        RebuildVisibleWorkspaces();
+        RebuildVisibleThreads();
+        RefreshApprovalViews();
+        RebuildVisibleWorktrees();
+        UpdateWorktreeEmptyState();
+        UpdateDriversView();
+        UpdateLeasesView();
+        UpdateCapabilitiesView();
     }
 
     private void RefreshDynamicTexts()
     {
-        WorkspaceHeaderText.Text = string.IsNullOrEmpty(_activeWorkspacePath)
-            ? Localization.Get("WorkspaceHeaderDefault")
-            : _activeWorkspacePath;
-        if (string.IsNullOrEmpty(_activeThreadId))
-        {
-            ConversationHeaderText.Text = Localization.Get("ConversationHeaderDefault");
-        }
-        Title = Localization.Get("WindowTitle");
-        var statusText = Localization.Get(_statusKey);
-        SidebarStatusText.Text = statusText;
-        NoWorkspacesText.Visibility = _workspaces.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        NoThreadsText.Visibility = _threads.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        EmptyTimelineText.Visibility = _timeline.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        ApplyLocalizers();
+        TerminalDrawer.ApplyLocalization();
+        AutomationProperties.SetName(TerminalButton, Localization.Get("TopTerminalButton.Content"));
+        AutomationProperties.SetName(RefreshButton, Localization.Get("TopRefreshButton.Content"));
+        AutomationProperties.SetName(SettingsButton, Localization.Get("TopSettingsButton.Content"));
+        AutomationProperties.SetName(RefreshInspectorButton, Localization.Get("TopRefreshButton.Content"));
+        AutomationProperties.SetName(RefreshApprovalsButton, Localization.Get("TopRefreshButton.Content"));
+        AutomationProperties.SetName(RefreshWorktreesButton, Localization.Get("TopRefreshButton.Content"));
+        AutomationProperties.SetName(NewThreadButton, Localization.Get("NewThreadDialogTitle.Text"));
+        UpdateStatusTexts();
+        UpdatePageChrome();
+        UpdateTerminalButtonState();
+        UpdateSearchPlaceholder();
+        UpdateWorkspaceSectionTexts();
+        UpdateThreadChips();
         UpdatePendingUi();
+        UpdateApprovalFilterButtons();
+        UpdateApprovalsEmptyState();
+        UpdateWorktreeTexts();
+        UpdateWorktreeEmptyState();
+        UpdateDriversView();
+        UpdateLeasesView();
+        UpdateCapabilitiesView();
+        UpdateDebugToggleState();
+        UpdateSettingsChrome();
+        UpdateSettingsSelection();
+        UpdateInspectorTabStyles();
+        EmptyVisibleStateCheck();
         DiffSummaryText.Text = _diffSummary;
         SkillWorkspaceText.Text = string.IsNullOrEmpty(_activeWorkspacePath)
             ? Localization.Get("SkillNoWorkspace")
@@ -168,13 +469,205 @@ public sealed partial class MainWindow : Window
         DiagLogPathText.Text = Localization.Format("DiagLogPathFormat", Diagnostics.Instance.LogFilePath);
         DiagDataDirText.Text = Localization.Format("DiagDataDirFormat", _launcher.Paths.DataDir);
         DiagPipeText.Text = Localization.Format("DiagPipeFormat", _launcher.Paths.PipePath);
+        SettingsDiagLogPathText.Text = DiagLogPathText.Text;
+        SettingsDiagDataDirText.Text = DiagDataDirText.Text;
+        SettingsDiagPipeText.Text = DiagPipeText.Text;
+        DaemonInfoBox.Text = _daemonStatusJson;
+        SettingsDaemonInfoBox.Text = _daemonStatusJson;
+    }
+
+    private void EmptyVisibleStateCheck()
+    {
+        WorkbenchEmptyState.Visibility = string.IsNullOrEmpty(_activeThreadId) ? Visibility.Visible : Visibility.Collapsed;
+        TimelineList.Visibility = string.IsNullOrEmpty(_activeThreadId) ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void UpdateStatusTexts()
+    {
+        var statusText = _connected
+            ? (_daemonPid > 0 ? Localization.Format("DaemonOnlinePidFormat", _daemonPid) : Localization.Get("DaemonOnline"))
+            : Localization.Get(_statusKey);
+        SidebarStatusText.Text = statusText;
+        SettingsStatusText.Text = statusText;
+        var dotBrush = _connected ? UiTheme.Success : (_statusKey == "StatusConnecting" ? UiTheme.Warning : UiTheme.Danger);
+        SidebarStatusDot.Fill = dotBrush;
+        SettingsStatusDot.Fill = dotBrush;
+        SidebarStatusText.Foreground = _connected ? UiTheme.TextSecondary : UiTheme.TextMuted;
+        SettingsStatusText.Foreground = _connected ? UiTheme.TextSecondary : UiTheme.TextMuted;
+        SettingsDaemonStatusChip.Background = _connected ? UiTheme.SuccessSoft : UiTheme.DangerSoft;
+        SettingsDaemonStatusChipText.Foreground = _connected ? UiTheme.Success : UiTheme.Danger;
+        SettingsDaemonStatusChipText.Text = Localization.Get(_connected ? "SettingsDaemonOnline" : "SettingsDaemonOffline");
+        SettingsDaemonVersionText.Text = Localization.Format(
+            "SettingsDaemonVersionFormat",
+            string.IsNullOrEmpty(_daemonVersion) ? "—" : _daemonVersion,
+            _daemonPid > 0 ? _daemonPid.ToString() : "—");
+        SettingsDaemonPipeText.Text = Localization.Format("SettingsDaemonPipeFormat", _launcher.Paths.PipePath);
+        SettingsSidebarVersionText.Text = Localization.Format(
+            "SettingsSidebarVersionFormat",
+            string.IsNullOrEmpty(_daemonVersion) ? "—" : _daemonVersion);
+        SettingsActiveWorkspaceText.Text = string.IsNullOrEmpty(_activeWorkspacePath)
+            ? Localization.Get("SettingsNoWorkspaceSelected")
+            : _activeWorkspacePath;
+    }
+
+    private void UpdatePageChrome()
+    {
+        ApplyNavButton(NavWorkbenchButton, _page == "workbench");
+        ApplyNavButton(NavApprovalsButton, _page == "approvals");
+        ApplyNavButton(NavWorktreesButton, _page == "worktrees");
+        SettingsButton.Foreground = _page == "settings" ? UiTheme.Accent : UiTheme.TextSecondary;
+        SettingsButton.Background = _page == "settings" ? UiTheme.AccentSoft : UiTheme.Transparent;
+        ApplyNavButton(SidebarProjectsButton, _page == "workbench");
+        ApplyNavButton(SidebarThreadsButton, _page == "workbench" && !string.IsNullOrEmpty(_activeThreadId));
+        ApplyNavButton(SidebarApprovalInboxButton, _page == "approvals");
+        ApplyNavButton(SidebarSettingsButton, _page == "settings");
+    }
+
+    private static void ApplyNavButton(Button button, bool active)
+    {
+        button.Background = active ? UiTheme.AccentSoft : UiTheme.Transparent;
+        button.Foreground = active ? UiTheme.Accent : UiTheme.TextSecondary;
+    }
+
+    private void UpdateSearchPlaceholder()
+    {
+        var key = _page switch
+        {
+            "approvals" => "SearchApprovalsPlaceholder",
+            "worktrees" => "SearchWorktreesPlaceholder",
+            "settings" => "SearchSettingsPlaceholder",
+            _ => "SearchWorkbenchPlaceholder",
+        };
+        ContextSearchBox.PlaceholderText = Localization.Get(key);
+    }
+
+    private void UpdateWorkspaceSectionTexts()
+    {
+        NoWorkspacesText.Text = _workspaces.Count == 0
+            ? Localization.Get("NoWorkspacesText.Text")
+            : Localization.Get("NoMatchingWorkspaces");
+        NoWorkspacesText.Visibility = _visibleWorkspaces.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        NoThreadsText.Text = _threads.Count == 0
+            ? Localization.Get("NoThreadsText.Text")
+            : Localization.Get("NoMatchingThreads");
+        NoThreadsText.Visibility = _visibleThreads.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void UpdateThreadChips()
+    {
+        var thread = string.IsNullOrEmpty(_activeThreadId) ? null : _threads.FirstOrDefault(t => t.Id == _activeThreadId);
+        if (thread == null)
+        {
+            ConversationHeaderText.Text = Localization.Get("ConversationHeaderDefault");
+            ThreadDriverChip.Visibility = Visibility.Collapsed;
+            ThreadBranchChip.Visibility = Visibility.Collapsed;
+            ThreadPendingChip.Visibility = Visibility.Collapsed;
+            ComposerDriverChipText.Text = DriverLabels.LabelFor("claude");
+            ComposerBranchChipText.Text = Localization.Get("BranchNone");
+            ComposerBranchChipText.Foreground = UiTheme.TextMuted;
+            UpdateComposerState();
+            return;
+        }
+        ConversationHeaderText.Text = thread.DisplayTitle;
+        ThreadDriverChip.Visibility = Visibility.Visible;
+        ThreadDriverChipText.Text = thread.DriverLabel;
+        ThreadBranchChip.Visibility = Visibility.Visible;
+        var hasBranch = !string.IsNullOrWhiteSpace(thread.WorktreeBranch);
+        ThreadBranchChipText.Text = hasBranch ? thread.WorktreeBranch : Localization.Get("BranchNone");
+        ThreadBranchChip.Background = hasBranch ? UiTheme.AccentSoft : UiTheme.WellBg;
+        ThreadBranchChipText.Foreground = hasBranch ? UiTheme.Accent : UiTheme.TextMuted;
+        var pendingCount = _approvals.Count(a => string.IsNullOrEmpty(a.ThreadId) || a.ThreadId == thread.Id);
+        ThreadPendingChip.Visibility = pendingCount > 0 ? Visibility.Visible : Visibility.Collapsed;
+        ThreadPendingChipText.Text = Localization.Format("PendingApprovalBadgeFormat", pendingCount);
+        ComposerDriverChipText.Text = thread.DriverLabel;
+        ComposerBranchChipText.Text = hasBranch ? thread.WorktreeBranch : Localization.Get("BranchNone");
+        ComposerBranchChipText.Foreground = hasBranch ? UiTheme.Accent : UiTheme.TextMuted;
+        UpdateComposerState();
+    }
+
+    private void UpdatePendingUi()
+    {
+        var count = _approvals.Count;
+        var visible = count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        NavApprovalsBadge.Visibility = visible;
+        SidebarApprovalBadge.Visibility = visible;
+        NavApprovalsBadgeText.Text = count.ToString();
+        SidebarApprovalBadgeText.Text = count.ToString();
+        UpdateThreadChips();
+    }
+
+    private void UpdateApprovalFilterButtons()
+    {
+        var total = _approvals.Count;
+        var remote = _approvals.Count(a => a.IsRemote);
+        var local = total - remote;
+        ApprovalFilterAllButton.Content = Localization.Format("ApprovalFilterAllFormat", total);
+        ApprovalFilterLocalButton.Content = Localization.Format("ApprovalFilterLocalFormat", local);
+        ApprovalFilterRemoteButton.Content = Localization.Format("ApprovalFilterRemoteFormat", remote);
+        ApplyPillButton(ApprovalFilterAllButton, _approvalFilter == "all");
+        ApplyPillButton(ApprovalFilterLocalButton, _approvalFilter == "local");
+        ApplyPillButton(ApprovalFilterRemoteButton, _approvalFilter == "remote");
+    }
+
+    private static void ApplyPillButton(Button button, bool active)
+    {
+        button.Background = active ? UiTheme.AccentSoft : UiTheme.WellBg;
+        button.Foreground = active ? UiTheme.Accent : UiTheme.TextSecondary;
+        button.BorderBrush = active ? UiTheme.Accent : UiTheme.HairlineStrong;
+    }
+
+    private void UpdateSegmentStyles()
+    {
+        var english = Localization.Language == "en-US";
+        ApplyPillButton(SettingsEnglishButton, english);
+        ApplyPillButton(SettingsChineseButton, !english);
+    }
+
+    private void UpdateSettingsSelection()
+    {
+        UpdateSegmentStyles();
+        ApplyNavButton(SettingsNavGeneralButton, _settingsPage == "general");
+        ApplyNavButton(SettingsNavAppearanceButton, _settingsPage == "appearance");
+        ApplyNavButton(SettingsNavDriversButton, _settingsPage == "drivers");
+        ApplyNavButton(SettingsNavOutboundButton, _settingsPage == "outbound");
+        ApplyNavButton(SettingsNavSshButton, _settingsPage == "ssh");
+        ApplyNavButton(SettingsNavDiagnosticsButton, _settingsPage == "diagnostics");
+    }
+
+    private void UpdateSettingsChrome()
+    {
+        UpdateSettingsSelection();
+        UpdateSettingsNavFilter();
+    }
+
+    private void UpdateInspectorTabStyles()
+    {
+        ApplyInspectorTab(DiffTabButton, _inspectorPanel == "diff");
+        ApplyInspectorTab(SkillsTabButton, _inspectorPanel == "skills");
+        ApplyInspectorTab(DiagnosticsTabButton, _inspectorPanel == "diagnostics");
+    }
+
+    private static void ApplyInspectorTab(Button button, bool active)
+    {
+        button.Background = active ? UiTheme.AccentSoft : UiTheme.Transparent;
+        button.Foreground = active ? UiTheme.Accent : UiTheme.TextSecondary;
+    }
+
+    private void UpdateDebugToggleState()
+    {
+        var envOverride = string.Equals(Environment.GetEnvironmentVariable("ONEAGENT_DEBUG"), "1", StringComparison.Ordinal);
+        _initializingDebugToggle = true;
+        DebugToggle.IsOn = Diagnostics.Instance.Enabled;
+        DebugToggle.IsEnabled = !envOverride;
+        DebugEnvHint.Visibility = envOverride ? Visibility.Visible : Visibility.Collapsed;
+        _initializingDebugToggle = false;
         DebugToggleButton.Content = Localization.Get(Diagnostics.Instance.Enabled ? "DiagnosticsDebugDisable" : "DiagnosticsDebugEnable");
     }
 
     private void SetStatusKey(string key)
     {
         _statusKey = key;
-        SidebarStatusText.Text = Localization.Get(key);
+        UpdateStatusTexts();
     }
 
     private void SetError(string message)
@@ -254,11 +747,18 @@ public sealed partial class MainWindow : Window
                 _reconnectTimer?.Stop();
                 ClearError();
                 SetStatusKey("StatusConnected");
+                _approvalPollTimer?.Start();
                 _ = SafeAsync(RefreshAllAsync);
             }
             else
             {
                 SetStatusKey("StatusOffline");
+                _approvalPollTimer?.Stop();
+                _leases.Clear();
+                _visibleLeases.Clear();
+                _leaseTokens.Clear();
+                UpdateLeasesView();
+                UpdateWorktreeEmptyState();
                 _reconnectTimer?.Start();
             }
         });
@@ -336,21 +836,61 @@ public sealed partial class MainWindow : Window
         await RefreshThreadsAsync();
         await RefreshApprovalsAsync();
         await _ipc.CallAsync("events.subscribe", new JsonObject());
-        await RefreshSkillStatusAsync();
+        await TryRefreshStepAsync(RefreshSkillStatusAsync);
         if (!string.IsNullOrEmpty(_activeThreadId))
         {
-            await RefreshDiffAsync();
+            await TryRefreshStepAsync(RefreshDiffAsync);
+        }
+        await TryRefreshStepAsync(RefreshDriversAsync);
+        await TryRefreshStepAsync(RefreshWorktreesAsync);
+    }
+
+    private async Task TryRefreshStepAsync(Func<Task> step)
+    {
+        try
+        {
+            await step();
+        }
+        catch (Exception ex)
+        {
+            SetError(DescribeError(ex));
         }
     }
 
     private async Task RefreshDaemonStatusAsync()
     {
         var result = await _ipc.CallAsync("daemon.status", new JsonObject());
-        DaemonInfoBox.Text = result?.ToJsonString(IndentedJson) ?? "{}";
+        var obj = result as JsonObject;
+        _daemonStatusJson = result?.ToJsonString(IndentedJson) ?? "{}";
+        _daemonPid = (int)GetLong(obj, "pid");
+        _daemonVersion = GetString(obj, "version");
+        _daemonSocketPath = GetString(obj, "socket_path");
+        _capabilities.Clear();
+        if (obj?["capabilities"] is JsonArray caps)
+        {
+            foreach (var node in caps)
+            {
+                if (node is JsonValue value && value.TryGetValue<string>(out var cap) && !string.IsNullOrEmpty(cap))
+                {
+                    _capabilities.Add(cap);
+                }
+            }
+        }
+        UpdateCapabilitiesView();
+        UpdateStatusTexts();
+        DaemonInfoBox.Text = _daemonStatusJson;
+        SettingsDaemonInfoBox.Text = _daemonStatusJson;
         if (Diagnostics.Instance.Enabled)
         {
-            Diagnostics.Instance.RecordMemorySample(_launcher.DaemonPid, Diagnostics.Instance.NewTraceId());
+            Diagnostics.Instance.RecordMemorySample(_daemonPid > 0 ? _daemonPid : _launcher.DaemonPid, Diagnostics.Instance.NewTraceId());
         }
+    }
+
+    private void UpdateCapabilitiesView()
+    {
+        CapabilitiesItems.Visibility = _capabilities.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        CapabilitiesEmptyText.Visibility = _capabilities.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        CapabilitiesEmptyText.Text = Localization.Get("OutboundCapabilitiesEmpty");
     }
 
     private async Task RefreshWorkspacesAsync()
@@ -378,7 +918,6 @@ public sealed partial class MainWindow : Window
                 });
             }
         }
-        _suppressSelectionEvents = true;
         _workspaces.Clear();
         foreach (var item in items)
         {
@@ -393,16 +932,36 @@ public sealed partial class MainWindow : Window
         {
             _activeWorkspaceId = selected.Id;
             _activeWorkspacePath = selected.RootPath;
-            WorkspacesList.SelectedItem = selected;
         }
         else
         {
             _activeWorkspaceId = "";
             _activeWorkspacePath = "";
-            WorkspacesList.SelectedItem = null;
         }
-        _suppressSelectionEvents = false;
+        foreach (var workspace in _workspaces)
+        {
+            workspace.IsActive = workspace.Id == _activeWorkspaceId;
+        }
+        RebuildVisibleWorkspaces();
         RefreshDynamicTexts();
+    }
+
+    private void RebuildVisibleWorkspaces()
+    {
+        var query = _searchQuery.Trim().ToLowerInvariant();
+        _suppressSelectionEvents = true;
+        _visibleWorkspaces.Clear();
+        foreach (var workspace in _workspaces)
+        {
+            var haystack = (workspace.DisplayName + " " + workspace.RootPath).ToLowerInvariant();
+            if (query.Length == 0 || haystack.Contains(query))
+            {
+                _visibleWorkspaces.Add(workspace);
+            }
+        }
+        WorkspacesList.SelectedItem = _visibleWorkspaces.FirstOrDefault(w => w.Id == _activeWorkspaceId);
+        _suppressSelectionEvents = false;
+        UpdateWorkspaceSectionTexts();
     }
 
     private async Task RefreshThreadsAsync()
@@ -418,11 +977,7 @@ public sealed partial class MainWindow : Window
                     continue;
                 }
                 var id = GetString(obj, "id");
-                if (string.IsNullOrEmpty(id))
-                {
-                    continue;
-                }
-                if (GetBool(obj, "is_archived"))
+                if (string.IsNullOrEmpty(id) || GetBool(obj, "is_archived"))
                 {
                     continue;
                 }
@@ -433,32 +988,64 @@ public sealed partial class MainWindow : Window
                     Title = GetString(obj, "title"),
                     Status = GetString(obj, "status"),
                     WorkspacePath = GetString(obj, "workspace_path"),
+                    DriverId = DefaultDriver(GetString(obj, "driver_id")),
+                    WorktreeBranch = GetString(obj, "worktree_branch"),
+                    WorktreePath = GetString(obj, "worktree_path"),
                 });
             }
         }
-        _suppressSelectionEvents = true;
         _threads.Clear();
         foreach (var item in items)
         {
             _threads.Add(item);
         }
-        ThreadItem? selected = _threads.FirstOrDefault(t => t.Id == _activeThreadId);
+        var selected = _threads.FirstOrDefault(t => t.Id == _activeThreadId);
         var activeMissing = selected == null;
         if (selected == null && _threads.Count > 0)
         {
             selected = _threads[0];
         }
-        ThreadsList.SelectedItem = selected;
-        _suppressSelectionEvents = false;
-        RefreshDynamicTexts();
+        RebuildVisibleThreads(selected?.Id ?? "");
         if (selected != null && (activeMissing || string.IsNullOrEmpty(_activeThreadId)))
         {
             await SelectThreadInternalAsync(selected.Id);
         }
+        else if (selected == null)
+        {
+            _activeThreadId = "";
+            _timeline.Clear();
+            UpdateThreadChips();
+            EmptyVisibleStateCheck();
+        }
         else
         {
-            UpdateComposerState();
+            UpdateThreadChips();
+            UpdatePendingUi();
         }
+    }
+
+    private static string DefaultDriver(string driverId)
+    {
+        return string.IsNullOrWhiteSpace(driverId) ? "claude" : driverId;
+    }
+
+    private void RebuildVisibleThreads(string? selectedId = null)
+    {
+        var query = _searchQuery.Trim().ToLowerInvariant();
+        _suppressSelectionEvents = true;
+        _visibleThreads.Clear();
+        foreach (var thread in _threads)
+        {
+            var haystack = (thread.DisplayTitle + " " + thread.DriverLabel + " " + thread.StatusLabel).ToLowerInvariant();
+            if (query.Length == 0 || haystack.Contains(query))
+            {
+                _visibleThreads.Add(thread);
+            }
+        }
+        var targetId = selectedId ?? _activeThreadId;
+        ThreadsList.SelectedItem = _visibleThreads.FirstOrDefault(t => t.Id == targetId);
+        _suppressSelectionEvents = false;
+        UpdateWorkspaceSectionTexts();
     }
 
     private async Task RefreshApprovalsAsync()
@@ -480,7 +1067,161 @@ public sealed partial class MainWindow : Window
         {
             _approvals.Add(item);
         }
+        RefreshApprovalViews();
         UpdatePendingUi();
+    }
+
+    private void RefreshApprovalViews()
+    {
+        var query = _searchQuery.Trim().ToLowerInvariant();
+        var visible = new List<ApprovalItem>();
+        foreach (var approval in _approvals)
+        {
+            if (_approvalFilter == "local" && approval.IsRemote)
+            {
+                continue;
+            }
+            if (_approvalFilter == "remote" && !approval.IsRemote)
+            {
+                continue;
+            }
+            var haystack = string.Join(" ", approval.Command, approval.ToolName, approval.TargetPath, approval.Id, approval.TraceId, approval.ThreadId).ToLowerInvariant();
+            if (query.Length == 0 || haystack.Contains(query))
+            {
+                visible.Add(approval);
+            }
+        }
+        _approvalHigh.Clear();
+        _approvalLeft.Clear();
+        _approvalRight.Clear();
+        var normalIndex = 0;
+        foreach (var approval in visible)
+        {
+            if (approval.IsHighRisk)
+            {
+                _approvalHigh.Add(approval);
+            }
+            else if (_approvalTwoColumns && normalIndex % 2 == 1)
+            {
+                _approvalRight.Add(approval);
+                normalIndex++;
+            }
+            else
+            {
+                _approvalLeft.Add(approval);
+                normalIndex++;
+            }
+        }
+        ApprovalHighItems.Visibility = _approvalHigh.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        ApprovalColumnsGrid.Visibility = _approvalLeft.Count + _approvalRight.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        ApprovalColumnsGrid.ColumnDefinitions[1].Width = _approvalTwoColumns ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+        UpdateDag(visible);
+        UpdateApprovalsEmptyState(visible.Count);
+        UpdateApprovalFilterButtons();
+        UpdateThreadChips();
+    }
+
+    private void ApprovalsContentPanel_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        var wide = ApprovalsContentPanel.ActualWidth >= 760;
+        if (wide == _approvalTwoColumns)
+        {
+            return;
+        }
+        _approvalTwoColumns = wide;
+        RefreshApprovalViews();
+    }
+
+    private void UpdateApprovalsEmptyState(int? visibleCount = null)
+    {
+        var visible = visibleCount ?? (_approvalHigh.Count + _approvalLeft.Count + _approvalRight.Count);
+        if (visible > 0)
+        {
+            ApprovalsEmptyState.Visibility = Visibility.Collapsed;
+            ApprovalsContentPanel.Visibility = Visibility.Visible;
+            return;
+        }
+        ApprovalsEmptyState.Visibility = Visibility.Visible;
+        ApprovalsContentPanel.Visibility = Visibility.Collapsed;
+        ApprovalsEmptyTitleText.Text = Localization.Get(_approvals.Count == 0 ? "ApprovalsEmptyTitle" : "ApprovalsNoMatchTitle");
+        ApprovalsEmptyHintText.Text = Localization.Get(_approvals.Count == 0 ? "ApprovalsEmptyHint" : "ApprovalsNoMatchHint");
+    }
+
+    private void UpdateDag(List<ApprovalItem> visible)
+    {
+        _dagNodes.Clear();
+        for (var i = 0; i < visible.Count && i < 3; i++)
+        {
+            var approval = visible[i];
+            _dagNodes.Add(new DagNodeItem
+            {
+                ToolName = approval.ToolDisplay,
+                ThreadId = approval.ThreadId,
+                IsHighRisk = approval.IsHighRisk,
+            });
+        }
+        if (visible.Count > 3)
+        {
+            _dagNodes.Add(new DagNodeItem { IsMore = true, MoreCount = visible.Count - 3 });
+        }
+        DagMoreText.Visibility = _dagNodes.Count == 0 ? Visibility.Collapsed : Visibility.Collapsed;
+        DagTraceIdText.Text = "";
+        if (visible.Count > 0)
+        {
+            var first = visible[0];
+            DagTraceIdText.Text = !string.IsNullOrEmpty(first.TraceId)
+                ? "trace_id=" + first.TraceId
+                : ("approval=" + first.Id);
+        }
+        var workspace = _workspaces.FirstOrDefault(w => w.Id == _activeWorkspaceId);
+        DagWorkspaceText.Text = workspace != null && !string.IsNullOrWhiteSpace(workspace.DisplayName)
+            ? workspace.DisplayName
+            : Localization.Get("DagWorkspaceFallback");
+    }
+
+    private void UpdateCountdowns()
+    {
+        var now = DateTimeOffset.UtcNow;
+        foreach (var approval in _approvals)
+        {
+            approval.UpdateCountdown(now);
+        }
+        var revokedExpired = false;
+        foreach (var lease in _leases)
+        {
+            lease.UpdateCountdown(now);
+            if (lease.Expired && _leaseTokens.Remove(lease.Id))
+            {
+                revokedExpired = true;
+            }
+        }
+        if (revokedExpired)
+        {
+            UpdateLeasesView();
+        }
+    }
+
+    private void ApplyCurrentFilter()
+    {
+        switch (_page)
+        {
+            case "approvals":
+                RefreshApprovalViews();
+                break;
+            case "worktrees":
+                RebuildVisibleWorktrees();
+                UpdateWorktreeEmptyState();
+                break;
+            case "settings":
+                UpdateSettingsNavFilter();
+                UpdateDriversView();
+                UpdateLeasesView();
+                break;
+            default:
+                RebuildVisibleWorkspaces();
+                RebuildVisibleThreads();
+                break;
+        }
     }
 
     private async Task SelectThreadInternalAsync(string threadId)
@@ -493,24 +1234,24 @@ public sealed partial class MainWindow : Window
         var thread = _threads.FirstOrDefault(t => t.Id == threadId);
         if (thread != null)
         {
-            ConversationHeaderText.Text = thread.DisplayTitle;
-            if (!string.IsNullOrEmpty(thread.WorkspacePath))
+            if (!string.IsNullOrEmpty(thread.WorkspacePath) && thread.WorkspacePath != _activeWorkspacePath)
             {
                 _activeWorkspacePath = thread.WorkspacePath;
+                var workspace = _workspaces.FirstOrDefault(w => w.Id == thread.ProjectId || w.RootPath == thread.WorkspacePath);
+                if (workspace != null)
+                {
+                    _activeWorkspaceId = workspace.Id;
+                    _activeWorkspacePath = workspace.RootPath;
+                    foreach (var item in _workspaces)
+                    {
+                        item.IsActive = item.Id == _activeWorkspaceId;
+                    }
+                    RebuildVisibleWorkspaces();
+                }
             }
             _suppressSelectionEvents = true;
-            var workspace = _workspaces.FirstOrDefault(w => w.Id == thread.ProjectId || w.RootPath == thread.WorkspacePath);
-            if (workspace != null)
-            {
-                _activeWorkspaceId = workspace.Id;
-                WorkspacesList.SelectedItem = workspace;
-            }
-            ThreadsList.SelectedItem = thread;
+            ThreadsList.SelectedItem = _visibleThreads.FirstOrDefault(t => t.Id == threadId);
             _suppressSelectionEvents = false;
-        }
-        else
-        {
-            ConversationHeaderText.Text = Localization.Get("ConversationHeaderDefault");
         }
         if (!_timelineByThread.ContainsKey(threadId))
         {
@@ -519,9 +1260,18 @@ public sealed partial class MainWindow : Window
         await LoadThreadHistoryAsync(threadId);
         SyncActiveTimelineFromStore(threadId);
         RefreshDynamicTexts();
+        EmptyVisibleStateCheck();
         await RefreshSkillStatusAsync();
         await RefreshDiffAsync();
         UpdateComposerState();
+        if (_page == "ssh" && string.IsNullOrWhiteSpace(LeaseThreadIdBox.Text))
+        {
+            LeaseThreadIdBox.Text = threadId;
+        }
+        else if (_settingsPage == "ssh" && string.IsNullOrWhiteSpace(LeaseThreadIdBox.Text))
+        {
+            LeaseThreadIdBox.Text = threadId;
+        }
     }
 
     private async Task LoadThreadHistoryAsync(string threadId)
@@ -700,7 +1450,7 @@ public sealed partial class MainWindow : Window
                 _timeline.Add(item);
             }
         }
-        EmptyTimelineText.Visibility = _timeline.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        EmptyVisibleStateCheck();
         ScrollTimelineToEnd();
     }
 
@@ -746,7 +1496,7 @@ public sealed partial class MainWindow : Window
             {
                 _timeline.Add(item);
             }
-            EmptyTimelineText.Visibility = Visibility.Collapsed;
+            EmptyVisibleStateCheck();
             ScrollTimelineToEnd();
         }
     }
@@ -847,6 +1597,7 @@ public sealed partial class MainWindow : Window
                     {
                         _approvals.Add(item);
                     }
+                    RefreshApprovalViews();
                     UpdatePendingUi();
                     UpdateThreadLocal(item.ThreadId, "approval_pending");
                 }
@@ -930,16 +1681,21 @@ public sealed partial class MainWindow : Window
         {
             threadId = fallbackThreadId;
         }
-        return new ApprovalItem
+        var item = new ApprovalItem
         {
             Id = GetString(data, "id"),
+            TraceId = GetString(data, "trace_id"),
             ThreadId = threadId,
+            TurnId = GetString(data, "turn_id"),
             ToolName = GetString(data, "tool_name"),
             TargetPath = GetString(data, "target_path"),
             Command = GetString(data, "command"),
             RiskLevel = GetString(data, "risk_level"),
-            ExpiresAt = GetString(data, "expires_at"),
+            CreatedAtRaw = GetString(data, "created_at"),
+            ExpiresAtRaw = GetString(data, "expires_at"),
         };
+        item.InitTimestamps();
+        return item;
     }
 
     private void RemoveApproval(string approvalId)
@@ -952,6 +1708,7 @@ public sealed partial class MainWindow : Window
         if (existing != null)
         {
             _approvals.Remove(existing);
+            RefreshApprovalViews();
             UpdatePendingUi();
             if (!string.IsNullOrEmpty(existing.ThreadId))
             {
@@ -962,14 +1719,6 @@ public sealed partial class MainWindow : Window
                 }
             }
         }
-    }
-
-    private void UpdatePendingUi()
-    {
-        var pending = _approvals.Count > 0;
-        PendingBadge.Visibility = pending ? Visibility.Visible : Visibility.Collapsed;
-        ApprovalsScroll.Visibility = pending ? Visibility.Visible : Visibility.Collapsed;
-        PendingBadgeText.Text = Localization.Format("PendingApprovalBadgeFormat", _approvals.Count);
     }
 
     private void UpdateThreadLocal(string threadId, string status, string? title = null)
@@ -999,16 +1748,32 @@ public sealed partial class MainWindow : Window
             Title = string.IsNullOrEmpty(title) ? old.Title : title!,
             Status = string.IsNullOrEmpty(status) ? old.Status : status,
             WorkspacePath = old.WorkspacePath,
+            DriverId = old.DriverId,
+            WorktreeBranch = old.WorktreeBranch,
+            WorktreePath = old.WorktreePath,
         };
         _suppressSelectionEvents = true;
         _threads[index] = updated;
+        var visibleIndex = -1;
+        for (var i = 0; i < _visibleThreads.Count; i++)
+        {
+            if (_visibleThreads[i].Id == threadId)
+            {
+                visibleIndex = i;
+                break;
+            }
+        }
+        if (visibleIndex >= 0)
+        {
+            _visibleThreads[visibleIndex] = updated;
+        }
         if (_activeThreadId == threadId)
         {
             ThreadsList.SelectedItem = updated;
-            ConversationHeaderText.Text = updated.DisplayTitle;
         }
         _suppressSelectionEvents = false;
-        UpdateComposerState();
+        UpdateThreadChips();
+        UpdatePendingUi();
     }
 
     private void UpdateComposerState()
@@ -1099,7 +1864,7 @@ public sealed partial class MainWindow : Window
 
     private async Task ResolveApprovalAsync(string approvalId, bool allow)
     {
-        if (string.IsNullOrEmpty(approvalId))
+        if (string.IsNullOrEmpty(approvalId) || _resolvingApprovalId == approvalId)
         {
             return;
         }
@@ -1109,6 +1874,11 @@ public sealed partial class MainWindow : Window
             return;
         }
         var item = _approvals.FirstOrDefault(a => a.Id == approvalId);
+        if (item != null && item.IsExpired)
+        {
+            SetError(Localization.Get("ApprovalExpiredError"));
+            return;
+        }
         if (allow && item != null && item.IsHighRisk)
         {
             var outcome = await WindowsHelloApprover.VerifyAsync(Localization.Format("HelloApprovalPrompt", item.ToolLine));
@@ -1125,25 +1895,33 @@ public sealed partial class MainWindow : Window
                 return;
             }
         }
-        var parameters = new JsonObject
+        _resolvingApprovalId = approvalId;
+        try
         {
-            ["approval_id"] = approvalId,
-            ["allow"] = allow,
-            ["actor"] = "windows-desktop",
-            ["reason"] = allow ? "windows desktop approve" : "windows desktop deny",
-        };
-        await _ipc.CallAsync("approval.resolve", parameters);
-        RemoveApproval(approvalId);
+            var parameters = new JsonObject
+            {
+                ["approval_id"] = approvalId,
+                ["allow"] = allow,
+                ["actor"] = "windows-desktop",
+                ["reason"] = allow ? "windows desktop approve" : "windows desktop deny",
+            };
+            await _ipc.CallAsync("approval.resolve", parameters);
+            RemoveApproval(approvalId);
+        }
+        finally
+        {
+            _resolvingApprovalId = "";
+        }
     }
 
-    private async Task AddWorkspaceAsync()
+    private async Task AddWorkspaceCoreAsync(TextBox sourceBox)
     {
         if (!_connected)
         {
             SetError(Localization.Get("ErrorNotConnected"));
             return;
         }
-        var path = WorkspacePathBox.Text.Trim();
+        var path = sourceBox.Text.Trim();
         if (string.IsNullOrEmpty(path))
         {
             SetError(Localization.Get("ErrorWorkspacePathRequired"));
@@ -1156,10 +1934,11 @@ public sealed partial class MainWindow : Window
             name = trimmed;
         }
         await _ipc.CallAsync("workspace.add", new JsonObject { ["name"] = name, ["root_path"] = path });
-        WorkspacePathBox.Text = "";
+        sourceBox.Text = "";
         AddWorkspacePanel.Visibility = Visibility.Collapsed;
         await RefreshWorkspacesAsync();
         await RefreshSkillStatusAsync();
+        await RefreshWorktreesAsync();
     }
 
     private async Task CreateThreadAsync()
@@ -1169,10 +1948,19 @@ public sealed partial class MainWindow : Window
             SetError(Localization.Get("ErrorNotConnected"));
             return;
         }
+        var title = NewThreadTitleBox.Text.Trim();
+        if (string.IsNullOrEmpty(title))
+        {
+            title = Localization.Get("NewThreadDefault");
+        }
+        var worktreeEnabled = NewThreadWorktreeCheckBox.IsChecked == true;
+        var branch = NewThreadBranchBox.Text.Trim();
         var parameters = new JsonObject
         {
-            ["title"] = Localization.Get("NewThreadDefault"),
-            ["driver_id"] = "claude",
+            ["title"] = title,
+            ["driver_id"] = _newThreadDriver,
+            ["worktree_enabled"] = worktreeEnabled,
+            ["branch"] = worktreeEnabled ? branch : "",
         };
         if (!string.IsNullOrEmpty(_activeWorkspaceId))
         {
@@ -1184,11 +1972,14 @@ public sealed partial class MainWindow : Window
         }
         var result = await _ipc.CallAsync("thread.create", parameters);
         var newId = GetString(result as JsonObject, "id");
+        NewThreadDialogOverlay.Visibility = Visibility.Collapsed;
+        SetPage("workbench");
         await RefreshThreadsAsync();
         if (!string.IsNullOrEmpty(newId))
         {
             await SelectThreadInternalAsync(newId);
         }
+        await RefreshWorktreesAsync();
     }
 
     private async Task SendPromptAsync()
@@ -1217,11 +2008,13 @@ public sealed partial class MainWindow : Window
             Text = prompt,
         });
         UpdateThreadLocal(threadId, "running");
+        var activeThread = _threads.FirstOrDefault(t => t.Id == threadId);
+        var driverId = DefaultDriver(activeThread?.DriverId ?? "claude");
         var result = await _ipc.CallAsync("turn.start", new JsonObject
         {
             ["thread_id"] = threadId,
             ["prompt"] = prompt,
-            ["driver_id"] = "claude",
+            ["driver_id"] = driverId,
         });
         var turnId = GetString(result as JsonObject, "turn_id");
         if (!string.IsNullOrEmpty(turnId))
@@ -1245,9 +2038,11 @@ public sealed partial class MainWindow : Window
 
     private void ShowInspectorPanel(string panel)
     {
+        _inspectorPanel = panel;
         DiffPanel.Visibility = panel == "diff" ? Visibility.Visible : Visibility.Collapsed;
         SkillsPanel.Visibility = panel == "skills" ? Visibility.Visible : Visibility.Collapsed;
         DiagnosticsPanel.Visibility = panel == "diagnostics" ? Visibility.Visible : Visibility.Collapsed;
+        UpdateInspectorTabStyles();
     }
 
     private async Task RefreshInspectorAsync()
@@ -1276,7 +2071,7 @@ public sealed partial class MainWindow : Window
         UpdateMemoryTimer();
         if (Diagnostics.Instance.Enabled)
         {
-            Diagnostics.Instance.RecordMemorySample(_launcher.DaemonPid, Diagnostics.Instance.NewTraceId());
+            Diagnostics.Instance.RecordMemorySample(_daemonPid > 0 ? _daemonPid : _launcher.DaemonPid, Diagnostics.Instance.NewTraceId());
         }
         RefreshDynamicTexts();
     }
@@ -1315,92 +2110,126 @@ public sealed partial class MainWindow : Window
         return 0;
     }
 
-    // ---- Event handlers ----
+    // ---- Top bar / navigation / search ----
+
+    private void NavWorkbenchButton_Click(object sender, RoutedEventArgs e) => SetPage("workbench");
+    private void NavApprovalsButton_Click(object sender, RoutedEventArgs e) => SetPage("approvals");
+    private void NavWorktreesButton_Click(object sender, RoutedEventArgs e) => SetPage("worktrees");
+    private void SidebarProjectsButton_Click(object sender, RoutedEventArgs e) => SetPage("workbench");
+    private void SidebarThreadsButton_Click(object sender, RoutedEventArgs e) => SetPage("workbench");
+    private void SidebarApprovalInboxButton_Click(object sender, RoutedEventArgs e) => SetPage("approvals");
+    private void SidebarSettingsButton_Click(object sender, RoutedEventArgs e) => SetPage("settings");
+    private void SettingsButton_Click(object sender, RoutedEventArgs e) => SetPage("settings");
+
+    private void SetPage(string page)
+    {
+        if (page != "workbench" && page != "approvals" && page != "worktrees" && page != "settings")
+        {
+            return;
+        }
+        _page = page;
+        if (!string.IsNullOrEmpty(_searchQuery) || !string.IsNullOrEmpty(ContextSearchBox.Text))
+        {
+            _suppressSearchEvents = true;
+            ContextSearchBox.Text = "";
+            _searchQuery = "";
+            _suppressSearchEvents = false;
+        }
+        ApplyPageVisibility();
+        RefreshDynamicTexts();
+        ApplyCurrentFilter();
+        if (_connected)
+        {
+            if (page == "approvals")
+            {
+                _ = SafeAsync(RefreshApprovalsAsync);
+            }
+            else if (page == "worktrees")
+            {
+                _ = SafeAsync(RefreshWorktreesAsync);
+            }
+            else if (page == "settings")
+            {
+                _ = SafeAsync(RefreshDriversAsync);
+                _ = SafeAsync(RefreshDaemonStatusAsync);
+            }
+        }
+    }
+
+    private void ApplyPageVisibility()
+    {
+        WorkbenchPageRoot.Visibility = _page == "workbench" ? Visibility.Visible : Visibility.Collapsed;
+        ApprovalsPageRoot.Visibility = _page == "approvals" ? Visibility.Visible : Visibility.Collapsed;
+        WorktreesPageRoot.Visibility = _page == "worktrees" ? Visibility.Visible : Visibility.Collapsed;
+        MainShell.Visibility = _page == "settings" ? Visibility.Collapsed : Visibility.Visible;
+        SettingsShell.Visibility = _page == "settings" ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void ContextSearchBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_suppressSearchEvents)
+        {
+            return;
+        }
+        _searchQuery = ContextSearchBox.Text ?? "";
+        ApplyCurrentFilter();
+    }
+
+    private void RefreshButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_connected)
+        {
+            _ = SafeAsync(ConnectDaemonAsync);
+            return;
+        }
+        _ = SafeAsync(RefreshAllAsync);
+    }
+
+    private void DismissError_Click(object sender, RoutedEventArgs e) => ClearError();
 
     private void TerminalButton_Click(object sender, RoutedEventArgs e)
     {
         if (TerminalHost.Visibility == Visibility.Visible)
         {
-            TerminalDrawer.Stop();
-            TerminalHost.Visibility = Visibility.Collapsed;
+            CloseTerminal();
             return;
         }
         TerminalHost.Visibility = Visibility.Visible;
-        var cwd = !string.IsNullOrEmpty(_activeWorkspacePath) && Directory.Exists(_activeWorkspacePath)
-            ? _activeWorkspacePath
-            : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var cwd = !string.IsNullOrEmpty(_activeWorkspacePath) ? _activeWorkspacePath : _launcher.Paths.DataDir;
         TerminalDrawer.Start(cwd);
+        UpdateTerminalButtonState();
     }
 
-    private void TerminalDrawer_CloseRequested(object? sender, EventArgs e)
+    private void TerminalDrawer_CloseRequested(object sender, EventArgs e) => CloseTerminal();
+
+    private void CloseTerminal()
     {
         TerminalDrawer.Stop();
         TerminalHost.Visibility = Visibility.Collapsed;
+        UpdateTerminalButtonState();
     }
 
-    private async void RefreshButton_Click(object sender, RoutedEventArgs e)
+    private void UpdateTerminalButtonState()
     {
-        await SafeAsync(async () =>
-        {
-            if (!_connected)
-            {
-                await ConnectDaemonAsync();
-            }
-            else
-            {
-                await RefreshAllAsync();
-            }
-        });
+        var open = TerminalHost.Visibility == Visibility.Visible;
+        TerminalButton.Background = open ? UiTheme.AccentSoft : UiTheme.Transparent;
+        TerminalButton.Foreground = open ? UiTheme.Accent : UiTheme.TextSecondary;
     }
 
-    private async void SettingsButton_Click(object sender, RoutedEventArgs e)
-    {
-        await SafeAsync(async () =>
-        {
-            var dialog = new SettingsDialog { XamlRoot = RootGrid.XamlRoot, RequestedTheme = RootGrid.RequestedTheme };
-            if (dialog.Content is FrameworkElement dialogContent)
-            {
-                dialogContent.RequestedTheme = RootGrid.RequestedTheme;
-            }
-            dialog.Configure(_settings);
-            dialog.ThemeSelected += mode =>
-            {
-                _settings.ThemeMode = mode;
-                _settings.Save(_launcher.Paths.DataDir);
-                ApplyTheme(mode);
-                dialog.RequestedTheme = RootGrid.RequestedTheme;
-                if (dialog.Content is FrameworkElement content)
-                {
-                    content.RequestedTheme = RootGrid.RequestedTheme;
-                }
-            };
-            dialog.LanguageSelected += language =>
-            {
-                _settings.Language = language;
-                _settings.Save(_launcher.Paths.DataDir);
-                Localization.SetLanguage(language);
-                RefreshDynamicTexts();
-            };
-            dialog.DebugToggled += on => ToggleDiagnostics(on);
-            await dialog.ShowAsync();
-        });
-    }
-
-    private void DismissError_Click(object sender, RoutedEventArgs e)
-    {
-        ClearError();
-    }
+    // ---- Sidebar workspaces / threads / new thread ----
 
     private void ToggleAddWorkspaceButton_Click(object sender, RoutedEventArgs e)
     {
-        AddWorkspacePanel.Visibility = AddWorkspacePanel.Visibility == Visibility.Visible
-            ? Visibility.Collapsed
-            : Visibility.Visible;
+        AddWorkspacePanel.Visibility = AddWorkspacePanel.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+        if (AddWorkspacePanel.Visibility == Visibility.Visible)
+        {
+            WorkspacePathBox.Focus(FocusState.Programmatic);
+        }
     }
 
-    private async void AddWorkspaceButton_Click(object sender, RoutedEventArgs e)
+    private void AddWorkspaceButton_Click(object sender, RoutedEventArgs e)
     {
-        await SafeAsync(AddWorkspaceAsync);
+        _ = SafeAsync(() => AddWorkspaceCoreAsync(WorkspacePathBox));
     }
 
     private void WorkspacesList_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -1409,21 +2238,30 @@ public sealed partial class MainWindow : Window
         {
             return;
         }
-        if (WorkspacesList.SelectedItem is WorkspaceItem workspace)
+        if (WorkspacesList.SelectedItem is not WorkspaceItem workspace)
         {
-            _activeWorkspaceId = workspace.Id;
-            _activeWorkspacePath = workspace.RootPath;
-            RefreshDynamicTexts();
-            if (_connected)
-            {
-                _ = SafeAsync(RefreshSkillStatusAsync);
-            }
+            return;
         }
-    }
-
-    private async void NewThreadButton_Click(object sender, RoutedEventArgs e)
-    {
-        await SafeAsync(CreateThreadAsync);
+        if (workspace.Id == _activeWorkspaceId)
+        {
+            return;
+        }
+        _activeWorkspaceId = workspace.Id;
+        _activeWorkspacePath = workspace.RootPath;
+        foreach (var item in _workspaces)
+        {
+            item.IsActive = item.Id == _activeWorkspaceId;
+        }
+        RefreshDynamicTexts();
+        if (_connected)
+        {
+            _ = SafeAsync(async () =>
+            {
+                await RefreshSkillStatusAsync();
+                await RefreshWorktreesAsync();
+                await RefreshDriversAsync();
+            });
+        }
     }
 
     private void ThreadsList_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -1432,27 +2270,89 @@ public sealed partial class MainWindow : Window
         {
             return;
         }
-        if (ThreadsList.SelectedItem is ThreadItem thread && _connected)
+        if (ThreadsList.SelectedItem is not ThreadItem thread)
+        {
+            return;
+        }
+        if (thread.Id == _activeThreadId)
+        {
+            return;
+        }
+        if (_page != "workbench")
+        {
+            SetPage("workbench");
+        }
+        if (_connected)
         {
             _ = SafeAsync(() => SelectThreadInternalAsync(thread.Id));
         }
     }
 
-    private async void ApprovalDeny_Click(object sender, RoutedEventArgs e)
+    private void NewThreadButton_Click(object sender, RoutedEventArgs e) => OpenNewThreadDialog();
+    private void EmptyNewThreadButton_Click(object sender, RoutedEventArgs e) => OpenNewThreadDialog();
+
+    private void OpenNewThreadDialog()
     {
-        if (sender is FrameworkElement element && element.Tag is string approvalId)
+        NewThreadTitleBox.Text = "";
+        NewThreadBranchBox.Text = "";
+        NewThreadWorktreeCheckBox.IsChecked = false;
+        NewThreadBranchBox.Visibility = Visibility.Collapsed;
+        _newThreadDriver = "claude";
+        UpdateNewThreadDriverButtons();
+        NewThreadDialogOverlay.Visibility = Visibility.Visible;
+        NewThreadTitleBox.Focus(FocusState.Programmatic);
+    }
+
+    private void NewThreadCancelButton_Click(object sender, RoutedEventArgs e)
+    {
+        NewThreadDialogOverlay.Visibility = Visibility.Collapsed;
+    }
+
+    private void NewThreadCreateButton_Click(object sender, RoutedEventArgs e)
+    {
+        _ = SafeAsync(CreateThreadFromDialogAsync);
+    }
+
+    private async Task CreateThreadFromDialogAsync()
+    {
+        try
         {
-            await SafeAsync(() => ResolveApprovalAsync(approvalId, false));
+            await CreateThreadAsync();
+        }
+        catch (Exception ex)
+        {
+            NewThreadDialogOverlay.Visibility = Visibility.Collapsed;
+            SetError(DescribeError(ex));
         }
     }
 
-    private async void ApprovalApprove_Click(object sender, RoutedEventArgs e)
+    private void DriverClaudeButton_Click(object sender, RoutedEventArgs e) => SelectNewThreadDriver("claude");
+    private void DriverCodexButton_Click(object sender, RoutedEventArgs e) => SelectNewThreadDriver("codex");
+    private void DriverKimiButton_Click(object sender, RoutedEventArgs e) => SelectNewThreadDriver("kimi");
+
+    private void SelectNewThreadDriver(string driverId)
     {
-        if (sender is FrameworkElement element && element.Tag is string approvalId)
-        {
-            await SafeAsync(() => ResolveApprovalAsync(approvalId, true));
-        }
+        _newThreadDriver = driverId;
+        UpdateNewThreadDriverButtons();
     }
+
+    private void UpdateNewThreadDriverButtons()
+    {
+        ApplyPillButton(DriverClaudeButton, _newThreadDriver == "claude");
+        ApplyPillButton(DriverCodexButton, _newThreadDriver == "codex");
+        ApplyPillButton(DriverKimiButton, _newThreadDriver == "kimi");
+    }
+
+    private void NewThreadWorktreeCheckBox_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (NewThreadBranchBox == null)
+        {
+            return;
+        }
+        NewThreadBranchBox.Visibility = NewThreadWorktreeCheckBox.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    // ---- Conversation / composer ----
 
     private void PromptBox_KeyDown(object sender, KeyRoutedEventArgs e)
     {
@@ -1460,61 +2360,34 @@ public sealed partial class MainWindow : Window
         {
             return;
         }
-        var state = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control);
-        if ((state & CoreVirtualKeyStates.Down) == CoreVirtualKeyStates.Down)
+        var ctrl = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control).HasFlag(CoreVirtualKeyStates.Down);
+        if (!ctrl)
         {
-            e.Handled = true;
-            _ = SafeAsync(SendPromptAsync);
+            return;
         }
+        e.Handled = true;
+        _ = SafeAsync(SendPromptAsync);
     }
 
-    private async void SendButton_Click(object sender, RoutedEventArgs e)
+    private void SendButton_Click(object sender, RoutedEventArgs e)
     {
-        await SafeAsync(SendPromptAsync);
+        _ = SafeAsync(SendPromptAsync);
     }
 
-    private async void StopButton_Click(object sender, RoutedEventArgs e)
+    private void StopButton_Click(object sender, RoutedEventArgs e)
     {
-        await SafeAsync(CancelTurnAsync);
+        _ = SafeAsync(CancelTurnAsync);
     }
 
-    private void DiffTabButton_Click(object sender, RoutedEventArgs e)
-    {
-        ShowInspectorPanel("diff");
-        _ = SafeAsync(RefreshDiffAsync);
-    }
+    // ---- Inspector ----
 
-    private void SkillsTabButton_Click(object sender, RoutedEventArgs e)
-    {
-        ShowInspectorPanel("skills");
-        _ = SafeAsync(RefreshSkillStatusAsync);
-    }
+    private void DiffTabButton_Click(object sender, RoutedEventArgs e) => ShowInspectorPanel("diff");
+    private void SkillsTabButton_Click(object sender, RoutedEventArgs e) => ShowInspectorPanel("skills");
+    private void DiagnosticsTabButton_Click(object sender, RoutedEventArgs e) => ShowInspectorPanel("diagnostics");
 
-    private void DiagnosticsTabButton_Click(object sender, RoutedEventArgs e)
+    private void RefreshInspectorButton_Click(object sender, RoutedEventArgs e)
     {
-        ShowInspectorPanel("diagnostics");
-        RefreshDynamicTexts();
-        _ = SafeAsync(RefreshDaemonStatusAsync);
-    }
-
-    private async void RefreshInspectorButton_Click(object sender, RoutedEventArgs e)
-    {
-        await SafeAsync(RefreshInspectorAsync);
-    }
-
-    private async void LockSkillsButton_Click(object sender, RoutedEventArgs e)
-    {
-        await SafeAsync(() => LoadSkillStatusAsync("skill.lock"));
-    }
-
-    private async void VerifySkillsButton_Click(object sender, RoutedEventArgs e)
-    {
-        await SafeAsync(() => LoadSkillStatusAsync("skill.verify"));
-    }
-
-    private async void RefreshSkillsButton_Click(object sender, RoutedEventArgs e)
-    {
-        await SafeAsync(RefreshSkillStatusAsync);
+        _ = SafeAsync(RefreshInspectorAsync);
     }
 
     private void DebugToggleButton_Click(object sender, RoutedEventArgs e)
@@ -1522,21 +2395,806 @@ public sealed partial class MainWindow : Window
         ToggleDiagnostics();
     }
 
+    private void LockSkillsButton_Click(object sender, RoutedEventArgs e)
+    {
+        _ = SafeAsync(() => LoadSkillStatusAsync("skill.lock"));
+    }
+
+    private void VerifySkillsButton_Click(object sender, RoutedEventArgs e)
+    {
+        _ = SafeAsync(() => LoadSkillStatusAsync("skill.verify"));
+    }
+
+    private void RefreshSkillsButton_Click(object sender, RoutedEventArgs e)
+    {
+        _ = SafeAsync(RefreshSkillStatusAsync);
+    }
+
+    // ---- Approvals ----
+
+    private void ApprovalFilterAllButton_Click(object sender, RoutedEventArgs e) => SetApprovalFilter("all");
+    private void ApprovalFilterLocalButton_Click(object sender, RoutedEventArgs e) => SetApprovalFilter("local");
+    private void ApprovalFilterRemoteButton_Click(object sender, RoutedEventArgs e) => SetApprovalFilter("remote");
+
+    private void SetApprovalFilter(string filter)
+    {
+        _approvalFilter = filter;
+        RefreshApprovalViews();
+    }
+
+    private void RefreshApprovalsButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_connected)
+        {
+            _ = SafeAsync(RefreshApprovalsAsync);
+        }
+    }
+
+    private void ApprovalApprove_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: string approvalId } && !string.IsNullOrEmpty(approvalId))
+        {
+            _ = SafeAsync(() => ResolveApprovalAsync(approvalId, true));
+        }
+    }
+
+    private void ApprovalDeny_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: string approvalId } && !string.IsNullOrEmpty(approvalId))
+        {
+            _ = SafeAsync(() => ResolveApprovalAsync(approvalId, false));
+        }
+    }
+
+    // ---- Worktrees ----
+
+    private async Task RefreshWorktreesAsync(bool preserveMessages = false)
+    {
+        if (!_connected)
+        {
+            _worktrees.Clear();
+            _worktreeNoRepo = false;
+            _worktreeRepoPath = _activeWorkspacePath;
+            _worktreeCurrentBranch = "";
+            if (!preserveMessages)
+            {
+                _worktreeError = "";
+                _worktreeNotice = "";
+            }
+            RebuildVisibleWorktrees();
+            UpdateWorktreeTexts();
+            UpdateWorktreeEmptyState();
+            return;
+        }
+        if (string.IsNullOrEmpty(_activeWorkspaceId) && string.IsNullOrEmpty(_activeWorkspacePath))
+        {
+            _worktrees.Clear();
+            _worktreeNoRepo = true;
+            _worktreeRepoPath = "";
+            _worktreeCurrentBranch = "";
+            if (!preserveMessages)
+            {
+                _worktreeError = "";
+                _worktreeNotice = "";
+            }
+            RebuildVisibleWorktrees();
+            UpdateWorktreeTexts();
+            UpdateWorktreeEmptyState();
+            return;
+        }
+        var parameters = new JsonObject();
+        if (!string.IsNullOrEmpty(_activeWorkspaceId))
+        {
+            parameters["workspace_id"] = _activeWorkspaceId;
+        }
+        if (!string.IsNullOrEmpty(_activeWorkspacePath))
+        {
+            parameters["repo_path"] = _activeWorkspacePath;
+        }
+        try
+        {
+            var result = await _ipc.CallAsync("worktree.list", parameters);
+            var obj = result as JsonObject;
+            _worktrees.Clear();
+            if (obj?["worktrees"] is JsonArray array)
+            {
+                foreach (var node in array)
+                {
+                    if (node is not JsonObject wt)
+                    {
+                        continue;
+                    }
+                    _worktrees.Add(new WorktreeItem
+                    {
+                        Path = GetString(wt, "path"),
+                        Head = GetString(wt, "head"),
+                        Branch = GetString(wt, "branch"),
+                        IsMain = GetBool(wt, "is_main"),
+                        Dirty = GetBool(wt, "dirty"),
+                        ThreadId = GetString(wt, "thread_id"),
+                        ThreadTitle = GetString(wt, "thread_title"),
+                        ThreadStatus = GetString(wt, "thread_status"),
+                    });
+                }
+            }
+            _worktreeRepoPath = GetString(obj, "repo_path");
+            if (string.IsNullOrEmpty(_worktreeRepoPath))
+            {
+                _worktreeRepoPath = _activeWorkspacePath;
+            }
+            _worktreeCurrentBranch = GetString(obj, "current_branch");
+            _worktreeNoRepo = false;
+            if (!preserveMessages)
+            {
+                _worktreeError = "";
+                _worktreeNotice = "";
+            }
+        }
+        catch (IpcCallException ex)
+        {
+            _worktrees.Clear();
+            _worktreeRepoPath = _activeWorkspacePath;
+            _worktreeCurrentBranch = "";
+            _worktreeNoRepo = ex.Error.ErrorCode == "ERR_WORKTREE_GIT";
+            if (!preserveMessages)
+            {
+                _worktreeNotice = "";
+                _worktreeError = DescribeWorktreeError(ex, listMode: true);
+            }
+        }
+        RebuildVisibleWorktrees();
+        UpdateWorktreeTexts();
+        UpdateWorktreeEmptyState();
+    }
+
+    private static string DescribeWorktreeError(IpcCallException ex, bool listMode)
+    {
+        var code = ex.Error.ErrorCode;
+        var message = ex.Error.Message ?? "";
+        var lower = message.ToLowerInvariant();
+        if (code == "ERR_WORKTREE_GIT")
+        {
+            if (listMode && (lower.Contains("not a git repository") || lower.Contains("not a git work tree") || lower.Contains("not a working tree")))
+            {
+                return Localization.Get("WorktreeNotGitError");
+            }
+            if (lower.Contains("uncommitted") || lower.Contains("dirty") || lower.Contains("modified"))
+            {
+                return Localization.Get("WorktreeDirtyConflictError");
+            }
+            return Localization.Format("WorktreeGitErrorFormat", message) + " " + Localization.Get("WorktreeDirtyHint");
+        }
+        if (code == "ERR_WORKTREE_CONFLICT" || code == "ERR_CONFLICT")
+        {
+            if (lower.Contains("uncommitted") || lower.Contains("dirty") || lower.Contains("modified"))
+            {
+                return Localization.Get("WorktreeDirtyConflictError");
+            }
+            if (lower.Contains("conflict"))
+            {
+                return Localization.Format("WorktreeMergeConflictFormat", message);
+            }
+            return Localization.Get("WorktreeDirtyConflictError");
+        }
+        if (code == "ERR_TURN_RUNNING")
+        {
+            return Localization.Get("WorktreeTurnRunningError");
+        }
+        if (string.IsNullOrEmpty(code))
+        {
+            return message;
+        }
+        return code + ": " + message;
+    }
+
+    private void RebuildVisibleWorktrees()
+    {
+        var query = _searchQuery.Trim().ToLowerInvariant();
+        _visibleWorktrees.Clear();
+        foreach (var worktree in _worktrees)
+        {
+            var haystack = string.Join(" ", worktree.Path, worktree.Branch, worktree.Head, worktree.ThreadTitle, worktree.ThreadId).ToLowerInvariant();
+            if (query.Length == 0 || haystack.Contains(query))
+            {
+                _visibleWorktrees.Add(worktree);
+            }
+        }
+    }
+
+    private void UpdateWorktreeTexts()
+    {
+        WorktreeBranchChip.Visibility = string.IsNullOrEmpty(_worktreeCurrentBranch) ? Visibility.Collapsed : Visibility.Visible;
+        WorktreeBranchChipText.Text = _worktreeCurrentBranch;
+        WorktreeRepoPathText.Text = !string.IsNullOrEmpty(_worktreeRepoPath) ? _worktreeRepoPath : _activeWorkspacePath;
+        WorktreeErrorBanner.Visibility = string.IsNullOrEmpty(_worktreeError) ? Visibility.Collapsed : Visibility.Visible;
+        WorktreeErrorText.Text = _worktreeError;
+        WorktreeNoticeBanner.Visibility = string.IsNullOrEmpty(_worktreeNotice) ? Visibility.Collapsed : Visibility.Visible;
+        WorktreeNoticeText.Text = _worktreeNotice;
+    }
+
+    private void UpdateWorktreeEmptyState()
+    {
+        var hasVisible = _visibleWorktrees.Count > 0;
+        WorktreesItems.Visibility = hasVisible ? Visibility.Visible : Visibility.Collapsed;
+        WorktreesEmptyState.Visibility = hasVisible ? Visibility.Collapsed : Visibility.Visible;
+        if (hasVisible)
+        {
+            return;
+        }
+        string titleKey;
+        string hintKey;
+        if (!_connected)
+        {
+            titleKey = "WorktreesEmptyDisconnectedTitle";
+            hintKey = "WorktreesEmptyDisconnectedHint";
+        }
+        else if (string.IsNullOrEmpty(_activeWorkspacePath) && string.IsNullOrEmpty(_activeWorkspaceId) || _worktreeNoRepo)
+        {
+            titleKey = "WorktreesEmptyNoRepoTitle";
+            hintKey = "WorktreesEmptyNoRepoHint";
+        }
+        else if (_worktrees.Count > 0)
+        {
+            titleKey = "WorktreesEmptyFilterTitle";
+            hintKey = "WorktreesEmptyFilterHint";
+        }
+        else
+        {
+            titleKey = "WorktreesEmptyNoneTitle";
+            hintKey = "WorktreesEmptyNoneHint";
+        }
+        WorktreesEmptyTitleText.Text = Localization.Get(titleKey);
+        WorktreesEmptyHintText.Text = Localization.Get(hintKey);
+    }
+
+    private void RefreshWorktreesButton_Click(object sender, RoutedEventArgs e)
+    {
+        _ = SafeAsync(() => RefreshWorktreesAsync());
+        if (_connected)
+        {
+            _ = SafeAsync(RefreshDaemonStatusAsync);
+        }
+    }
+
+    private void DismissWorktreeError_Click(object sender, RoutedEventArgs e)
+    {
+        _worktreeError = "";
+        UpdateWorktreeTexts();
+    }
+
+    private void DismissWorktreeNotice_Click(object sender, RoutedEventArgs e)
+    {
+        _worktreeNotice = "";
+        UpdateWorktreeTexts();
+    }
+
+    private void WorktreeOpenThread_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: string threadId } && !string.IsNullOrEmpty(threadId))
+        {
+            SetPage("workbench");
+            _ = SafeAsync(() => SelectThreadInternalAsync(threadId));
+        }
+    }
+
+    private void WorktreeMerge_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: string threadId } && !string.IsNullOrEmpty(threadId))
+        {
+            _ = SafeAsync(() => MergeWorktreeAsync(threadId));
+        }
+    }
+
+    private async Task MergeWorktreeAsync(string threadId)
+    {
+        if (!_connected)
+        {
+            SetError(Localization.Get("ErrorNotConnected"));
+            return;
+        }
+        if (!string.IsNullOrEmpty(_worktreeBusyKey))
+        {
+            return;
+        }
+        _worktreeBusyKey = "merge:" + threadId;
+        _worktreeError = "";
+        _worktreeNotice = "";
+        UpdateWorktreeTexts();
+        try
+        {
+            var result = await _ipc.CallAsync("worktree.merge", new JsonObject { ["thread_id"] = threadId });
+            var obj = result as JsonObject;
+            var branch = GetString(obj, "branch");
+            var target = GetString(obj, "target_branch");
+            await RefreshWorktreesAsync(preserveMessages: true);
+            _worktreeError = "";
+            _worktreeNotice = Localization.Format("WorktreeMergedFormat", branch, target);
+            UpdateWorktreeTexts();
+            await RefreshThreadsAsync();
+            await RefreshDiffAsync();
+        }
+        catch (IpcCallException ex)
+        {
+            _worktreeError = DescribeWorktreeError(ex, listMode: false);
+            await RefreshWorktreesAsync(preserveMessages: true);
+            UpdateWorktreeTexts();
+            UpdateWorktreeEmptyState();
+        }
+        finally
+        {
+            _worktreeBusyKey = "";
+        }
+    }
+
+    private void WorktreeRemove_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { Tag: string threadId } || string.IsNullOrEmpty(threadId))
+        {
+            return;
+        }
+        var target = _worktrees.FirstOrDefault(w => w.ThreadId == threadId);
+        if (target == null)
+        {
+            return;
+        }
+        _worktreeRemoveTarget = target;
+        ForceRemoveCheckBox.IsChecked = false;
+        RemoveWorktreeMessageText.Text = Localization.Format("RemoveWorktreeMessageFormat", target.BranchDisplay, target.Path);
+        RemoveWorktreeOverlay.Visibility = Visibility.Visible;
+    }
+
+    private void ForceRemoveCheckBox_Changed(object sender, RoutedEventArgs e)
+    {
+        // Confirmation button state is evaluated on confirm; no extra UI needed here.
+    }
+
+    private void RemoveWorktreeCancel_Click(object sender, RoutedEventArgs e)
+    {
+        _worktreeRemoveTarget = null;
+        RemoveWorktreeOverlay.Visibility = Visibility.Collapsed;
+    }
+
+    private void RemoveWorktreeConfirm_Click(object sender, RoutedEventArgs e)
+    {
+        var target = _worktreeRemoveTarget;
+        if (target == null)
+        {
+            RemoveWorktreeOverlay.Visibility = Visibility.Collapsed;
+            return;
+        }
+        var force = ForceRemoveCheckBox.IsChecked == true;
+        _ = SafeAsync(async () =>
+        {
+            await RemoveWorktreeAsync(target.ThreadId, force);
+            if (string.IsNullOrEmpty(_worktreeError))
+            {
+                _worktreeRemoveTarget = null;
+                RemoveWorktreeOverlay.Visibility = Visibility.Collapsed;
+            }
+        });
+    }
+
+    private async Task RemoveWorktreeAsync(string threadId, bool force)
+    {
+        if (!_connected)
+        {
+            SetError(Localization.Get("ErrorNotConnected"));
+            return;
+        }
+        if (string.IsNullOrEmpty(threadId) || !string.IsNullOrEmpty(_worktreeBusyKey))
+        {
+            return;
+        }
+        _worktreeBusyKey = "remove:" + threadId;
+        _worktreeError = "";
+        _worktreeNotice = "";
+        UpdateWorktreeTexts();
+        try
+        {
+            await _ipc.CallAsync("worktree.remove", new JsonObject
+            {
+                ["thread_id"] = threadId,
+                ["force"] = force,
+            });
+            if (threadId == _activeThreadId)
+            {
+                _activeThreadId = "";
+                _timeline.Clear();
+                UpdateThreadChips();
+                EmptyVisibleStateCheck();
+            }
+            await RefreshWorktreesAsync(preserveMessages: true);
+            _worktreeError = "";
+            _worktreeNotice = Localization.Get("WorktreeRemovedNotice");
+            UpdateWorktreeTexts();
+            await RefreshThreadsAsync();
+            await RefreshDiffAsync();
+        }
+        catch (IpcCallException ex)
+        {
+            _worktreeError = DescribeWorktreeError(ex, listMode: false);
+            await RefreshWorktreesAsync(preserveMessages: true);
+            UpdateWorktreeTexts();
+            UpdateWorktreeEmptyState();
+        }
+        finally
+        {
+            _worktreeBusyKey = "";
+        }
+    }
+
+    // ---- Settings ----
+
+    private void SettingsNavGeneralButton_Click(object sender, RoutedEventArgs e) => SetSettingsPage("general");
+    private void SettingsNavAppearanceButton_Click(object sender, RoutedEventArgs e) => SetSettingsPage("appearance");
+    private void SettingsNavDriversButton_Click(object sender, RoutedEventArgs e) => SetSettingsPage("drivers");
+    private void SettingsNavOutboundButton_Click(object sender, RoutedEventArgs e) => SetSettingsPage("outbound");
+    private void SettingsNavSshButton_Click(object sender, RoutedEventArgs e) => SetSettingsPage("ssh");
+    private void SettingsNavDiagnosticsButton_Click(object sender, RoutedEventArgs e) => SetSettingsPage("diagnostics");
+
+    private void SetSettingsPage(string page)
+    {
+        if (page != "general" && page != "appearance" && page != "drivers" && page != "outbound" && page != "ssh" && page != "diagnostics")
+        {
+            return;
+        }
+        _settingsPage = page;
+        ApplySettingsPageVisibility();
+        UpdateSettingsSelection();
+        try
+        {
+            SettingsScroll.ChangeView(null, 0, null, true);
+        }
+        catch
+        {
+            // Scroll reset is best effort.
+        }
+        if (_connected)
+        {
+            if (page == "drivers")
+            {
+                _ = SafeAsync(RefreshDriversAsync);
+            }
+            else if (page == "diagnostics" || page == "outbound" || page == "general")
+            {
+                _ = SafeAsync(RefreshDaemonStatusAsync);
+            }
+        }
+        if (page == "ssh" && string.IsNullOrWhiteSpace(LeaseThreadIdBox.Text) && !string.IsNullOrEmpty(_activeThreadId))
+        {
+            LeaseThreadIdBox.Text = _activeThreadId;
+        }
+    }
+
+    private void ApplySettingsPageVisibility()
+    {
+        SettingsPanelGeneral.Visibility = _settingsPage == "general" ? Visibility.Visible : Visibility.Collapsed;
+        SettingsPanelAppearance.Visibility = _settingsPage == "appearance" ? Visibility.Visible : Visibility.Collapsed;
+        SettingsPanelDrivers.Visibility = _settingsPage == "drivers" ? Visibility.Visible : Visibility.Collapsed;
+        SettingsPanelOutbound.Visibility = _settingsPage == "outbound" ? Visibility.Visible : Visibility.Collapsed;
+        SettingsPanelSsh.Visibility = _settingsPage == "ssh" ? Visibility.Visible : Visibility.Collapsed;
+        SettingsPanelDiagnostics.Visibility = _settingsPage == "diagnostics" ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void UpdateSettingsNavFilter()
+    {
+        var query = _searchQuery.Trim().ToLowerInvariant();
+        var buttons = new[]
+        {
+            (SettingsNavGeneralButton, "SettingsNavGeneral.Text"),
+            (SettingsNavAppearanceButton, "SettingsNavAppearance.Text"),
+            (SettingsNavDriversButton, "SettingsNavDrivers.Text"),
+            (SettingsNavOutboundButton, "SettingsNavOutbound.Text"),
+            (SettingsNavSshButton, "SettingsNavSsh.Text"),
+            (SettingsNavDiagnosticsButton, "SettingsNavDiagnostics.Text"),
+        };
+        var any = false;
+        foreach (var (button, key) in buttons)
+        {
+            var label = Localization.Get(key);
+            var visible = query.Length == 0 || label.ToLowerInvariant().Contains(query);
+            button.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+            any |= visible;
+        }
+        SettingsNoMatchText.Visibility = any ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void SettingsEnglishButton_Click(object sender, RoutedEventArgs e) => ApplyLanguage("en-US");
+    private void SettingsChineseButton_Click(object sender, RoutedEventArgs e) => ApplyLanguage("zh-CN");
+
+    private void ApplyLanguage(string language)
+    {
+        var normalized = Localization.NormalizeLanguage(language);
+        if (string.Equals(_settings.Language, normalized, StringComparison.OrdinalIgnoreCase) && string.Equals(Localization.Language, normalized, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+        _settings.Language = normalized;
+        _settings.Save(_launcher.Paths.DataDir);
+        Localization.SetLanguage(normalized);
+        RefreshCollectionBindings();
+        RefreshDynamicTexts();
+    }
+
+    private void SettingsLightCard_Click(object sender, RoutedEventArgs e) => ApplyThemeMode("light");
+    private void SettingsDarkCard_Click(object sender, RoutedEventArgs e) => ApplyThemeMode("dark");
+
+    private void ApplyThemeMode(string mode)
+    {
+        _settings.ThemeMode = string.Equals(mode, "light", StringComparison.OrdinalIgnoreCase) ? "light" : "dark";
+        _settings.Save(_launcher.Paths.DataDir);
+        ApplyTheme(_settings.ThemeMode);
+        RefreshCollectionBindings();
+        RefreshDynamicTexts();
+    }
+
+    private void SettingsAddWorkspaceButton_Click(object sender, RoutedEventArgs e)
+    {
+        _ = SafeAsync(() => AddWorkspaceCoreAsync(SettingsWorkspacePathBox));
+    }
+
+    private async Task RefreshDriversAsync()
+    {
+        if (!_connected)
+        {
+            UpdateDriversView();
+            return;
+        }
+        var parameters = new JsonObject();
+        if (!string.IsNullOrEmpty(_activeWorkspacePath))
+        {
+            parameters["workspace_path"] = _activeWorkspacePath;
+        }
+        var result = await _ipc.CallAsync("driver.list", parameters);
+        _drivers.Clear();
+        if (result?["drivers"] is JsonArray array)
+        {
+            foreach (var node in array)
+            {
+                if (node is not JsonObject driver)
+                {
+                    continue;
+                }
+                var driverId = GetString(driver, "driver_id");
+                var label = GetString(driver, "label");
+                if (string.IsNullOrWhiteSpace(label))
+                {
+                    label = DriverLabels.LabelFor(driverId);
+                }
+                _drivers.Add(new DriverItem
+                {
+                    DriverId = driverId,
+                    Label = label,
+                    Adapter = GetString(driver, "adapter"),
+                    Source = GetString(driver, "source"),
+                    Status = GetString(driver, "status"),
+                    Protocol = GetString(driver, "protocol"),
+                    Policy = GetString(driver, "policy"),
+                    Detail = GetString(driver, "detail"),
+                });
+            }
+        }
+        UpdateDriversView();
+    }
+
+    private void UpdateDriversView()
+    {
+        var query = _searchQuery.Trim().ToLowerInvariant();
+        _visibleDrivers.Clear();
+        foreach (var driver in _drivers)
+        {
+            var haystack = string.Join(" ", driver.Label, driver.DriverId, driver.Adapter, driver.Status, driver.Protocol, driver.Policy, driver.Detail).ToLowerInvariant();
+            if (query.Length == 0 || haystack.Contains(query))
+            {
+                _visibleDrivers.Add(driver);
+            }
+        }
+        DriversItems.Visibility = _visibleDrivers.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        DriversEmptyText.Visibility = _visibleDrivers.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (_visibleDrivers.Count == 0)
+        {
+            string key;
+            if (!_connected)
+            {
+                key = "DriversEmptyOffline";
+            }
+            else if (_drivers.Count == 0)
+            {
+                key = "DriversEmptyConnect";
+            }
+            else
+            {
+                key = "DriversEmptyFilter";
+            }
+            DriversEmptyText.Text = Localization.Get(key);
+        }
+        DriversCheckedText.Text = Localization.Format("DriversCheckedFormat", _drivers.Count);
+    }
+
+    private void RefreshDriversButton_Click(object sender, RoutedEventArgs e)
+    {
+        _ = SafeAsync(RefreshDriversAsync);
+    }
+
+    private void RunDoctorButton_Click(object sender, RoutedEventArgs e)
+    {
+        _ = SafeAsync(async () =>
+        {
+            await RefreshDriversAsync();
+            await RefreshDaemonStatusAsync();
+            RefreshDynamicTexts();
+        });
+    }
+
+    // ---- Outbound / leases ----
+
+    private void LeaseScopeReadButton_Click(object sender, RoutedEventArgs e)
+    {
+        _leaseScope = "read";
+        UpdateLeaseScopeButtons();
+    }
+
+    private void LeaseScopeWriteButton_Click(object sender, RoutedEventArgs e)
+    {
+        _leaseScope = "write";
+        UpdateLeaseScopeButtons();
+    }
+
+    private void UpdateLeaseScopeButtons()
+    {
+        ApplyPillButton(LeaseScopeReadButton, _leaseScope == "read");
+        ApplyPillButton(LeaseScopeWriteButton, _leaseScope == "write");
+    }
+
+    private void IssueLease_Click(object sender, RoutedEventArgs e)
+    {
+        _ = SafeAsync(IssueLeaseAsync);
+    }
+
+    private async Task IssueLeaseAsync()
+    {
+        if (!_connected)
+        {
+            SetError(Localization.Get("ErrorNotConnected"));
+            return;
+        }
+        var threadId = LeaseThreadIdBox.Text.Trim();
+        if (string.IsNullOrEmpty(threadId))
+        {
+            SetError(Localization.Get("LeaseIssueThreadRequired"));
+            return;
+        }
+        if (!int.TryParse(LeaseTtlBox.Text.Trim(), out var ttl) || ttl < 30 || ttl > 86400)
+        {
+            SetError(Localization.Get("LeaseTtlInvalid"));
+            return;
+        }
+        var result = await _ipc.CallAsync("token.issue", new JsonObject
+        {
+            ["thread_id"] = threadId,
+            ["scope"] = _leaseScope,
+            ["ttl_seconds"] = ttl,
+        });
+        var obj = result as JsonObject;
+        var rawToken = GetString(obj, "token");
+        if (string.IsNullOrEmpty(rawToken))
+        {
+            SetError(Localization.Get("LeaseIssueFailed"));
+            return;
+        }
+        var leaseId = Guid.NewGuid().ToString("N");
+        _leaseTokens[leaseId] = rawToken;
+        rawToken = "";
+        var stored = _leaseTokens[leaseId];
+        var masked = stored.Length <= 8 ? "••••••••" : stored[..4] + "…" + stored[^4..];
+        var issuedThread = GetString(obj, "thread_id");
+        var issuedScope = GetString(obj, "scope");
+        var item = new LeaseItem
+        {
+            Id = leaseId,
+            TokenMasked = masked,
+            ThreadId = string.IsNullOrEmpty(issuedThread) ? threadId : issuedThread,
+            Scope = string.IsNullOrEmpty(issuedScope) ? _leaseScope : issuedScope,
+            IssuedAtRaw = GetString(obj, "issued_at"),
+            ExpiresAtRaw = GetString(obj, "expires_at"),
+        };
+        item.InitTimestamps();
+        _leases.Insert(0, item);
+        UpdateLeasesView();
+    }
+
+    private void LeaseRevoke_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: string leaseId } && !string.IsNullOrEmpty(leaseId))
+        {
+            _ = SafeAsync(() => RevokeLeaseAsync(leaseId));
+        }
+    }
+
+    private async Task RevokeLeaseAsync(string leaseId)
+    {
+        if (!_connected)
+        {
+            SetError(Localization.Get("ErrorNotConnected"));
+            return;
+        }
+        if (!_leaseTokens.TryGetValue(leaseId, out var rawToken) || string.IsNullOrEmpty(rawToken))
+        {
+            return;
+        }
+        await _ipc.CallAsync("token.revoke", new JsonObject { ["token"] = rawToken });
+        rawToken = "";
+        _leaseTokens.Remove(leaseId);
+        var existing = _leases.FirstOrDefault(l => l.Id == leaseId);
+        if (existing != null)
+        {
+            _leases.Remove(existing);
+        }
+        UpdateLeasesView();
+    }
+
+    private void UpdateLeasesView()
+    {
+        var query = _searchQuery.Trim().ToLowerInvariant();
+        _visibleLeases.Clear();
+        foreach (var lease in _leases)
+        {
+            var haystack = (lease.TokenMasked + " " + lease.ThreadId + " " + lease.Scope + " " + lease.ScopeLabel).ToLowerInvariant();
+            if (query.Length == 0 || haystack.Contains(query))
+            {
+                _visibleLeases.Add(lease);
+            }
+        }
+        LeasesItems.Visibility = _visibleLeases.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        LeasesEmptyText.Visibility = _visibleLeases.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        LeasesEmptyText.Text = Localization.Get(_leases.Count == 0 ? "LeasesEmpty" : "LeasesNoMatch");
+        LeasesCountText.Text = Localization.Format("LeasesSessionCountFormat", _leases.Count);
+    }
+
+    // ---- Diagnostics toggle ----
+
+    private void DebugToggle_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_initializingDebugToggle)
+        {
+            return;
+        }
+        ToggleDiagnostics(DebugToggle.IsOn);
+    }
+
+    // ---- Shutdown ----
+
     private void MainWindow_Closed(object sender, WindowEventArgs args)
     {
         _shuttingDown = true;
         _reconnectTimer?.Stop();
         _memoryTimer?.Stop();
+        _approvalPollTimer?.Stop();
+        _countdownTimer?.Stop();
+        _leaseTokens.Clear();
         try
         {
             TerminalDrawer.Stop();
         }
         catch
         {
-            // Ignore terminal teardown races.
+            // Terminal shutdown is best effort.
         }
-        _tray?.Dispose();
-        _tray = null;
-        _ = _ipc.DisposeAsync().AsTask();
+        try
+        {
+            _tray?.Dispose();
+        }
+        catch
+        {
+            // Tray disposal is best effort.
+        }
+        try
+        {
+            _ = _ipc.DisconnectAsync();
+        }
+        catch
+        {
+            // Pipe shutdown is best effort.
+        }
     }
 }

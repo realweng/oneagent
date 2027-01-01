@@ -1,111 +1,855 @@
 <?xml version="1.0" encoding="utf-8"?>
 <root>
-  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
-  <resheader name="version"><value>2.0</value></resheader>
-  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
-  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
-  <data name="AddWorkspaceButton.Content" xml:space="preserve"><value>Add workspace</value></data>
-  <data name="ApprovalApproveButton.Content" xml:space="preserve"><value>Approve</value></data>
-  <data name="ApprovalDenyButton.Content" xml:space="preserve"><value>Deny</value></data>
-  <data name="ApprovalRequiredTitle.Text" xml:space="preserve"><value>Approval required</value></data>
-  <data name="BrandName.Text" xml:space="preserve"><value>OneAgent</value></data>
-  <data name="ClientDiagnosticsTitle.Text" xml:space="preserve"><value>Client diagnostics</value></data>
-  <data name="ComposerHint.Text" xml:space="preserve"><value>Ctrl+Enter sends · Approval-gated tools pause for review</value></data>
-  <data name="ComposerInput.PlaceholderText" xml:space="preserve"><value>Describe the task for the agent… (Ctrl+Enter to send)</value></data>
-  <data name="ConversationHeaderDefault" xml:space="preserve"><value>Conversation</value></data>
-  <data name="DiagDataDirFormat" xml:space="preserve"><value>Data dir: {0}</value></data>
-  <data name="DiagLogPathFormat" xml:space="preserve"><value>Log file: {0}</value></data>
-  <data name="DiagPipeFormat" xml:space="preserve"><value>Named Pipe: {0}</value></data>
-  <data name="DiagnosticsDebugDisable" xml:space="preserve"><value>Disable diagnostics</value></data>
-  <data name="DiagnosticsDebugEnable" xml:space="preserve"><value>Enable diagnostics</value></data>
-  <data name="DiagnosticsHint.Text" xml:space="preserve"><value>Trace IDs, durations, byte counts, and RSS are written to the debug log only when diagnostics are enabled.</value></data>
-  <data name="DiagnosticsTabButton.Content" xml:space="preserve"><value>Diagnostics</value></data>
-  <data name="DiffBoxControl.PlaceholderText" xml:space="preserve"><value>Working tree changes will appear here.</value></data>
-  <data name="DiffSummaryFormat" xml:space="preserve"><value>{0} added · {1} removed</value></data>
-  <data name="DiffTabButton.Content" xml:space="preserve"><value>Diff</value></data>
-  <data name="DismissButton.Content" xml:space="preserve"><value>Dismiss</value></data>
-  <data name="DriftedFilesLabel.Text" xml:space="preserve"><value>DRIFTED FILES</value></data>
-  <data name="EmptyAssistantText" xml:space="preserve"><value>No response text.</value></data>
-  <data name="EmptyTimelineHint.Text" xml:space="preserve"><value>Select a thread or create a new one to start working with the agent.</value></data>
-  <data name="ErrorDaemonTokenInvalid" xml:space="preserve"><value>Daemon boot token is invalid or unsafe.</value></data>
-  <data name="ErrorDaemonTokenMissing" xml:space="preserve"><value>Daemon boot token is missing. Wait for the daemon to start and retry.</value></data>
-  <data name="ErrorDaemonUnavailable" xml:space="preserve"><value>Unable to start the OneAgent daemon. Check that oneagent.exe is next to the client or set ONEAGENT_BIN.</value></data>
-  <data name="ErrorNotConnected" xml:space="preserve"><value>Not connected to the daemon.</value></data>
-  <data name="ErrorProtocolFormat" xml:space="preserve"><value>Protocol error ({0}): {1}</value></data>
-  <data name="ErrorSelectThreadFirst" xml:space="preserve"><value>Select or create a thread before sending a prompt.</value></data>
-  <data name="ErrorWorkspacePathRequired" xml:space="preserve"><value>Enter a workspace path first.</value></data>
-  <data name="GeneratingLabel.Text" xml:space="preserve"><value>Generating…</value></data>
-  <data name="HelloApprovalPrompt" xml:space="preserve"><value>Approve high-risk tool access: {0}</value></data>
-  <data name="HelloCanceled" xml:space="preserve"><value>Windows Hello verification was canceled. Approval was not granted.</value></data>
-  <data name="HelloDenied" xml:space="preserve"><value>Windows Hello verification failed. Approval was not granted.</value></data>
-  <data name="HelloFailed" xml:space="preserve"><value>Windows Hello could not complete verification. Approval was not granted.</value></data>
-  <data name="HelloUnavailable" xml:space="preserve"><value>Windows Hello is unavailable. Configure Windows Hello to approve high-risk actions.</value></data>
-  <data name="InspectorHeader.Text" xml:space="preserve"><value>Inspector</value></data>
-  <data name="LockSkillsButton.Content" xml:space="preserve"><value>Lock skills</value></data>
-  <data name="NewThreadButton.Content" xml:space="preserve"><value>+ New</value></data>
-  <data name="NewThreadDefault" xml:space="preserve"><value>New thread</value></data>
-  <data name="NoThreadsText.Text" xml:space="preserve"><value>No threads yet. Create one to start a session.</value></data>
-  <data name="NoWorkspacesText.Text" xml:space="preserve"><value>Add a repository workspace to get started.</value></data>
-  <data name="PendingApprovalBadgeFormat" xml:space="preserve"><value>{0} pending</value></data>
-  <data name="RefreshInspectorButton.Content" xml:space="preserve"><value>Refresh</value></data>
-  <data name="RefreshSkillsButton.Content" xml:space="preserve"><value>Refresh</value></data>
-  <data name="RiskHigh" xml:space="preserve"><value>High risk · Windows Hello</value></data>
-  <data name="RiskReview" xml:space="preserve"><value>Needs review</value></data>
-  <data name="SendButton.Content" xml:space="preserve"><value>Send</value></data>
-  <data name="SettingsAppearance.Text" xml:space="preserve"><value>Appearance</value></data>
-  <data name="SettingsChineseButton.Content" xml:space="preserve"><value>简体中文</value></data>
-  <data name="SettingsDarkButton.Content" xml:space="preserve"><value>Obsidian Navy (Dark)</value></data>
-  <data name="SettingsDebugHint.Text" xml:space="preserve"><value>Writes windows-debug.jsonl and emits ETW events (provider OneAgent-Windows). Disabled by default for zero hot-path overhead.</value></data>
-  <data name="SettingsDebugToggle.OnContent" xml:space="preserve"><value>On</value></data>
-  <data name="SettingsDebugToggle.OffContent" xml:space="preserve"><value>Off</value></data>
-  <data name="SettingsDebugEnvHint.Text" xml:space="preserve"><value>ONEAGENT_DEBUG=1 is set; diagnostics stay enabled for this session.</value></data>
-  <data name="SettingsDebugToggle.Header" xml:space="preserve"><value>Enable diagnostics</value></data>
-  <data name="SettingsDialog.CloseButtonText" xml:space="preserve"><value>Close</value></data>
-  <data name="SettingsDialog.Title" xml:space="preserve"><value>Settings</value></data>
-  <data name="SettingsEnglishButton.Content" xml:space="preserve"><value>English</value></data>
-  <data name="SettingsLanguage.Text" xml:space="preserve"><value>Language</value></data>
-  <data name="SettingsLanguageHint.Text" xml:space="preserve"><value>Static interface labels update after restarting the client.</value></data>
-  <data name="SettingsLightButton.Content" xml:space="preserve"><value>Daylight Slate (Light)</value></data>
-  <data name="SkillFileCountFormat" xml:space="preserve"><value>{0} pinned files</value></data>
-  <data name="SkillLockPathFormat" xml:space="preserve"><value>Lockfile: {0}</value></data>
-  <data name="SkillNoWorkspace" xml:space="preserve"><value>Select a workspace to manage skill pinning.</value></data>
-  <data name="SkillPinningTitle.Text" xml:space="preserve"><value>Skill pinning</value></data>
-  <data name="SkillStateDrifted" xml:space="preserve"><value>Locked · drift detected</value></data>
-  <data name="SkillStateLockedValid" xml:space="preserve"><value>Locked · verified</value></data>
-  <data name="SkillStateUnlocked" xml:space="preserve"><value>Not locked</value></data>
-  <data name="SkillUnlockedHint" xml:space="preserve"><value>Lock skills to pin sha256 hashes in skills.lock.json.</value></data>
-  <data name="SkillWorkspaceFormat" xml:space="preserve"><value>Workspace: {0}</value></data>
-  <data name="SkillsTabButton.Content" xml:space="preserve"><value>Skills</value></data>
-  <data name="StatusConnected" xml:space="preserve"><value>Connected</value></data>
-  <data name="StatusConnecting" xml:space="preserve"><value>Connecting…</value></data>
-  <data name="StatusOffline" xml:space="preserve"><value>Offline</value></data>
-  <data name="StopButton.Content" xml:space="preserve"><value>Stop</value></data>
-  <data name="TerminalCloseButton.Content" xml:space="preserve"><value>Close</value></data>
-  <data name="TerminalInputBox.PlaceholderText" xml:space="preserve"><value>Type a command and press Enter…</value></data>
-  <data name="TerminalStartFailed" xml:space="preserve"><value>Failed to start the ConPTY shell.</value></data>
-  <data name="TerminalTitle.Text" xml:space="preserve"><value>Terminal · ConPTY</value></data>
-  <data name="ThinkingPrefix" xml:space="preserve"><value>Thought</value></data>
-  <data name="ThreadStatusApprovalPending" xml:space="preserve"><value>Approval pending</value></data>
-  <data name="ThreadStatusCompleted" xml:space="preserve"><value>Completed</value></data>
-  <data name="ThreadStatusFailed" xml:space="preserve"><value>Failed</value></data>
-  <data name="ThreadStatusIdle" xml:space="preserve"><value>Idle</value></data>
-  <data name="ThreadStatusRunning" xml:space="preserve"><value>Running</value></data>
-  <data name="ThreadsHeader.Text" xml:space="preserve"><value>THREADS</value></data>
-  <data name="ToggleAddWorkspaceButton.Content" xml:space="preserve"><value>+ Add</value></data>
-  <data name="ToolFallback" xml:space="preserve"><value>Tool</value></data>
-  <data name="ToolStatusCompleted" xml:space="preserve"><value>Completed</value></data>
-  <data name="ToolStatusFailed" xml:space="preserve"><value>Failed</value></data>
-  <data name="ToolStatusIdle" xml:space="preserve"><value>Idle</value></data>
-  <data name="ToolStatusPending" xml:space="preserve"><value>Pending</value></data>
-  <data name="ToolStatusRunning" xml:space="preserve"><value>Running</value></data>
-  <data name="TopRefreshButton.Content" xml:space="preserve"><value>Refresh</value></data>
-  <data name="TopSettingsButton.Content" xml:space="preserve"><value>Settings</value></data>
-  <data name="TopTerminalButton.Content" xml:space="preserve"><value>Terminal</value></data>
-  <data name="TrayExit" xml:space="preserve"><value>Exit</value></data>
-  <data name="TrayShow" xml:space="preserve"><value>Show OneAgent</value></data>
-  <data name="VerifySkillsButton.Content" xml:space="preserve"><value>Verify</value></data>
-  <data name="WorkspaceHeaderDefault" xml:space="preserve"><value>No workspace selected</value></data>
-  <data name="WorkspacePathBox.PlaceholderText" xml:space="preserve"><value>Workspace path (e.g. C:\repo)</value></data>
-  <data name="WorkspacesHeader.Text" xml:space="preserve"><value>WORKSPACES</value></data>
-  <data name="WindowTitle" xml:space="preserve"><value>OneAgent — Workbench</value></data>
+  <data name="AddWorkspaceButton.Content" xml:space="preserve">
+    <value>Add workspace</value>
+  </data>
+  <data name="ApprovalApproveButton.Content" xml:space="preserve">
+    <value>Approve</value>
+  </data>
+  <data name="ApprovalDenyButton.Content" xml:space="preserve">
+    <value>Deny</value>
+  </data>
+  <data name="ApprovalRequiredTitle.Text" xml:space="preserve">
+    <value>Approval required</value>
+  </data>
+  <data name="BrandName.Text" xml:space="preserve">
+    <value>OneAgent</value>
+  </data>
+  <data name="ClientDiagnosticsTitle.Text" xml:space="preserve">
+    <value>Client diagnostics</value>
+  </data>
+  <data name="ComposerHint.Text" xml:space="preserve">
+    <value>Ctrl+Enter sends · Approval-gated tools pause for review</value>
+  </data>
+  <data name="ComposerInput.PlaceholderText" xml:space="preserve">
+    <value>Describe the task for the agent… (Ctrl+Enter to send)</value>
+  </data>
+  <data name="ConversationHeaderDefault" xml:space="preserve">
+    <value>Conversation</value>
+  </data>
+  <data name="DiagDataDirFormat" xml:space="preserve">
+    <value>Data dir: {0}</value>
+  </data>
+  <data name="DiagLogPathFormat" xml:space="preserve">
+    <value>Log file: {0}</value>
+  </data>
+  <data name="DiagPipeFormat" xml:space="preserve">
+    <value>Named Pipe: {0}</value>
+  </data>
+  <data name="DiagnosticsDebugDisable" xml:space="preserve">
+    <value>Disable diagnostics</value>
+  </data>
+  <data name="DiagnosticsDebugEnable" xml:space="preserve">
+    <value>Enable diagnostics</value>
+  </data>
+  <data name="DiagnosticsHint.Text" xml:space="preserve">
+    <value>Trace IDs, durations, byte counts, and RSS are written to the debug log only when diagnostics are enabled.</value>
+  </data>
+  <data name="DiagnosticsTabButton.Content" xml:space="preserve">
+    <value>Diagnostics</value>
+  </data>
+  <data name="DiffBoxControl.PlaceholderText" xml:space="preserve">
+    <value>Working tree changes will appear here.</value>
+  </data>
+  <data name="DiffSummaryFormat" xml:space="preserve">
+    <value>{0} added · {1} removed</value>
+  </data>
+  <data name="DiffTabButton.Content" xml:space="preserve">
+    <value>Diff</value>
+  </data>
+  <data name="DismissButton.Content" xml:space="preserve">
+    <value>Dismiss</value>
+  </data>
+  <data name="DriftedFilesLabel.Text" xml:space="preserve">
+    <value>DRIFTED FILES</value>
+  </data>
+  <data name="EmptyAssistantText" xml:space="preserve">
+    <value>No response text.</value>
+  </data>
+  <data name="EmptyTimelineHint.Text" xml:space="preserve">
+    <value>Select a thread or create a new one to start working with the agent.</value>
+  </data>
+  <data name="ErrorDaemonTokenInvalid" xml:space="preserve">
+    <value>Daemon boot token is invalid or unsafe.</value>
+  </data>
+  <data name="ErrorDaemonTokenMissing" xml:space="preserve">
+    <value>Daemon boot token is missing. Wait for the daemon to start and retry.</value>
+  </data>
+  <data name="ErrorDaemonUnavailable" xml:space="preserve">
+    <value>Unable to start the OneAgent daemon. Check that oneagent.exe is next to the client or set ONEAGENT_BIN.</value>
+  </data>
+  <data name="ErrorNotConnected" xml:space="preserve">
+    <value>Not connected to the daemon.</value>
+  </data>
+  <data name="ErrorProtocolFormat" xml:space="preserve">
+    <value>Protocol error ({0}): {1}</value>
+  </data>
+  <data name="ErrorSelectThreadFirst" xml:space="preserve">
+    <value>Select or create a thread before sending a prompt.</value>
+  </data>
+  <data name="ErrorWorkspacePathRequired" xml:space="preserve">
+    <value>Enter a workspace path first.</value>
+  </data>
+  <data name="GeneratingLabel.Text" xml:space="preserve">
+    <value>Generating…</value>
+  </data>
+  <data name="HelloApprovalPrompt" xml:space="preserve">
+    <value>Approve high-risk tool access: {0}</value>
+  </data>
+  <data name="HelloCanceled" xml:space="preserve">
+    <value>Windows Hello verification was canceled. Approval was not granted.</value>
+  </data>
+  <data name="HelloDenied" xml:space="preserve">
+    <value>Windows Hello verification failed. Approval was not granted.</value>
+  </data>
+  <data name="HelloFailed" xml:space="preserve">
+    <value>Windows Hello could not complete verification. Approval was not granted.</value>
+  </data>
+  <data name="HelloUnavailable" xml:space="preserve">
+    <value>Windows Hello is unavailable. Configure Windows Hello to approve high-risk actions.</value>
+  </data>
+  <data name="InspectorHeader.Text" xml:space="preserve">
+    <value>Inspector</value>
+  </data>
+  <data name="LockSkillsButton.Content" xml:space="preserve">
+    <value>Lock skills</value>
+  </data>
+  <data name="NewThreadButton.Content" xml:space="preserve">
+    <value>+ New</value>
+  </data>
+  <data name="NewThreadDefault" xml:space="preserve">
+    <value>New thread</value>
+  </data>
+  <data name="NoThreadsText.Text" xml:space="preserve">
+    <value>No threads yet. Create one to start a session.</value>
+  </data>
+  <data name="NoWorkspacesText.Text" xml:space="preserve">
+    <value>Add a repository workspace to get started.</value>
+  </data>
+  <data name="PendingApprovalBadgeFormat" xml:space="preserve">
+    <value>{0} pending</value>
+  </data>
+  <data name="RefreshInspectorButton.Content" xml:space="preserve">
+    <value>Refresh</value>
+  </data>
+  <data name="RefreshSkillsButton.Content" xml:space="preserve">
+    <value>Refresh</value>
+  </data>
+  <data name="RiskHigh" xml:space="preserve">
+    <value>High risk · Windows Hello</value>
+  </data>
+  <data name="RiskReview" xml:space="preserve">
+    <value>Needs review</value>
+  </data>
+  <data name="SendButton.Content" xml:space="preserve">
+    <value>Send</value>
+  </data>
+  <data name="SettingsAppearance.Text" xml:space="preserve">
+    <value>Appearance</value>
+  </data>
+  <data name="SettingsChineseButton.Content" xml:space="preserve">
+    <value>简体中文</value>
+  </data>
+  <data name="SettingsDarkButton.Content" xml:space="preserve">
+    <value>Obsidian Navy (Dark)</value>
+  </data>
+  <data name="SettingsDebugHint.Text" xml:space="preserve">
+    <value>Writes windows-debug.jsonl and emits ETW events (provider OneAgent-Windows). Disabled by default for zero hot-path overhead.</value>
+  </data>
+  <data name="SettingsDebugToggle.OnContent" xml:space="preserve">
+    <value>On</value>
+  </data>
+  <data name="SettingsDebugToggle.OffContent" xml:space="preserve">
+    <value>Off</value>
+  </data>
+  <data name="SettingsDebugEnvHint.Text" xml:space="preserve">
+    <value>ONEAGENT_DEBUG=1 is set; diagnostics stay enabled for this session.</value>
+  </data>
+  <data name="SettingsDebugToggle.Header" xml:space="preserve">
+    <value>Enable diagnostics</value>
+  </data>
+  <data name="SettingsDialog.CloseButtonText" xml:space="preserve">
+    <value>Close</value>
+  </data>
+  <data name="SettingsDialog.Title" xml:space="preserve">
+    <value>Settings</value>
+  </data>
+  <data name="SettingsEnglishButton.Content" xml:space="preserve">
+    <value>English</value>
+  </data>
+  <data name="SettingsLanguage.Text" xml:space="preserve">
+    <value>Language</value>
+  </data>
+  <data name="SettingsLanguageHint.Text" xml:space="preserve">
+    <value>Switch the whole interface instantly between English and 简体中文.</value>
+  </data>
+  <data name="SettingsLightButton.Content" xml:space="preserve">
+    <value>Daylight Slate (Light)</value>
+  </data>
+  <data name="SkillFileCountFormat" xml:space="preserve">
+    <value>{0} pinned files</value>
+  </data>
+  <data name="SkillLockPathFormat" xml:space="preserve">
+    <value>Lockfile: {0}</value>
+  </data>
+  <data name="SkillNoWorkspace" xml:space="preserve">
+    <value>Select a workspace to manage skill pinning.</value>
+  </data>
+  <data name="SkillPinningTitle.Text" xml:space="preserve">
+    <value>Skill pinning</value>
+  </data>
+  <data name="SkillStateDrifted" xml:space="preserve">
+    <value>Locked · drift detected</value>
+  </data>
+  <data name="SkillStateLockedValid" xml:space="preserve">
+    <value>Locked · verified</value>
+  </data>
+  <data name="SkillStateUnlocked" xml:space="preserve">
+    <value>Not locked</value>
+  </data>
+  <data name="SkillUnlockedHint" xml:space="preserve">
+    <value>Lock skills to pin sha256 hashes in skills.lock.json.</value>
+  </data>
+  <data name="SkillWorkspaceFormat" xml:space="preserve">
+    <value>Workspace: {0}</value>
+  </data>
+  <data name="SkillsTabButton.Content" xml:space="preserve">
+    <value>Skills</value>
+  </data>
+  <data name="StatusConnected" xml:space="preserve">
+    <value>Connected</value>
+  </data>
+  <data name="StatusConnecting" xml:space="preserve">
+    <value>Connecting…</value>
+  </data>
+  <data name="StatusOffline" xml:space="preserve">
+    <value>Offline</value>
+  </data>
+  <data name="StopButton.Content" xml:space="preserve">
+    <value>Stop</value>
+  </data>
+  <data name="TerminalCloseButton.Content" xml:space="preserve">
+    <value>Close</value>
+  </data>
+  <data name="TerminalInputBox.PlaceholderText" xml:space="preserve">
+    <value>Type a command and press Enter…</value>
+  </data>
+  <data name="TerminalStartFailed" xml:space="preserve">
+    <value>Failed to start the ConPTY shell.</value>
+  </data>
+  <data name="TerminalTitle.Text" xml:space="preserve">
+    <value>Terminal · ConPTY</value>
+  </data>
+  <data name="ThinkingPrefix" xml:space="preserve">
+    <value>Thought</value>
+  </data>
+  <data name="ThreadStatusApprovalPending" xml:space="preserve">
+    <value>Approval pending</value>
+  </data>
+  <data name="ThreadStatusCompleted" xml:space="preserve">
+    <value>Completed</value>
+  </data>
+  <data name="ThreadStatusFailed" xml:space="preserve">
+    <value>Failed</value>
+  </data>
+  <data name="ThreadStatusIdle" xml:space="preserve">
+    <value>Idle</value>
+  </data>
+  <data name="ThreadStatusRunning" xml:space="preserve">
+    <value>Running</value>
+  </data>
+  <data name="ThreadsHeader.Text" xml:space="preserve">
+    <value>THREADS</value>
+  </data>
+  <data name="ToggleAddWorkspaceButton.Content" xml:space="preserve">
+    <value>+ Add</value>
+  </data>
+  <data name="ToolFallback" xml:space="preserve">
+    <value>Tool</value>
+  </data>
+  <data name="ToolStatusCompleted" xml:space="preserve">
+    <value>Completed</value>
+  </data>
+  <data name="ToolStatusFailed" xml:space="preserve">
+    <value>Failed</value>
+  </data>
+  <data name="ToolStatusIdle" xml:space="preserve">
+    <value>Idle</value>
+  </data>
+  <data name="ToolStatusPending" xml:space="preserve">
+    <value>Pending</value>
+  </data>
+  <data name="ToolStatusRunning" xml:space="preserve">
+    <value>Running</value>
+  </data>
+  <data name="TopRefreshButton.Content" xml:space="preserve">
+    <value>Refresh</value>
+  </data>
+  <data name="TopSettingsButton.Content" xml:space="preserve">
+    <value>Settings</value>
+  </data>
+  <data name="TopTerminalButton.Content" xml:space="preserve">
+    <value>Terminal</value>
+  </data>
+  <data name="TrayExit" xml:space="preserve">
+    <value>Exit</value>
+  </data>
+  <data name="TrayShow" xml:space="preserve">
+    <value>Show OneAgent</value>
+  </data>
+  <data name="VerifySkillsButton.Content" xml:space="preserve">
+    <value>Verify</value>
+  </data>
+  <data name="WorkspaceHeaderDefault" xml:space="preserve">
+    <value>No workspace selected</value>
+  </data>
+  <data name="WorkspacePathBox.PlaceholderText" xml:space="preserve">
+    <value>Workspace path (e.g. C:\repo)</value>
+  </data>
+  <data name="WorkspacesHeader.Text" xml:space="preserve">
+    <value>WORKSPACES</value>
+  </data>
+  <data name="WindowTitle" xml:space="preserve">
+    <value>OneAgent — Workbench</value>
+  </data>
+  <data name="NavWorkbenchButton.Content" xml:space="preserve">
+    <value>Workbench</value>
+  </data>
+  <data name="NavApprovalsButton.Content" xml:space="preserve">
+    <value>Approvals</value>
+  </data>
+  <data name="NavWorktreesButton.Content" xml:space="preserve">
+    <value>Worktrees</value>
+  </data>
+  <data name="ContextSearchBox.PlaceholderText" xml:space="preserve">
+    <value>Filter threads or workspaces…</value>
+  </data>
+  <data name="SearchApprovalsPlaceholder" xml:space="preserve">
+    <value>Filter trace_id or command…</value>
+  </data>
+  <data name="SearchWorktreesPlaceholder" xml:space="preserve">
+    <value>Filter branches or paths…</value>
+  </data>
+  <data name="SearchSettingsPlaceholder" xml:space="preserve">
+    <value>Filter settings or drivers…</value>
+  </data>
+  <data name="SearchWorkbenchPlaceholder" xml:space="preserve">
+    <value>Filter threads or workspaces…</value>
+  </data>
+  <data name="SidebarBrandSubtitle.Text" xml:space="preserve">
+    <value>Local Workbench</value>
+  </data>
+  <data name="SidebarProjects.Text" xml:space="preserve">
+    <value>Projects</value>
+  </data>
+  <data name="SidebarThreads.Text" xml:space="preserve">
+    <value>Threads</value>
+  </data>
+  <data name="SidebarApprovalInbox.Text" xml:space="preserve">
+    <value>Approval Inbox</value>
+  </data>
+  <data name="ProjectsHeader.Text" xml:space="preserve">
+    <value>PROJECTS</value>
+  </data>
+  <data name="ParallelThreadsHeader.Text" xml:space="preserve">
+    <value>PARALLEL THREADS</value>
+  </data>
+  <data name="SidebarSettings.Text" xml:space="preserve">
+    <value>Settings</value>
+  </data>
+  <data name="WorkspaceTagActive" xml:space="preserve">
+    <value>active</value>
+  </data>
+  <data name="WorkspaceTagIdle" xml:space="preserve">
+    <value>idle</value>
+  </data>
+  <data name="NoMatchingWorkspaces" xml:space="preserve">
+    <value>No workspaces match your filter.</value>
+  </data>
+  <data name="NoMatchingThreads" xml:space="preserve">
+    <value>No threads match your filter.</value>
+  </data>
+  <data name="DaemonOnlinePidFormat" xml:space="preserve">
+    <value>Daemon Online · PID {0}</value>
+  </data>
+  <data name="DaemonOnline" xml:space="preserve">
+    <value>Daemon Online</value>
+  </data>
+  <data name="EmptyStateTitle.Text" xml:space="preserve">
+    <value>No thread selected</value>
+  </data>
+  <data name="EmptyStateHint.Text" xml:space="preserve">
+    <value>Create a new thread to start working with a local driver.</value>
+  </data>
+  <data name="EmptyNewThreadButton.Content" xml:space="preserve">
+    <value>New Thread</value>
+  </data>
+  <data name="BranchNone" xml:space="preserve">
+    <value>No worktree branch</value>
+  </data>
+  <data name="NewThreadDialogTitle.Text" xml:space="preserve">
+    <value>New Thread</value>
+  </data>
+  <data name="NewThreadTitleLabel.Text" xml:space="preserve">
+    <value>Title</value>
+  </data>
+  <data name="NewThreadTitleBox.PlaceholderText" xml:space="preserve">
+    <value>Describe what to work on…</value>
+  </data>
+  <data name="NewThreadDriverLabel.Text" xml:space="preserve">
+    <value>CLI Driver</value>
+  </data>
+  <data name="DriverClaudeButton.Content" xml:space="preserve">
+    <value>Claude Code</value>
+  </data>
+  <data name="DriverCodexButton.Content" xml:space="preserve">
+    <value>Codex</value>
+  </data>
+  <data name="DriverKimiButton.Content" xml:space="preserve">
+    <value>Kimi CLI</value>
+  </data>
+  <data name="NewThreadWorktreeLabel.Text" xml:space="preserve">
+    <value>Isolate in a git worktree</value>
+  </data>
+  <data name="NewThreadWorktreeHint.Text" xml:space="preserve">
+    <value>Creates a separate checkout on an optional branch so changes stay isolated.</value>
+  </data>
+  <data name="NewThreadBranchBox.PlaceholderText" xml:space="preserve">
+    <value>Branch name (optional)</value>
+  </data>
+  <data name="NewThreadCancelButton.Content" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="NewThreadCreateButton.Content" xml:space="preserve">
+    <value>Create Thread</value>
+  </data>
+  <data name="DriverClaudeLabel" xml:space="preserve">
+    <value>Claude Code</value>
+  </data>
+  <data name="DriverCodexLabel" xml:space="preserve">
+    <value>Codex</value>
+  </data>
+  <data name="DriverKimiLabel" xml:space="preserve">
+    <value>Kimi CLI</value>
+  </data>
+  <data name="PtyActiveChip.Text" xml:space="preserve">
+    <value>PTY Active</value>
+  </data>
+  <data name="ApprovalInboxTitle.Text" xml:space="preserve">
+    <value>Asynchronous Approval Inbox</value>
+  </data>
+  <data name="FailClosedPolicyChip.Text" xml:space="preserve">
+    <value>Fail-Closed Policy</value>
+  </data>
+  <data name="ApprovalFilterAllFormat" xml:space="preserve">
+    <value>All ({0})</value>
+  </data>
+  <data name="ApprovalFilterLocalFormat" xml:space="preserve">
+    <value>Local Worktrees ({0})</value>
+  </data>
+  <data name="ApprovalFilterRemoteFormat" xml:space="preserve">
+    <value>Remote SSH ({0})</value>
+  </data>
+  <data name="ApprovalPriorityHigh" xml:space="preserve">
+    <value>High risk</value>
+  </data>
+  <data name="ApprovalRequired" xml:space="preserve">
+    <value>Approval required</value>
+  </data>
+  <data name="ApprovalToolFallback" xml:space="preserve">
+    <value>Tool</value>
+  </data>
+  <data name="ApprovalThreadPrefix" xml:space="preserve">
+    <value>Thread</value>
+  </data>
+  <data name="ApprovalTtlWindowLabel" xml:space="preserve">
+    <value>TTL Fail-Closed Window</value>
+  </data>
+  <data name="ApprovalGateFailClosed" xml:space="preserve">
+    <value>Fail-closed · Windows Hello</value>
+  </data>
+  <data name="ApprovalGateHuman" xml:space="preserve">
+    <value>Human approval gate</value>
+  </data>
+  <data name="ApprovalTtlRemainingFormat" xml:space="preserve">
+    <value>{0}s remaining</value>
+  </data>
+  <data name="ApprovalExpiredLabel" xml:space="preserve">
+    <value>Expired</value>
+  </data>
+  <data name="ApprovalExpiredError" xml:space="preserve">
+    <value>This approval request has expired and can no longer be resolved.</value>
+  </data>
+  <data name="ApprovalsEmptyTitle" xml:space="preserve">
+    <value>No pending approvals</value>
+  </data>
+  <data name="ApprovalsEmptyHint" xml:space="preserve">
+    <value>Approval-gated tools will pause here for your decision.</value>
+  </data>
+  <data name="ApprovalsNoMatchTitle" xml:space="preserve">
+    <value>No approvals match this filter</value>
+  </data>
+  <data name="ApprovalsNoMatchHint" xml:space="preserve">
+    <value>Try another filter or clear the search.</value>
+  </data>
+  <data name="TraceOrchestrationTitle.Text" xml:space="preserve">
+    <value>Trace Orchestration</value>
+  </data>
+  <data name="W3cTraceChip.Text" xml:space="preserve">
+    <value>W3C Trace Context</value>
+  </data>
+  <data name="DagRootPromptLabel.Text" xml:space="preserve">
+    <value>ROOT PROMPT</value>
+  </data>
+  <data name="DagRootPromptTitle.Text" xml:space="preserve">
+    <value>Agent task execution</value>
+  </data>
+  <data name="DagSandboxTitle.Text" xml:space="preserve">
+    <value>Isolated Sandbox</value>
+  </data>
+  <data name="DagSandboxGate.Text" xml:space="preserve">
+    <value>Fail-closed approval gate</value>
+  </data>
+  <data name="DagSandboxChip.Text" xml:space="preserve">
+    <value>Sandboxed · No Network</value>
+  </data>
+  <data name="DagApprovalGateFallback" xml:space="preserve">
+    <value>Pending approval</value>
+  </data>
+  <data name="DagPendingLabel" xml:space="preserve">
+    <value>Awaiting decision</value>
+  </data>
+  <data name="DagAwaitingDecision" xml:space="preserve">
+    <value>Awaiting decision</value>
+  </data>
+  <data name="DagMorePendingFormat" xml:space="preserve">
+    <value>+{0} more pending</value>
+  </data>
+  <data name="DagWorkspaceFallback" xml:space="preserve">
+    <value>Workspace</value>
+  </data>
+  <data name="LeaseThreadLineFormat" xml:space="preserve">
+    <value>Thread {0}</value>
+  </data>
+  <data name="WorktreesTitle.Text" xml:space="preserve">
+    <value>Worktrees</value>
+  </data>
+  <data name="WorktreeDetached" xml:space="preserve">
+    <value>detached HEAD</value>
+  </data>
+  <data name="WorktreeMainChip" xml:space="preserve">
+    <value>Main</value>
+  </data>
+  <data name="WorktreeDirtyChip" xml:space="preserve">
+    <value>dirty</value>
+  </data>
+  <data name="WorktreeOpenThreadButton" xml:space="preserve">
+    <value>Open Thread</value>
+  </data>
+  <data name="WorktreeMergeButton" xml:space="preserve">
+    <value>Merge</value>
+  </data>
+  <data name="WorktreeRemoveButton" xml:space="preserve">
+    <value>Remove</value>
+  </data>
+  <data name="WorktreeNotGitError" xml:space="preserve">
+    <value>The active workspace is not a git repository.</value>
+  </data>
+  <data name="WorktreeDirtyConflictError" xml:space="preserve">
+    <value>The worktree has uncommitted changes. Commit, stash, or remove it with force.</value>
+  </data>
+  <data name="WorktreeDirtyHint" xml:space="preserve">
+    <value>Check that the workspace is a clean git repository.</value>
+  </data>
+  <data name="WorktreeGitErrorFormat" xml:space="preserve">
+    <value>Git error: {0}</value>
+  </data>
+  <data name="WorktreeMergeConflictFormat" xml:space="preserve">
+    <value>Merge conflict: {0}. The merge was aborted and the workspace is untouched.</value>
+  </data>
+  <data name="WorktreeTurnRunningError" xml:space="preserve">
+    <value>Stop the running turn before merging or removing this worktree.</value>
+  </data>
+  <data name="WorktreeMergedFormat" xml:space="preserve">
+    <value>Merged {0} into {1}</value>
+  </data>
+  <data name="WorktreeRemovedNotice" xml:space="preserve">
+    <value>Worktree removed.</value>
+  </data>
+  <data name="WorktreesEmptyDisconnectedTitle" xml:space="preserve">
+    <value>Daemon offline</value>
+  </data>
+  <data name="WorktreesEmptyDisconnectedHint" xml:space="preserve">
+    <value>Worktrees appear here once the local daemon is connected.</value>
+  </data>
+  <data name="WorktreesEmptyNoRepoTitle" xml:space="preserve">
+    <value>No git repository selected</value>
+  </data>
+  <data name="WorktreesEmptyNoRepoHint" xml:space="preserve">
+    <value>Select or add a git repository workspace to inspect its worktrees.</value>
+  </data>
+  <data name="WorktreesEmptyNoneTitle" xml:space="preserve">
+    <value>No worktrees yet</value>
+  </data>
+  <data name="WorktreesEmptyNoneHint" xml:space="preserve">
+    <value>Create a thread with worktree isolation to see it here.</value>
+  </data>
+  <data name="WorktreesEmptyFilterTitle" xml:space="preserve">
+    <value>No worktrees match your filter</value>
+  </data>
+  <data name="WorktreesEmptyFilterHint" xml:space="preserve">
+    <value>Try another branch or path filter.</value>
+  </data>
+  <data name="RemoveWorktreeTitle.Text" xml:space="preserve">
+    <value>Remove Worktree</value>
+  </data>
+  <data name="RemoveWorktreeMessageFormat" xml:space="preserve">
+    <value>Remove worktree {0} at {1}?</value>
+  </data>
+  <data name="ForceRemoveLabel.Text" xml:space="preserve">
+    <value>Force Remove (discard uncommitted changes)</value>
+  </data>
+  <data name="RemoveWorktreeCancelButton.Content" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="RemoveWorktreeConfirmButton.Content" xml:space="preserve">
+    <value>Remove</value>
+  </data>
+  <data name="RemoveWorktreeHint.Text" xml:space="preserve">
+    <value>Removing the worktree keeps the branch unless changes are discarded forcefully.</value>
+  </data>
+  <data name="SettingsSidebarTitle.Text" xml:space="preserve">
+    <value>Settings &amp; Diagnostics</value>
+  </data>
+  <data name="SettingsSidebarVersionFormat" xml:space="preserve">
+    <value>Local Workbench v{0}</value>
+  </data>
+  <data name="SettingsNavGeneral.Text" xml:space="preserve">
+    <value>General</value>
+  </data>
+  <data name="SettingsNavAppearance.Text" xml:space="preserve">
+    <value>Appearance</value>
+  </data>
+  <data name="SettingsNavDrivers.Text" xml:space="preserve">
+    <value>CLI Drivers</value>
+  </data>
+  <data name="SettingsNavOutbound.Text" xml:space="preserve">
+    <value>Outbound MCP</value>
+  </data>
+  <data name="SettingsNavSsh.Text" xml:space="preserve">
+    <value>SSH Remote Leases</value>
+  </data>
+  <data name="SettingsNavDiagnostics.Text" xml:space="preserve">
+    <value>Diagnostics</value>
+  </data>
+  <data name="SettingsNoMatchText.Text" xml:space="preserve">
+    <value>No settings match your filter.</value>
+  </data>
+  <data name="GeneralSubtitle.Text" xml:space="preserve">
+    <value>Local workbench, language, and workspace defaults.</value>
+  </data>
+  <data name="LanguageLabel.Text" xml:space="preserve">
+    <value>Language</value>
+  </data>
+  <data name="LanguageHint.Text" xml:space="preserve">
+    <value>Switch the whole interface instantly between English and 简体中文.</value>
+  </data>
+  <data name="WorkspaceLabel.Text" xml:space="preserve">
+    <value>Active Workspace</value>
+  </data>
+  <data name="SettingsNoWorkspaceSelected" xml:space="preserve">
+    <value>No workspace selected</value>
+  </data>
+  <data name="LocalDaemonLabel.Text" xml:space="preserve">
+    <value>Local Daemon</value>
+  </data>
+  <data name="SettingsDaemonOnline" xml:space="preserve">
+    <value>Online</value>
+  </data>
+  <data name="SettingsDaemonOffline" xml:space="preserve">
+    <value>Offline</value>
+  </data>
+  <data name="SettingsDaemonVersionFormat" xml:space="preserve">
+    <value>Version {0} · PID {1}</value>
+  </data>
+  <data name="SettingsDaemonPipeFormat" xml:space="preserve">
+    <value>Named Pipe: {0}</value>
+  </data>
+  <data name="SettingsDaemonZeroTcpNote.Text" xml:space="preserve">
+    <value>Local only · zero TCP listening ports · zero Web view runtime</value>
+  </data>
+  <data name="AppearanceSubtitle.Text" xml:space="preserve">
+    <value>Choose the surface palette. Changes apply instantly and persist.</value>
+  </data>
+  <data name="SettingsLightTitle.Text" xml:space="preserve">
+    <value>Daylight Slate</value>
+  </data>
+  <data name="SettingsLightSubtitle.Text" xml:space="preserve">
+    <value>Light surface with slate ink and indigo accents.</value>
+  </data>
+  <data name="SettingsDarkTitle.Text" xml:space="preserve">
+    <value>Obsidian Navy</value>
+  </data>
+  <data name="SettingsDarkSubtitle.Text" xml:space="preserve">
+    <value>Deep navy workbench with high-contrast ink.</value>
+  </data>
+  <data name="DriversTitle.Text" xml:space="preserve">
+    <value>CLI Drivers</value>
+  </data>
+  <data name="DriversSubtitle.Text" xml:space="preserve">
+    <value>Real driver discovery, adapter status, and policy.</value>
+  </data>
+  <data name="LocalFirstSandboxActive.Text" xml:space="preserve">
+    <value>Local-first sandbox active</value>
+  </data>
+  <data name="RunDoctorButton.Content" xml:space="preserve">
+    <value>Run Doctor</value>
+  </data>
+  <data name="DriversTableTitle.Text" xml:space="preserve">
+    <value>Configured Drivers</value>
+  </data>
+  <data name="DriversTableSubtitle.Text" xml:space="preserve">
+    <value>Resolved from the local daemon's driver registry.</value>
+  </data>
+  <data name="DriversCheckedFormat" xml:space="preserve">
+    <value>{0} drivers checked</value>
+  </data>
+  <data name="DriverColumnHeader.Text" xml:space="preserve">
+    <value>Driver</value>
+  </data>
+  <data name="AdapterColumnHeader.Text" xml:space="preserve">
+    <value>Adapter</value>
+  </data>
+  <data name="StatusColumnHeader.Text" xml:space="preserve">
+    <value>Status</value>
+  </data>
+  <data name="ProtocolColumnHeader.Text" xml:space="preserve">
+    <value>Protocol</value>
+  </data>
+  <data name="PolicyColumnHeader.Text" xml:space="preserve">
+    <value>Policy</value>
+  </data>
+  <data name="DetailColumnHeader.Text" xml:space="preserve">
+    <value>Detail</value>
+  </data>
+  <data name="DriverReady" xml:space="preserve">
+    <value>Ready</value>
+  </data>
+  <data name="DriverUnavailable" xml:space="preserve">
+    <value>Unavailable</value>
+  </data>
+  <data name="DriversEmptyConnect" xml:space="preserve">
+    <value>Connect to the daemon to discover drivers.</value>
+  </data>
+  <data name="DriversEmptyOffline" xml:space="preserve">
+    <value>Daemon offline; driver status is unavailable.</value>
+  </data>
+  <data name="DriversEmptyFilter" xml:space="preserve">
+    <value>No drivers match your filter.</value>
+  </data>
+  <data name="CustomAcpProfilesTitle.Text" xml:space="preserve">
+    <value>Custom ACP profiles</value>
+  </data>
+  <data name="CustomAcpProfilesHint.Text" xml:space="preserve">
+    <value>Point ONEAGENT_ADAPTERS_DIR at a trusted adapters directory and pin each manifest with a sha256 checksum; unpinned or modified adapters are rejected.</value>
+  </data>
+  <data name="OutboundTitle.Text" xml:space="preserve">
+    <value>Outbound MCP</value>
+  </data>
+  <data name="OutboundSubtitle.Text" xml:space="preserve">
+    <value>Local stdio bridge capabilities exposed by the daemon.</value>
+  </data>
+  <data name="OutboundCapabilitiesTitle.Text" xml:space="preserve">
+    <value>Daemon Capabilities</value>
+  </data>
+  <data name="OutboundCapabilitiesEmpty" xml:space="preserve">
+    <value>No capabilities reported by the daemon.</value>
+  </data>
+  <data name="LocalStdioBridgeTitle.Text" xml:space="preserve">
+    <value>Local stdio bridge</value>
+  </data>
+  <data name="LocalStdioBridgeHint.Text" xml:space="preserve">
+    <value>Run oneagent mcp-stdio to bridge MCP servers over local stdio without opening a network port.</value>
+  </data>
+  <data name="SshTitle.Text" xml:space="preserve">
+    <value>SSH Remote Leases</value>
+  </data>
+  <data name="SshSubtitle.Text" xml:space="preserve">
+    <value>Issue short-lived, scoped tokens for remote SSH access.</value>
+  </data>
+  <data name="LeaseIssueTitle.Text" xml:space="preserve">
+    <value>Issue Lease</value>
+  </data>
+  <data name="LeaseRawTokenHint.Text" xml:space="preserve">
+    <value>Raw tokens are kept only in this client's memory and are never written to disk or logs.</value>
+  </data>
+  <data name="LeaseThreadIdLabel.Text" xml:space="preserve">
+    <value>Thread ID</value>
+  </data>
+  <data name="LeaseThreadIdBox.PlaceholderText" xml:space="preserve">
+    <value>Thread ID to bind the lease</value>
+  </data>
+  <data name="LeaseScopeLabel.Text" xml:space="preserve">
+    <value>Scope</value>
+  </data>
+  <data name="LeaseScopeReadButton.Content" xml:space="preserve">
+    <value>Read-only</value>
+  </data>
+  <data name="LeaseScopeWriteButton.Content" xml:space="preserve">
+    <value>Write</value>
+  </data>
+  <data name="LeaseTtlLabel.Text" xml:space="preserve">
+    <value>TTL (seconds)</value>
+  </data>
+  <data name="LeaseTtlBox.PlaceholderText" xml:space="preserve">
+    <value>900</value>
+  </data>
+  <data name="IssueLeaseButton.Content" xml:space="preserve">
+    <value>Issue Token</value>
+  </data>
+  <data name="ActiveLeasesTitle.Text" xml:space="preserve">
+    <value>Active Leases</value>
+  </data>
+  <data name="LeasesSessionCountFormat" xml:space="preserve">
+    <value>{0} leases in this session</value>
+  </data>
+  <data name="LeasesEmpty" xml:space="preserve">
+    <value>No leases issued in this session.</value>
+  </data>
+  <data name="LeasesNoMatch" xml:space="preserve">
+    <value>No leases match your filter.</value>
+  </data>
+  <data name="LeaseUnboundThread" xml:space="preserve">
+    <value>Unbound</value>
+  </data>
+  <data name="LeaseExpiresFormat" xml:space="preserve">
+    <value>expires in {0}s</value>
+  </data>
+  <data name="LeaseExpiredLabel" xml:space="preserve">
+    <value>Expired</value>
+  </data>
+  <data name="LeaseRevokeButton" xml:space="preserve">
+    <value>Revoke</value>
+  </data>
+  <data name="LeaseScopeRead" xml:space="preserve">
+    <value>Read-only</value>
+  </data>
+  <data name="LeaseScopeWrite" xml:space="preserve">
+    <value>Write</value>
+  </data>
+  <data name="LeaseIssueThreadRequired" xml:space="preserve">
+    <value>Enter a thread ID before issuing a lease token.</value>
+  </data>
+  <data name="LeaseTtlInvalid" xml:space="preserve">
+    <value>TTL must be an integer between 30 and 86400 seconds.</value>
+  </data>
+  <data name="LeaseIssueFailed" xml:space="preserve">
+    <value>Could not issue a lease token.</value>
+  </data>
+  <data name="DiagnosticsSubtitle.Text" xml:space="preserve">
+    <value>Local logging paths and the read-only daemon status snapshot.</value>
+  </data>
+  <data name="DaemonStatusJsonTitle.Text" xml:space="preserve">
+    <value>Daemon Status (read-only)</value>
+  </data>
 </root>

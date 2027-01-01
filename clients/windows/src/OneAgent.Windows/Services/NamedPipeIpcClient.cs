@@ -326,8 +326,8 @@ public sealed class NamedPipeIpcClient : IAsyncDisposable
                     method,
                     effectiveTrace,
                     sw!.Elapsed.TotalMilliseconds,
-                    reply.Bytes,
                     frame.Length,
+                    reply.Bytes,
                     reply.Error?.ErrorCode ?? "");
             }
             if (reply.Error != null)
@@ -345,7 +345,7 @@ public sealed class NamedPipeIpcClient : IAsyncDisposable
             _pending.TryRemove(id, out _);
             if (diagnosticsOn)
             {
-                diag.RecordEvent("windows.pipe", method, effectiveTrace, sw!.Elapsed.TotalMilliseconds, 0, frame.Length, "ERR_CANCELLED");
+                diag.RecordEvent("windows.pipe", method, effectiveTrace, sw!.Elapsed.TotalMilliseconds, frame.Length, 0, "ERR_CANCELLED");
             }
             throw;
         }
@@ -354,7 +354,7 @@ public sealed class NamedPipeIpcClient : IAsyncDisposable
             _pending.TryRemove(id, out _);
             if (diagnosticsOn)
             {
-                diag.RecordEvent("windows.pipe", method, effectiveTrace, sw!.Elapsed.TotalMilliseconds, 0, frame.Length, "ERR_IPC_WRITE");
+                diag.RecordEvent("windows.pipe", method, effectiveTrace, sw!.Elapsed.TotalMilliseconds, frame.Length, 0, "ERR_IPC_WRITE");
             }
             throw new IpcCallException(new IpcError(0, "ERR_IPC_WRITE", ex.Message));
         }

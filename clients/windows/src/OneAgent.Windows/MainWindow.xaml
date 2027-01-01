@@ -4,6 +4,210 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:OneAgent.Windows.Terminal">
     <Grid x:Name="RootGrid" Background="Transparent" RequestedTheme="Dark">
+        <Grid.Resources>
+            <Style x:Key="NavTabButtonStyle" TargetType="Button">
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="Padding" Value="10,4" />
+                <Setter Property="CornerRadius" Value="8" />
+                <Setter Property="FontSize" Value="13" />
+                <Setter Property="Foreground" Value="{ThemeResource TextSecondaryBrush}" />
+                <Setter Property="MinHeight" Value="30" />
+            </Style>
+            <Style x:Key="IconButtonStyle" TargetType="Button">
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="Width" Value="30" />
+                <Setter Property="Height" Value="30" />
+                <Setter Property="CornerRadius" Value="6" />
+                <Setter Property="Foreground" Value="{ThemeResource TextSecondaryBrush}" />
+            </Style>
+            <Style x:Key="PillButtonStyle" TargetType="Button">
+                <Setter Property="Background" Value="{ThemeResource WellBgBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource HairlineStrongBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="12" />
+                <Setter Property="Padding" Value="10,4" />
+                <Setter Property="FontSize" Value="12" />
+                <Setter Property="Foreground" Value="{ThemeResource TextSecondaryBrush}" />
+            </Style>
+            <Style x:Key="SidebarButtonStyle" TargetType="Button">
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="HorizontalAlignment" Value="Stretch" />
+                <Setter Property="HorizontalContentAlignment" Value="Left" />
+                <Setter Property="Padding" Value="10,7" />
+                <Setter Property="CornerRadius" Value="8" />
+                <Setter Property="Foreground" Value="{ThemeResource TextSecondaryBrush}" />
+                <Setter Property="FontSize" Value="13" />
+            </Style>
+            <Style x:Key="CardSelectButtonStyle" TargetType="Button">
+                <Setter Property="Background" Value="{ThemeResource CardBgBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource HairlineStrongBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="12" />
+                <Setter Property="Padding" Value="14" />
+                <Setter Property="HorizontalAlignment" Value="Stretch" />
+                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            </Style>
+            <Style x:Key="InspectorTabStyle" TargetType="Button">
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="Padding" Value="8,4" />
+                <Setter Property="CornerRadius" Value="6" />
+                <Setter Property="FontSize" Value="12" />
+                <Setter Property="Foreground" Value="{ThemeResource TextSecondaryBrush}" />
+            </Style>
+            <DataTemplate x:Key="CapabilityChipTemplate">
+                <Border Background="{ThemeResource WellBgBrush}" BorderBrush="{ThemeResource HairlineStrongBrush}" BorderThickness="1" CornerRadius="6" Padding="7,2" Margin="0,0,6,6">
+                    <TextBlock Text="{Binding}" Foreground="{ThemeResource TextSecondaryBrush}" FontSize="11" FontFamily="Cascadia Mono, Consolas" />
+                </Border>
+            </DataTemplate>
+            <DataTemplate x:Key="ApprovalCardTemplate">
+                <Border Background="{ThemeResource CardBgBrush}" BorderBrush="{Binding CardBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="14" Margin="0,0,0,12">
+                    <StackPanel Spacing="8">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <Border Background="{Binding PriorityBgBrush}" CornerRadius="6" Padding="7,2">
+                                    <TextBlock Text="{Binding PriorityLabel}" Foreground="{Binding PriorityBrush}" FontSize="10" FontWeight="SemiBold" />
+                                </Border>
+                                <Border Background="{ThemeResource WellBgBrush}" BorderBrush="{ThemeResource HairlineStrongBrush}" BorderThickness="1" CornerRadius="6" Padding="6,1">
+                                    <TextBlock Text="{Binding ToolDisplay}" Foreground="{ThemeResource TextSecondaryBrush}" FontSize="11" FontFamily="Cascadia Mono, Consolas" />
+                                </Border>
+                            </StackPanel>
+                            <TextBlock Grid.Column="1" Text="{Binding TraceDisplay}" Foreground="{ThemeResource TextMutedBrush}" FontSize="11" FontFamily="Cascadia Mono, Consolas" MaxWidth="190" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                        </Grid>
+                        <Border Visibility="{Binding CommandVisibility}" Background="{ThemeResource WellBgBrush}" BorderBrush="{ThemeResource HairlineBrush}" BorderThickness="1" CornerRadius="8" Padding="10,8">
+                            <TextBlock Text="{Binding CommandText}" Foreground="{ThemeResource TextPrimaryBrush}" FontSize="12" FontFamily="Cascadia Mono, Consolas" TextWrapping="Wrap" />
+                        </Border>
+                        <TextBlock Visibility="{Binding MetaVisibility}" Text="{Binding MetaLine}" Foreground="{ThemeResource TextMutedBrush}" FontSize="11" FontFamily="Cascadia Mono, Consolas" TextTrimming="CharacterEllipsis" />
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="{Binding TtlWindowLabel}" Foreground="{ThemeResource TextMutedBrush}" FontSize="11" FontFamily="Cascadia Mono, Consolas" />
+                            <TextBlock Grid.Column="1" Text="{Binding GateModeLabel}" Foreground="{ThemeResource TextMutedBrush}" FontSize="11" FontFamily="Cascadia Mono, Consolas" />
+                        </Grid>
+                        <ProgressBar Value="{Binding TtlPercent}" Maximum="100" Height="4" Foreground="{Binding TtlBrush}" Background="{ThemeResource WellBgBrush}" />
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="{Binding RemainingLabel}" Foreground="{Binding TtlBrush}" FontSize="11" FontFamily="Cascadia Mono, Consolas" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <Button Grid.Column="1" Content="{Binding DenyLabel}" Tag="{Binding Id}" IsEnabled="{Binding ActionEnabled}" Click="ApprovalDeny_Click" Margin="8,0,0,0" />
+                            <Button Grid.Column="2" Content="{Binding ApproveLabel}" Tag="{Binding Id}" IsEnabled="{Binding ActionEnabled}" Click="ApprovalApprove_Click" Background="{ThemeResource AccentBrush}" Foreground="{ThemeResource OnAccentBrush}" Margin="6,0,0,0" />
+                        </Grid>
+                    </StackPanel>
+                </Border>
+            </DataTemplate>
+            <DataTemplate x:Key="WorktreeCardTemplate">
+                <Border Background="{ThemeResource CardBgBrush}" BorderBrush="{ThemeResource HairlineStrongBrush}" BorderThickness="1" CornerRadius="12" Padding="14" Margin="0,0,0,10">
+                    <StackPanel Spacing="8">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <FontIcon Glyph="&#xE8AB;" FontSize="14" Foreground="{ThemeResource AccentBrush}" VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding BranchDisplay}" Foreground="{ThemeResource TextPrimaryBrush}" FontSize="13" FontWeight="SemiBold" FontFamily="Cascadia Mono, Consolas" VerticalAlignment="Center" />
+                                <Border Visibility="{Binding MainVisibility}" Background="{ThemeResource AccentSoftBrush}" CornerRadius="6" Padding="7,1" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding MainLabel}" Foreground="{ThemeResource AccentBrush}" FontSize="10" FontWeight="SemiBold" />
+                                </Border>
+                                <Border Visibility="{Binding DirtyVisibility}" Background="{ThemeResource WarningSoftBrush}" CornerRadius="6" Padding="7,1" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding DirtyLabel}" Foreground="{ThemeResource WarningBrush}" FontSize="10" FontWeight="SemiBold" />
+                                </Border>
+                            </StackPanel>
+                            <TextBlock Grid.Column="1" Text="{Binding HeadShort}" Foreground="{ThemeResource TextMutedBrush}" FontSize="11" FontFamily="Cascadia Mono, Consolas" VerticalAlignment="Center" />
+                        </Grid>
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon Glyph="&#xE8B7;" FontSize="12" Foreground="{ThemeResource TextMutedBrush}" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding Path}" Foreground="{ThemeResource TextSecondaryBrush}" FontSize="11" FontFamily="Cascadia Mono, Consolas" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                        <Grid Visibility="{Binding ThreadVisibility}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <FontIcon Glyph="&#xE8BD;" FontSize="12" Foreground="{ThemeResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <TextBlock Grid.Column="1" Text="{Binding ThreadDisplayTitle}" Foreground="{ThemeResource TextPrimaryBrush}" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                            <Border Grid.Column="2" Visibility="{Binding ThreadStatusVisibility}" Background="{Binding ThreadStatusBgBrush}" CornerRadius="6" Padding="7,1" Margin="8,0,0,0" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding ThreadStatusLabel}" Foreground="{Binding ThreadStatusBrush}" FontSize="10" FontWeight="SemiBold" />
+                            </Border>
+                            <Button Grid.Column="3" Content="{Binding OpenThreadLabel}" Tag="{Binding ThreadId}" Click="WorktreeOpenThread_Click" IsEnabled="{Binding ActionsEnabled}" Margin="8,0,0,0" Padding="8,3" FontSize="11" />
+                            <Button Grid.Column="4" Content="{Binding MergeLabel}" Tag="{Binding ThreadId}" Click="WorktreeMerge_Click" IsEnabled="{Binding ActionsEnabled}" Visibility="{Binding MergeVisibility}" Margin="6,0,0,0" Padding="8,3" FontSize="11" />
+                            <Button Grid.Column="5" Content="{Binding RemoveLabel}" Tag="{Binding ThreadId}" Click="WorktreeRemove_Click" IsEnabled="{Binding ActionsEnabled}" Visibility="{Binding RemoveVisibility}" Margin="6,0,0,0" Padding="8,3" FontSize="11" Background="{ThemeResource DangerSoftBrush}" Foreground="{ThemeResource DangerBrush}" />
+                        </Grid>
+                    </StackPanel>
+                </Border>
+            </DataTemplate>
+            <DataTemplate x:Key="DagNodeTemplate">
+                <Border Background="{ThemeResource WellBgBrush}" BorderBrush="{Binding BorderBrush}" BorderThickness="1" CornerRadius="8" Padding="8" Margin="0,0,0,6">
+                    <StackPanel Spacing="2">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="{Binding Title}" Foreground="{ThemeResource TextPrimaryBrush}" FontSize="11" FontWeight="SemiBold" FontFamily="Cascadia Mono, Consolas" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Grid.Column="1" Text="{Binding StatusLabel}" Visibility="{Binding StatusVisibility}" Foreground="{Binding StatusBrush}" FontSize="10" FontFamily="Cascadia Mono, Consolas" Margin="6,0,0,0" />
+                        </Grid>
+                        <TextBlock Text="{Binding Subtitle}" Visibility="{Binding SubtitleVisibility}" Foreground="{ThemeResource TextMutedBrush}" FontSize="10" FontFamily="Cascadia Mono, Consolas" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                </Border>
+            </DataTemplate>
+            <DataTemplate x:Key="DriverRowTemplate">
+                <Border BorderBrush="{ThemeResource HairlineBrush}" BorderThickness="0,1,0,0" Padding="14,9">
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="130" />
+                            <ColumnDefinition Width="140" />
+                            <ColumnDefinition Width="96" />
+                            <ColumnDefinition Width="76" />
+                            <ColumnDefinition Width="150" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="{Binding Label}" Foreground="{ThemeResource TextPrimaryBrush}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Grid.Column="1" Text="{Binding Adapter}" Foreground="{ThemeResource TextSecondaryBrush}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        <Border Grid.Column="2" Background="{Binding StatusBgBrush}" CornerRadius="6" Padding="7,2" HorizontalAlignment="Left" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding StatusLabel}" Foreground="{Binding StatusBrush}" FontSize="10" FontWeight="SemiBold" />
+                        </Border>
+                        <TextBlock Grid.Column="3" Text="{Binding Protocol}" Foreground="{ThemeResource TextSecondaryBrush}" FontSize="11" FontFamily="Cascadia Mono, Consolas" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="4" Text="{Binding Policy}" Foreground="{ThemeResource TextSecondaryBrush}" FontSize="11" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Grid.Column="5" Text="{Binding Detail}" Foreground="{ThemeResource TextMutedBrush}" FontSize="11" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    </Grid>
+                </Border>
+            </DataTemplate>
+            <DataTemplate x:Key="LeaseRowTemplate">
+                <Border Background="{ThemeResource WellBgBrush}" BorderBrush="{ThemeResource HairlineBrush}" BorderThickness="1" CornerRadius="8" Padding="10" Margin="0,0,0,6" Opacity="{Binding RowOpacity}">
+                    <Grid ColumnSpacing="10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Spacing="2">
+                            <TextBlock Text="{Binding TokenMasked}" Foreground="{ThemeResource TextPrimaryBrush}" FontSize="12" FontWeight="SemiBold" FontFamily="Cascadia Mono, Consolas" />
+                            <TextBlock Text="{Binding ScopeThreadLine}" Foreground="{ThemeResource TextSecondaryBrush}" FontSize="11" />
+                            <TextBlock Text="{Binding RemainingLabel}" Foreground="{Binding RemainingBrush}" FontSize="11" FontFamily="Cascadia Mono, Consolas" />
+                        </StackPanel>
+                        <Button Grid.Column="1" Content="{Binding RevokeLabel}" Tag="{Binding Id}" IsEnabled="{Binding ActionEnabled}" Click="LeaseRevoke_Click" VerticalAlignment="Center" Padding="10,4" FontSize="11" />
+                    </Grid>
+                </Border>
+            </DataTemplate>
+        </Grid.Resources>
+
         <Grid.RowDefinitions>
             <RowDefinition Height="44" />
             <RowDefinition Height="Auto" />
@@ -11,28 +215,39 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
+        <!-- Top bar: brand, primary navigation, contextual search, quick actions. Right padding reserves system caption buttons. -->
         <Border x:Name="AppTitleBar" Grid.Row="0" Background="{ThemeResource ChromeBgBrush}" BorderBrush="{ThemeResource HairlineBrush}" BorderThickness="0,0,0,1" Padding="12,0,146,0">
-            <Grid>
+            <Grid ColumnSpacing="8">
                 <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <Grid Grid.Column="0" VerticalAlignment="Center" ColumnSpacing="8">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <Image Grid.Column="0" Width="24" Height="24" Source="ms-appx:///Assets/BrandMark.png" Stretch="Uniform" />
-                    <TextBlock x:Uid="BrandName" Grid.Column="1" VerticalAlignment="Center" Foreground="{ThemeResource TextPrimaryBrush}" FontSize="14" FontWeight="SemiBold" />
-                    <Border Grid.Column="2" Width="1" Height="16" Background="{ThemeResource HairlineStrongBrush}" VerticalAlignment="Center" Margin="4,0" />
-                    <TextBlock x:Name="WorkspaceHeaderText" Grid.Column="3" VerticalAlignment="Center" Foreground="{ThemeResource TextSecondaryBrush}" FontSize="12" TextTrimming="CharacterEllipsis" />
-                </Grid>
-                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                    <Button x:Name="TerminalButton" x:Uid="TopTerminalButton" Click="TerminalButton_Click" Background="Transparent" BorderThickness="0" Padding="10,4" />
-                    <Button x:Name="RefreshButton" x:Uid="TopRefreshButton" Click="RefreshButton_Click" Background="Transparent" BorderThickness="0" Padding="10,4" />
-                    <Button x:Name="SettingsButton" x:Uid="TopSettingsButton" Click="SettingsButton_Click" Background="Transparent" BorderThickness="0" Padding="10,4" />
+                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <Image Width="24" Height="24" Source="ms-appx:///Assets/BrandMark.png" Stretch="Uniform" />
+                    <TextBlock x:Name="BrandNameText" x:Uid="BrandName" VerticalAlignment="Center" Foreground="{ThemeResource TextPrimaryBrush}" FontSize="14" FontWeight="SemiBold" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center" Margin="8,0,0,0">
+                    <Button x:Name="NavWorkbenchButton" AutomationProperties.AutomationId="NavWorkbenchButton" x:Uid="NavWorkbenchButton" Click="NavWorkbenchButton_Click" Style="{StaticResource NavTabButtonStyle}" />
+                    <Button x:Name="NavApprovalsButton" AutomationProperties.AutomationId="NavApprovalsButton" x:Uid="NavApprovalsButton" Click="NavApprovalsButton_Click" Style="{StaticResource NavTabButtonStyle}" />
+                    <Border x:Name="NavApprovalsBadge" Visibility="Collapsed" VerticalAlignment="Center" Margin="-4,0,0,0" Background="{ThemeResource WarningSoftBrush}" CornerRadius="8" Padding="5,1">
+                        <TextBlock x:Name="NavApprovalsBadgeText" Foreground="{ThemeResource WarningBrush}" FontSize="10" FontWeight="SemiBold" />
+                    </Border>
+                    <Button x:Name="NavWorktreesButton" AutomationProperties.AutomationId="NavWorktreesButton" x:Uid="NavWorktreesButton" Click="NavWorktreesButton_Click" Style="{StaticResource NavTabButtonStyle}" />
+                </StackPanel>
+                <TextBox x:Name="ContextSearchBox" Grid.Column="3" x:Uid="ContextSearchBox" Width="220" Height="30" FontSize="12" VerticalAlignment="Center" CornerRadius="8" Background="{ThemeResource WellBgBrush}" BorderBrush="{ThemeResource HairlineStrongBrush}" TextChanged="ContextSearchBox_TextChanged" />
+                <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                    <Button x:Name="TerminalButton" AutomationProperties.AutomationId="TerminalButton" Click="TerminalButton_Click" Style="{StaticResource IconButtonStyle}">
+                        <FontIcon Glyph="&#xE756;" FontSize="14" />
+                    </Button>
+                    <Button x:Name="RefreshButton" AutomationProperties.AutomationId="RefreshButton" Click="RefreshButton_Click" Style="{StaticResource IconButtonStyle}">
+                        <FontIcon Glyph="&#xE72C;" FontSize="14" />
+                    </Button>
+                    <Button x:Name="SettingsButton" AutomationProperties.AutomationId="SettingsButton" Click="SettingsButton_Click" Style="{StaticResource IconButtonStyle}">
+                        <FontIcon Glyph="&#xE713;" FontSize="14" />
+                    </Button>
                 </StackPanel>
             </Grid>
         </Border>
@@ -44,254 +259,932 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <TextBlock x:Name="ErrorText" Grid.Column="0" Foreground="{ThemeResource DangerBrush}" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center" />
-                <Button Grid.Column="1" x:Uid="DismissButton" Click="DismissError_Click" Background="Transparent" BorderThickness="0" Padding="8,2" Margin="8,0,0,0" />
+                <Button x:Name="LocDismissButton" Grid.Column="1" x:Uid="DismissButton" Click="DismissError_Click" Background="Transparent" BorderThickness="0" Padding="8,2" Margin="8,0,0,0" />
             </Grid>
         </Border>
 
         <Grid Grid.Row="2">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="256" />
-                <ColumnDefinition Width="1" />
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="1" />
-                <ColumnDefinition Width="392" />
-            </Grid.ColumnDefinitions>
+            <!-- Main shell: sidebar + Workbench / Approvals / Worktrees -->
+            <Grid x:Name="MainShell">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="256" />
+                    <ColumnDefinition Width="1" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
 
-            <!-- Sidebar -->
-            <Border Grid.Column="0" Background="{ThemeResource SidebarTintBrush}">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                        <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
-                    <Grid Grid.Row="0" Padding="12,10,8,6">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock x:Uid="WorkspacesHeader" Grid.Column="0" VerticalAlignment="Center" Foreground="{ThemeResource TextMutedBrush}" FontSize="11" FontWeight="SemiBold" />
-                        <Button x:Name="ToggleAddWorkspaceButton" Grid.Column="1" x:Uid="ToggleAddWorkspaceButton" Click="ToggleAddWorkspaceButton_Click" Background="Transparent" BorderThickness="0" Padding="8,2" />
-                    </Grid>
-                    <Border x:Name="AddWorkspacePanel" Grid.Row="1" Visibility="Collapsed" Margin="12,0,12,8" Padding="8" Background="{ThemeResource WellBgBrush}" BorderBrush="{ThemeResource HairlineBrush}" BorderThickness="1" CornerRadius="8">
-                        <StackPanel Spacing="6">
-                            <TextBox x:Name="WorkspacePathBox" x:Uid="WorkspacePathBox" />
-                            <Button x:Name="AddWorkspaceButton" x:Uid="AddWorkspaceButton" Click="AddWorkspaceButton_Click" HorizontalAlignment="Right" />
-                        </StackPanel>
-                    </Border>
-                    <ListView x:Name="WorkspacesList" Grid.Row="2" SelectionMode="Single" SelectionChanged="WorkspacesList_SelectionChanged" MaxHeight="150" Margin="4,0">
-                        <ListView.ItemTemplate>
-                            <DataTemplate>
-                                <StackPanel Padding="8,4">
-                                    <TextBlock Text="{Binding DisplayName}" Foreground="{ThemeResource TextPrimaryBrush}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Text="{Binding RootPath}" Foreground="{ThemeResource TextMutedBrush}" FontSize="11" TextTrimming="CharacterEllipsis" />
-                                </StackPanel>
-                            </DataTemplate>
-                        </ListView.ItemTemplate>
-                    </ListView>
-                    <TextBlock x:Name="NoWorkspacesText" x:Uid="NoWorkspacesText" Grid.Row="2" Visibility="Collapsed" Margin="12,4" Foreground="{ThemeResource TextMutedBrush}" FontSize="12" TextWrapping="Wrap" />
-                    <Grid Grid.Row="3" Padding="12,10,8,6">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock x:Uid="ThreadsHeader" Grid.Column="0" VerticalAlignment="Center" Foreground="{ThemeResource TextMutedBrush}" FontSize="11" FontWeight="SemiBold" />
-                        <Button x:Name="NewThreadButton" Grid.Column="1" x:Uid="NewThreadButton" Click="NewThreadButton_Click" Background="Transparent" BorderThickness="0" Padding="8,2" />
-                    </Grid>
-                    <Grid Grid.Row="4">
-                        <ListView x:Name="ThreadsList" SelectionMode="Single" SelectionChanged="ThreadsList_SelectionChanged" Margin="4,0">
-                            <ListView.ItemTemplate>
-                                <DataTemplate>
-                                    <StackPanel Padding="8,6">
-                                        <TextBlock Text="{Binding DisplayTitle}" Foreground="{ThemeResource TextPrimaryBrush}" FontSize="13" TextTrimming="CharacterEllipsis" />
-                                        <TextBlock Text="{Binding StatusLabel}" Foreground="{ThemeResource TextMutedBrush}" FontSize="11" />
-                                    </StackPanel>
-                                </DataTemplate>
-                            </ListView.ItemTemplate>
-                        </ListView>
-                        <TextBlock x:Name="NoThreadsText" x:Uid="NoThreadsText" Visibility="Collapsed" Margin="12,4" Foreground="{ThemeResource TextMutedBrush}" FontSize="12" TextWrapping="Wrap" />
-                    </Grid>
-                    <Border Grid.Row="5" BorderBrush="{ThemeResource HairlineBrush}" BorderThickness="0,1,0,0" Padding="12,8">
-                        <TextBlock x:Name="SidebarStatusText" Foreground="{ThemeResource TextMutedBrush}" FontSize="11" TextTrimming="CharacterEllipsis" />
-                    </Border>
-                </Grid>
-            </Border>
-            <Border Grid.Column="1" Background="{ThemeResource HairlineBrush}" />
-
-            <!-- Conversation -->
-            <Grid Grid.Column="2" Background="{ThemeResource WindowBgBrush}">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="40" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
-                <Border Grid.Row="0" Background="{ThemeResource ChromeBgBrush}" BorderBrush="{ThemeResource HairlineBrush}" BorderThickness="0,0,0,1" Padding="16,0">
+                <!-- Sidebar -->
+                <Border Grid.Column="0" Background="{ThemeResource SidebarTintBrush}">
                     <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock x:Name="ConversationHeaderText" Grid.Column="0" VerticalAlignment="Center" Foreground="{ThemeResource TextPrimaryBrush}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                        <Border x:Name="PendingBadge" Grid.Column="1" Visibility="Collapsed" VerticalAlignment="Center" Background="{ThemeResource WarningSoftBrush}" CornerRadius="6" Padding="8,2">
-                            <TextBlock x:Name="PendingBadgeText" Foreground="{ThemeResource WarningBrush}" FontSize="11" FontWeight="SemiBold" />
-                        </Border>
-                    </Grid>
-                </Border>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
 
-                <ScrollViewer x:Name="ApprovalsScroll" Grid.Row="1" Visibility="Collapsed" MaxHeight="230" VerticalScrollBarVisibility="Auto" Padding="16,8">
-                    <ItemsControl x:Name="ApprovalsItems">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Border Background="{ThemeResource CardBgBrush}" BorderBrush="{ThemeResource WarningBrush}" BorderThickness="1" CornerRadius="12" Padding="12" Margin="0,0,0,8">
-                                    <StackPanel Spacing="8">
-                                        <StackPanel Orientation="Horizontal" Spacing="8">
-                                            <Ellipse Width="8" Height="8" Fill="{ThemeResource WarningBrush}" VerticalAlignment="Center" />
-                                            <TextBlock x:Uid="ApprovalRequiredTitle" Foreground="{ThemeResource TextPrimaryBrush}" FontSize="13" FontWeight="SemiBold" />
-                                            <Border Background="{ThemeResource WarningSoftBrush}" CornerRadius="6" Padding="6,1">
-                                                <TextBlock Text="{Binding RiskLabel}" Foreground="{ThemeResource WarningBrush}" FontSize="10" FontWeight="SemiBold" />
-                                            </Border>
-                                        </StackPanel>
-                                        <TextBlock Text="{Binding ToolLine}" Foreground="{ThemeResource TextSecondaryBrush}" FontSize="12" FontFamily="Cascadia Mono, Consolas" TextWrapping="Wrap" />
-                                        <Border Visibility="{Binding CommandVisibility}" Background="{ThemeResource WellBgBrush}" CornerRadius="8" Padding="10,6">
-                                            <TextBlock Text="{Binding Command}" Foreground="{ThemeResource TextPrimaryBrush}" FontSize="12" FontFamily="Cascadia Mono, Consolas" TextWrapping="Wrap" />
-                                        </Border>
-                                        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
-                                            <Button x:Uid="ApprovalDenyButton" Click="ApprovalDeny_Click" Tag="{Binding Id}" />
-                                            <Button x:Uid="ApprovalApproveButton" Click="ApprovalApprove_Click" Tag="{Binding Id}" Background="{ThemeResource AccentBrush}" Foreground="{ThemeResource OnAccentBrush}" />
-                                        </StackPanel>
-                                    </StackPanel>
-                                </Border>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </ScrollViewer>
+                        <StackPanel Grid.Row="0" Margin="16,12,16,6" Spacing="1">
+                            <TextBlock x:Name="SidebarBrandTitleText" x:Uid="BrandName" Foreground="{ThemeResource TextPrimaryBrush}" FontSize="15" FontWeight="SemiBold" />
+                            <TextBlock x:Name="SidebarBrandSubtitleText" x:Uid="SidebarBrandSubtitle" Foreground="{ThemeResource TextMutedBrush}" FontSize="11" />
+                        </StackPanel>
 
-                <Grid Grid.Row="2">
-                    <ListView x:Name="TimelineList" SelectionMode="None" Padding="16,12" ScrollViewer.VerticalScrollBarVisibility="Auto">
-                        <ListView.ItemTemplate>
-                            <DataTemplate>
-                                <StackPanel Spacing="8" Margin="0,0,0,10">
-                                    <Border Visibility="{Binding UserVisibility}" HorizontalAlignment="Right" MaxWidth="560" Background="{ThemeResource AccentSoftBrush}" BorderBrush="{ThemeResource HairlineStrongBrush}" BorderThickness="1" CornerRadius="12" Padding="12,8">
-                                        <TextBlock Text="{Binding Text}" Foreground="{ThemeResource TextPrimaryBrush}" FontSize="13" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
-                                    </Border>
-                                    <Border Visibility="{Binding AssistantVisibility}" HorizontalAlignment="Left" MaxWidth="680" Background="{ThemeResource CardBgBrush}" BorderBrush="{ThemeResource HairlineStrongBrush}" BorderThickness="1" CornerRadius="12" Padding="12">
-                                        <StackPanel Spacing="8">
-                                            <Border Visibility="{Binding ThoughtVisibility}" Background="{ThemeResource WellBgBrush}" CornerRadius="8" Padding="10">
-                                                <TextBlock Text="{Binding ThoughtHeader}" Foreground="{ThemeResource TextMutedBrush}" FontSize="12" TextWrapping="Wrap" />
-                                            </Border>
-                                            <TextBlock Text="{Binding AssistantText}" Foreground="{ThemeResource TextPrimaryBrush}" FontSize="13" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
-                                            <StackPanel Orientation="Horizontal" Spacing="6" Visibility="{Binding StreamingVisibility}">
-                                                <Rectangle Width="6" Height="14" Fill="{ThemeResource AccentBrush}" VerticalAlignment="Center" />
-                                                <TextBlock x:Uid="GeneratingLabel" FontSize="12" Foreground="{ThemeResource TextMutedBrush}" VerticalAlignment="Center" />
-                                            </StackPanel>
-                                        </StackPanel>
-                                    </Border>
-                                    <Border Visibility="{Binding ToolVisibility}" HorizontalAlignment="Left" Background="{ThemeResource CardBgBrush}" BorderBrush="{ThemeResource HairlineBrush}" BorderThickness="1" CornerRadius="8" Padding="12,8">
-                                        <StackPanel Orientation="Horizontal" Spacing="8">
-                                            <Ellipse Width="6" Height="6" Fill="{ThemeResource AccentBrush}" VerticalAlignment="Center" />
-                                            <TextBlock Text="{Binding DisplayTitle}" Foreground="{ThemeResource TextSecondaryBrush}" FontSize="12" FontWeight="SemiBold" />
-                                            <TextBlock Text="{Binding DisplayStatus}" Foreground="{ThemeResource TextMutedBrush}" FontSize="12" />
-                                        </StackPanel>
-                                    </Border>
+                        <StackPanel Grid.Row="1" Margin="8,2,8,6" Spacing="2">
+                            <Button x:Name="SidebarProjectsButton" AutomationProperties.AutomationId="SidebarProjectsButton" Click="SidebarProjectsButton_Click" Style="{StaticResource SidebarButtonStyle}">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <FontIcon Glyph="&#xE8B7;" FontSize="14" VerticalAlignment="Center" />
+                                    <TextBlock x:Name="SidebarProjectsText" x:Uid="SidebarProjects" VerticalAlignment="Center" />
                                 </StackPanel>
-                            </DataTemplate>
-                        </ListView.ItemTemplate>
-                    </ListView>
-                    <TextBlock x:Name="EmptyTimelineText" x:Uid="EmptyTimelineHint" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{ThemeResource TextMutedBrush}" FontSize="13" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="360" />
-                </Grid>
+                            </Button>
+                            <Button x:Name="SidebarThreadsButton" AutomationProperties.AutomationId="SidebarThreadsButton" Click="SidebarThreadsButton_Click" Style="{StaticResource SidebarButtonStyle}">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <FontIcon Glyph="&#xE8BD;" FontSize="14" VerticalAlignment="Center" />
+                                    <TextBlock x:Name="SidebarThreadsText" x:Uid="SidebarThreads" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="SidebarApprovalInboxButton" AutomationProperties.AutomationId="SidebarApprovalInboxButton" Click="SidebarApprovalInboxButton_Click" Style="{StaticResource SidebarButtonStyle}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <FontIcon Grid.Column="0" Glyph="&#xE83D;" FontSize="14" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1" x:Name="SidebarApprovalInboxText" x:Uid="SidebarApprovalInbox" Margin="8,0,0,0" VerticalAlignment="Center" />
+                                    <Border Grid.Column="2" x:Name="SidebarApprovalBadge" Visibility="Collapsed" Background="{ThemeResource WarningSoftBrush}" CornerRadius="8" Padding="6,1" VerticalAlignment="Center">
+                                        <TextBlock x:Name="SidebarApprovalBadgeText" Foreground="{ThemeResource WarningBrush}" FontSize="10" FontWeight="SemiBold" />
+                                    </Border>
+                                </Grid>
+                            </Button>
+                        </StackPanel>
 
-                <Border Grid.Row="3" Background="{ThemeResource ChromeBgBrush}" BorderBrush="{ThemeResource HairlineBrush}" BorderThickness="0,1,0,0" Padding="16,10">
-                    <StackPanel Spacing="6">
-                        <Grid>
+                        <Border Grid.Row="2" Height="1" Margin="12,2,12,6" Background="{ThemeResource HairlineBrush}" />
+
+                        <Grid Grid.Row="3" Margin="16,2,8,2">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <TextBox x:Name="PromptBox" Grid.Column="0" x:Uid="ComposerInput" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="56" MaxHeight="120" KeyDown="PromptBox_KeyDown" />
-                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Bottom" Margin="8,0,0,0">
-                                <Button x:Name="SendButton" x:Uid="SendButton" Click="SendButton_Click" Background="{ThemeResource AccentBrush}" Foreground="{ThemeResource OnAccentBrush}" />
-                                <Button x:Name="StopButton" x:Uid="StopButton" Visibility="Collapsed" Click="StopButton_Click" />
-                            </StackPanel>
+                            <TextBlock x:Name="ProjectsHeaderText" x:Uid="ProjectsHeader" VerticalAlignment="Center" Foreground="{ThemeResource TextMutedBrush}" FontSize="11" FontWeight="SemiBold" />
+                            <Button Grid.Column="1" x:Name="ToggleAddWorkspaceButton" AutomationProperties.AutomationId="ToggleAddWorkspaceButton" Click="ToggleAddWorkspaceButton_Click" Style="{StaticResource IconButtonStyle}" Width="24" Height="24">
+                                <FontIcon Glyph="&#xE710;" FontSize="12" />
+                            </Button>
                         </Grid>
-                        <TextBlock x:Uid="ComposerHint" Foreground="{ThemeResource TextMutedBrush}" FontSize="11" />
-                    </StackPanel>
-                </Border>
-            </Grid>
-            <Border Grid.Column="3" Background="{ThemeResource HairlineBrush}" />
 
-            <!-- Inspector -->
-            <Border Grid.Column="4" Background="{ThemeResource WindowBgBrush}">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="40" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                    </Grid.RowDefinitions>
-                    <Border Grid.Row="0" Background="{ThemeResource ChromeBgBrush}" BorderBrush="{ThemeResource HairlineBrush}" BorderThickness="0,0,0,1" Padding="12,0">
-                        <TextBlock x:Uid="InspectorHeader" VerticalAlignment="Center" Foreground="{ThemeResource TextPrimaryBrush}" FontSize="13" FontWeight="SemiBold" />
-                    </Border>
-                    <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="4" Padding="10,8">
-                        <Button x:Name="DiffTabButton" x:Uid="DiffTabButton" Click="DiffTabButton_Click" Background="Transparent" BorderThickness="0" Padding="8,4" />
-                        <Button x:Name="SkillsTabButton" x:Uid="SkillsTabButton" Click="SkillsTabButton_Click" Background="Transparent" BorderThickness="0" Padding="8,4" />
-                        <Button x:Name="DiagnosticsTabButton" x:Uid="DiagnosticsTabButton" Click="DiagnosticsTabButton_Click" Background="Transparent" BorderThickness="0" Padding="8,4" />
-                        <Button x:Name="RefreshInspectorButton" x:Uid="RefreshInspectorButton" Click="RefreshInspectorButton_Click" Background="Transparent" BorderThickness="0" Padding="8,4" />
-                    </StackPanel>
-                    <Grid Grid.Row="2">
-                        <StackPanel x:Name="DiffPanel" Spacing="8" Padding="12">
-                            <TextBlock x:Name="DiffSummaryText" Foreground="{ThemeResource TextMutedBrush}" FontSize="12" />
-                            <Border Background="{ThemeResource WellBgBrush}" BorderBrush="{ThemeResource HairlineBrush}" BorderThickness="1" CornerRadius="8" Padding="2">
-                                <TextBox x:Name="DiffBox" x:Uid="DiffBoxControl" IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap" FontFamily="Cascadia Mono, Consolas" FontSize="12" Background="Transparent" BorderThickness="0" Foreground="{ThemeResource TextPrimaryBrush}" MinHeight="320" ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Auto" />
-                            </Border>
-                        </StackPanel>
-                        <StackPanel x:Name="SkillsPanel" Visibility="Collapsed" Spacing="8" Padding="12">
-                            <TextBlock x:Name="SkillWorkspaceText" Foreground="{ThemeResource TextMutedBrush}" FontSize="12" TextTrimming="CharacterEllipsis" />
-                            <Border Background="{ThemeResource CardBgBrush}" BorderBrush="{ThemeResource HairlineBrush}" BorderThickness="1" CornerRadius="8" Padding="12">
-                                <StackPanel Spacing="6">
-                                    <TextBlock x:Uid="SkillPinningTitle" Foreground="{ThemeResource TextPrimaryBrush}" FontSize="13" FontWeight="SemiBold" />
-                                    <TextBlock x:Name="SkillStateText" Foreground="{ThemeResource TextPrimaryBrush}" FontSize="12" />
-                                    <TextBlock x:Name="SkillDetailText" Foreground="{ThemeResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" />
-                                    <TextBlock x:Name="SkillLockPathText" Foreground="{ThemeResource TextMutedBrush}" FontSize="11" TextWrapping="Wrap" />
-                                    <TextBlock x:Name="SkillMessageText" Foreground="{ThemeResource WarningBrush}" FontSize="12" TextWrapping="Wrap" />
-                                    <StackPanel Orientation="Horizontal" Spacing="6">
-                                        <Button x:Name="LockSkillsButton" x:Uid="LockSkillsButton" Click="LockSkillsButton_Click" />
-                                        <Button x:Name="VerifySkillsButton" x:Uid="VerifySkillsButton" Click="VerifySkillsButton_Click" />
-                                        <Button x:Name="RefreshSkillsButton" x:Uid="RefreshSkillsButton" Click="RefreshSkillsButton_Click" Background="Transparent" BorderThickness="0" />
-                                    </StackPanel>
-                                </StackPanel>
-                            </Border>
-                            <TextBlock x:Uid="DriftedFilesLabel" Foreground="{ThemeResource TextMutedBrush}" FontSize="11" FontWeight="SemiBold" />
-                            <ListView x:Name="DriftList" MaxHeight="120" SelectionMode="None">
+                        <Border Grid.Row="4" x:Name="AddWorkspacePanel" Visibility="Collapsed" Margin="12,2,12,6" Padding="8" Background="{ThemeResource WellBgBrush}" BorderBrush="{ThemeResource HairlineBrush}" BorderThickness="1" CornerRadius="8">
+                            <StackPanel Spacing="6">
+                                <TextBox x:Name="WorkspacePathBox" x:Uid="WorkspacePathBox" FontSize="12" />
+                                <Button x:Name="AddWorkspaceButton" x:Uid="AddWorkspaceButton" Click="AddWorkspaceButton_Click" HorizontalAlignment="Right" />
+                            </StackPanel>
+                        </Border>
+
+                        <ListView x:Name="WorkspacesList" Grid.Row="5" SelectionMode="Single" SelectionChanged="WorkspacesList_SelectionChanged" MaxHeight="124" Margin="4,0">
+                            <ListView.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid Padding="8,4" ToolTipService.ToolTip="{Binding RootPath}">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0" Spacing="1">
+                                            <TextBlock Text="{Binding DisplayName}" Foreground="{ThemeResource TextPrimaryBrush}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding RootPath}" Foreground="{ThemeResource TextMutedBrush}" FontSize="10" TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                        <TextBlock Grid.Column="1" Text="{Binding TagLabel}" Foreground="{Binding TagBrush}" FontSize="10" FontFamily="Cascadia Mono, Consolas" VerticalAlignment="Center" Margin="6,0,0,0" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ListView.ItemTemplate>
+                        </ListView>
+                        <TextBlock x:Name="NoWorkspacesText" x:Uid="NoWorkspacesText" Grid.Row="6" Visibility="Collapsed" Margin="16,2,16,6" Foreground="{ThemeResource TextMutedBrush}" FontSize="11" TextWrapping="Wrap" />
+
+                        <Border Grid.Row="7" Height="1" Margin="12,6,12,6" Background="{ThemeResource HairlineBrush}" />
+
+                        <Grid Grid.Row="8" Margin="16,2,8,2">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock x:Name="ParallelThreadsHeaderText" x:Uid="ParallelThreadsHeader" VerticalAlignment="Center" Foreground="{ThemeResource TextMutedBrush}" FontSize="11" FontWeight="SemiBold" />
+                            <Button Grid.Column="1" x:Name="NewThreadButton" AutomationProperties.AutomationId="NewThreadButton" Click="NewThreadButton_Click" Style="{StaticResource IconButtonStyle}" Width="24" Height="24">
+                                <FontIcon Glyph="&#xE710;" FontSize="12" />
+                            </Button>
+                        </Grid>
+
+                        <Grid Grid.Row="9">
+                            <ListView x:Name="ThreadsList" SelectionMode="Single" SelectionChanged="ThreadsList_SelectionChanged" Margin="4,0">
                                 <ListView.ItemTemplate>
                                     <DataTemplate>
-                                        <TextBlock Text="{Binding}" Foreground="{ThemeResource WarningBrush}" FontSize="12" FontFamily="Cascadia Mono, Consolas" />
+                                        <Grid Padding="8,5" RowSpacing="2">
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="Auto" />
+                                                <RowDefinition Height="Auto" />
+                                            </Grid.RowDefinitions>
+                                            <Grid Grid.Row="0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <Ellipse Grid.Column="0" Width="6" Height="6" Fill="{Binding StatusBrush}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                                <TextBlock Grid.Column="1" Text="{Binding DisplayTitle}" Foreground="{ThemeResource TextPrimaryBrush}" FontSize="12" TextTrimming="CharacterEllipsis" />
+                                            </Grid>
+                                            <Grid Grid.Row="1" Margin="12,0,0,0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Grid.Column="0" Text="{Binding DriverLabel}" Foreground="{ThemeResource TextMutedBrush}" FontSize="10" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Grid.Column="1" Text="{Binding StatusLabel}" Foreground="{Binding StatusBrush}" FontSize="10" FontFamily="Cascadia Mono, Consolas" />
+                                            </Grid>
+                                        </Grid>
                                     </DataTemplate>
                                 </ListView.ItemTemplate>
                             </ListView>
-                        </StackPanel>
-                        <StackPanel x:Name="DiagnosticsPanel" Visibility="Collapsed" Spacing="8" Padding="12">
+                            <TextBlock x:Name="NoThreadsText" Grid.Row="0" x:Uid="NoThreadsText" Visibility="Collapsed" Margin="16,4" Foreground="{ThemeResource TextMutedBrush}" FontSize="11" TextWrapping="Wrap" />
+                        </Grid>
+
+                        <Button Grid.Row="10" x:Name="SidebarSettingsButton" AutomationProperties.AutomationId="SidebarSettingsButton" Click="SidebarSettingsButton_Click" Style="{StaticResource SidebarButtonStyle}" Margin="8,4,8,4">
                             <StackPanel Orientation="Horizontal" Spacing="8">
-                                <TextBlock x:Uid="ClientDiagnosticsTitle" VerticalAlignment="Center" Foreground="{ThemeResource TextPrimaryBrush}" FontSize="13" FontWeight="SemiBold" />
-                                <Button x:Name="DebugToggleButton" Click="DebugToggleButton_Click" />
+                                <FontIcon Glyph="&#xE713;" FontSize="14" VerticalAlignment="Center" />
+                                <TextBlock x:Name="SidebarSettingsText" x:Uid="SidebarSettings" VerticalAlignment="Center" />
                             </StackPanel>
-                            <TextBlock x:Uid="DiagnosticsHint" Foreground="{ThemeResource TextMutedBrush}" FontSize="12" TextWrapping="Wrap" />
-                            <TextBlock x:Name="DiagLogPathText" Foreground="{ThemeResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap" />
-                            <TextBlock x:Name="DiagDataDirText" Foreground="{ThemeResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap" />
-                            <TextBlock x:Name="DiagPipeText" Foreground="{ThemeResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap" />
-                            <Border Background="{ThemeResource WellBgBrush}" BorderBrush="{ThemeResource HairlineBrush}" BorderThickness="1" CornerRadius="8" Padding="2">
-                                <TextBox x:Name="DaemonInfoBox" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" FontFamily="Cascadia Mono, Consolas" FontSize="11" Background="Transparent" BorderThickness="0" Foreground="{ThemeResource TextPrimaryBrush}" MinHeight="180" />
+                        </Button>
+
+                        <Border Grid.Row="11" BorderBrush="{ThemeResource HairlineBrush}" BorderThickness="0,1,0,0" Padding="16,8">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Ellipse x:Name="SidebarStatusDot" Width="6" Height="6" Fill="{ThemeResource TextMutedBrush}" VerticalAlignment="Center" />
+                                <TextBlock x:Name="SidebarStatusText" Foreground="{ThemeResource TextMutedBrush}" FontSize="11" FontFamily="Cascadia Mono, Consolas" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                </Border>
+                <Border Grid.Column="1" Background="{ThemeResource HairlineBrush}" />
+
+                <Grid Grid.Column="2">
+                    <!-- Workbench page -->
+                    <Grid x:Name="WorkbenchPageRoot">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="1" />
+                            <ColumnDefinition Width="392" />
+                        </Grid.ColumnDefinitions>
+
+                        <Grid Grid.Column="0">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="40" />
+                                <RowDefinition Height="*" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+
+                            <Border Grid.Row="0" Background="{ThemeResource ChromeBgBrush}" BorderBrush="{ThemeResource HairlineBrush}" BorderThickness="0,0,0,1" Padding="16,0">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="ConversationHeaderText" Grid.Column="0" VerticalAlignment="Center" Foreground="{ThemeResource TextPrimaryBrush}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                        <Border x:Name="ThreadDriverChip" Visibility="Collapsed" Background="{ThemeResource WellBgBrush}" BorderBrush="{ThemeResource HairlineStrongBrush}" BorderThickness="1" CornerRadius="6" Padding="7,1">
+                                            <TextBlock x:Name="ThreadDriverChipText" Foreground="{ThemeResource TextSecondaryBrush}" FontSize="11" FontFamily="Cascadia Mono, Consolas" />
+                                        </Border>
+                                        <Border x:Name="ThreadBranchChip" Visibility="Collapsed" Background="{ThemeResource AccentSoftBrush}" CornerRadius="6" Padding="7,1">
+                                            <TextBlock x:Name="ThreadBranchChipText" Foreground="{ThemeResource AccentBrush}" FontSize="11" FontFamily="Cascadia Mono, Consolas" />
+                                        </Border>
+                                        <Border x:Name="ThreadPendingChip" Visibility="Collapsed" Background="{ThemeResource WarningSoftBrush}" CornerRadius="6" Padding="7,1">
+                                            <TextBlock x:Name="ThreadPendingChipText" Foreground="{ThemeResource WarningBrush}" FontSize="11" FontWeight="SemiBold" />
+                                        </Border>
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+
+                            <Grid Grid.Row="1">
+                                <ListView x:Name="TimelineList" SelectionMode="None" Padding="16,12" ScrollViewer.VerticalScrollBarVisibility="Auto">
+                                    <ListView.ItemTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Spacing="8" Margin="0,0,0,10">
+                                                <Border Visibility="{Binding UserVisibility}" HorizontalAlignment="Right" MaxWidth="560" Background="{ThemeResource AccentSoftBrush}" BorderBrush="{ThemeResource HairlineStrongBrush}" BorderThickness="1" CornerRadius="12" Padding="12,8">
+                                                    <TextBlock Text="{Binding Text}" Foreground="{ThemeResource TextPrimaryBrush}" FontSize="13" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+                                                </Border>
+                                                <Border Visibility="{Binding AssistantVisibility}" HorizontalAlignment="Left" MaxWidth="680" Background="{ThemeResource CardBgBrush}" BorderBrush="{ThemeResource HairlineStrongBrush}" BorderThickness="1" CornerRadius="12" Padding="12">
+                                                    <StackPanel Spacing="8">
+                                                        <Border Visibility="{Binding ThoughtVisibility}" Background="{ThemeResource WellBgBrush}" CornerRadius="8" Padding="10">
+                                                            <TextBlock Text="{Binding ThoughtHeader}" Foreground="{ThemeResource TextMutedBrush}" FontSize="12" TextWrapping="Wrap" />
+                                                        </Border>
+                                                        <TextBlock Text="{Binding AssistantText}" Foreground="{ThemeResource TextPrimaryBrush}" FontSize="13" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+                                                        <StackPanel Orientation="Horizontal" Spacing="6" Visibility="{Binding StreamingVisibility}">
+                                                            <Rectangle Width="6" Height="14" Fill="{ThemeResource AccentBrush}" VerticalAlignment="Center" />
+                                                            <TextBlock x:Name="LocGeneratingLabel" x:Uid="GeneratingLabel" FontSize="12" Foreground="{ThemeResource TextMutedBrush}" VerticalAlignment="Center" />
+                                                        </StackPanel>
+                                                    </StackPanel>
+                                                </Border>
+                                                <Border Visibility="{Binding ToolVisibility}" HorizontalAlignment="Left" Background="{ThemeResource CardBgBrush}" BorderBrush="{ThemeResource HairlineBrush}" BorderThickness="1" CornerRadius="8" Padding="12,8">
+                                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                                        <Ellipse Width="6" Height="6" Fill="{ThemeResource AccentBrush}" VerticalAlignment="Center" />
+                                                        <TextBlock Text="{Binding DisplayTitle}" Foreground="{ThemeResource TextSecondaryBrush}" FontSize="12" FontWeight="SemiBold" />
+                                                        <TextBlock Text="{Binding DisplayStatus}" Foreground="{ThemeResource TextMutedBrush}" FontSize="12" />
+                                                    </StackPanel>
+                                                </Border>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ListView.ItemTemplate>
+                                </ListView>
+                                <StackPanel x:Name="WorkbenchEmptyState" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8" Visibility="Collapsed">
+                                    <Image Width="64" Height="64" Source="ms-appx:///Assets/BrandMark.png" Stretch="Uniform" HorizontalAlignment="Center" />
+                                    <TextBlock x:Name="EmptyStateTitleText" x:Uid="EmptyStateTitle" HorizontalAlignment="Center" Foreground="{ThemeResource TextPrimaryBrush}" FontSize="16" FontWeight="SemiBold" />
+                                    <TextBlock x:Name="EmptyStateHintText" x:Uid="EmptyStateHint" HorizontalAlignment="Center" Foreground="{ThemeResource TextMutedBrush}" FontSize="12" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="340" />
+                                    <Button x:Name="EmptyNewThreadButton" x:Uid="EmptyNewThreadButton" Click="NewThreadButton_Click" HorizontalAlignment="Center" Margin="0,4,0,0" />
+                                </StackPanel>
+                            </Grid>
+
+                            <Border Grid.Row="2" Background="{ThemeResource CardBgBrush}" BorderBrush="{ThemeResource HairlineStrongBrush}" BorderThickness="1" CornerRadius="12" Margin="16,0,16,16" Padding="12">
+                                <StackPanel Spacing="8">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <Border x:Name="ComposerDriverChip" Background="{ThemeResource WellBgBrush}" BorderBrush="{ThemeResource HairlineStrongBrush}" BorderThickness="1" CornerRadius="6" Padding="7,1">
+                                            <TextBlock x:Name="ComposerDriverChipText" Foreground="{ThemeResource TextSecondaryBrush}" FontSize="11" FontFamily="Cascadia Mono, Consolas" />
+                                        </Border>
+                                        <Border x:Name="ComposerBranchChip" Background="{ThemeResource WellBgBrush}" BorderBrush="{ThemeResource HairlineStrongBrush}" BorderThickness="1" CornerRadius="6" Padding="7,1">
+                                            <TextBlock x:Name="ComposerBranchChipText" Foreground="{ThemeResource TextMutedBrush}" FontSize="11" FontFamily="Cascadia Mono, Consolas" />
+                                        </Border>
+                                    </StackPanel>
+                                    <TextBox x:Name="PromptBox" x:Uid="ComposerInput" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="52" MaxHeight="120" KeyDown="PromptBox_KeyDown" Background="{ThemeResource WellBgBrush}" BorderBrush="{ThemeResource HairlineBrush}" CornerRadius="8" />
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock x:Name="ComposerHintText" x:Uid="ComposerHint" Grid.Column="0" Foreground="{ThemeResource TextMutedBrush}" FontSize="11" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" Margin="8,0,0,0">
+                                            <Button x:Name="SendButton" x:Uid="SendButton" Click="SendButton_Click" Background="{ThemeResource AccentBrush}" Foreground="{ThemeResource OnAccentBrush}" />
+                                            <Button x:Name="StopButton" x:Uid="StopButton" Visibility="Collapsed" Click="StopButton_Click" />
+                                        </StackPanel>
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+
+                        <Border Grid.Column="1" Background="{ThemeResource HairlineBrush}" />
+
+                        <!-- Inspector -->
+                        <Border Grid.Column="2" Background="{ThemeResource WindowBgBrush}">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="40" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
+                                <Border Grid.Row="0" Background="{ThemeResource ChromeBgBrush}" BorderBrush="{ThemeResource HairlineBrush}" BorderThickness="0,0,0,1" Padding="8,0">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                                            <Button x:Name="DiffTabButton" x:Uid="DiffTabButton" Click="DiffTabButton_Click" Style="{StaticResource InspectorTabStyle}" />
+                                            <Button x:Name="SkillsTabButton" x:Uid="SkillsTabButton" Click="SkillsTabButton_Click" Style="{StaticResource InspectorTabStyle}" />
+                                            <Button x:Name="DiagnosticsTabButton" x:Uid="DiagnosticsTabButton" Click="DiagnosticsTabButton_Click" Style="{StaticResource InspectorTabStyle}" />
+                                        </StackPanel>
+                                        <Button Grid.Column="1" x:Name="RefreshInspectorButton" AutomationProperties.AutomationId="RefreshInspectorButton" Click="RefreshInspectorButton_Click" Style="{StaticResource IconButtonStyle}" Width="26" Height="26" VerticalAlignment="Center">
+                                            <FontIcon Glyph="&#xE72C;" FontSize="12" />
+                                        </Button>
+                                    </Grid>
+                                </Border>
+                                <Grid Grid.Row="1">
+                                    <StackPanel x:Name="DiffPanel" Spacing="8" Padding="12">
+                                        <TextBlock x:Name="DiffSummaryText" Foreground="{ThemeResource TextMutedBrush}" FontSize="12" />
+                                        <Border Background="{ThemeResource WellBgBrush}" BorderBrush="{ThemeResource HairlineBrush}" BorderThickness="1" CornerRadius="8" Padding="2">
+                                            <TextBox x:Name="DiffBox" x:Uid="DiffBoxControl" IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap" FontFamily="Cascadia Mono, Consolas" FontSize="12" Background="Transparent" BorderThickness="0" Foreground="{ThemeResource TextPrimaryBrush}" MinHeight="320" ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Auto" />
+                                        </Border>
+                                    </StackPanel>
+                                    <StackPanel x:Name="SkillsPanel" Visibility="Collapsed" Spacing="8" Padding="12">
+                                        <TextBlock x:Name="SkillWorkspaceText" Foreground="{ThemeResource TextMutedBrush}" FontSize="12" TextTrimming="CharacterEllipsis" />
+                                        <Border Background="{ThemeResource CardBgBrush}" BorderBrush="{ThemeResource HairlineBrush}" BorderThickness="1" CornerRadius="8" Padding="12">
+                                            <StackPanel Spacing="6">
+                                                <TextBlock x:Name="LocSkillPinningTitle" x:Uid="SkillPinningTitle" Foreground="{ThemeResource TextPrimaryBrush}" FontSize="13" FontWeight="SemiBold" />
+                                                <TextBlock x:Name="SkillStateText" Foreground="{ThemeResource TextPrimaryBrush}" FontSize="12" />
+                                                <TextBlock x:Name="SkillDetailText" Foreground="{ThemeResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" />
+                                                <TextBlock x:Name="SkillLockPathText" Foreground="{ThemeResource TextMutedBrush}" FontSize="11" TextWrapping="Wrap" />
+                                                <TextBlock x:Name="SkillMessageText" Foreground="{ThemeResource WarningBrush}" FontSize="12" TextWrapping="Wrap" />
+                                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                                    <Button x:Name="LockSkillsButton" x:Uid="LockSkillsButton" Click="LockSkillsButton_Click" />
+                                                    <Button x:Name="VerifySkillsButton" x:Uid="VerifySkillsButton" Click="VerifySkillsButton_Click" />
+                                                    <Button x:Name="RefreshSkillsButton" x:Uid="RefreshSkillsButton" Click="RefreshSkillsButton_Click" Background="Transparent" BorderThickness="0" />
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </Border>
+                                        <TextBlock x:Name="LocDriftedFilesLabel" x:Uid="DriftedFilesLabel" Foreground="{ThemeResource TextMutedBrush}" FontSize="11" FontWeight="SemiBold" />
+                                        <ListView x:Name="DriftList" MaxHeight="120" SelectionMode="None">
+                                            <ListView.ItemTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock Text="{Binding}" Foreground="{ThemeResource WarningBrush}" FontSize="12" FontFamily="Cascadia Mono, Consolas" />
+                                                </DataTemplate>
+                                            </ListView.ItemTemplate>
+                                        </ListView>
+                                    </StackPanel>
+                                    <StackPanel x:Name="DiagnosticsPanel" Visibility="Collapsed" Spacing="8" Padding="12">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <TextBlock x:Name="LocClientDiagnosticsTitle" x:Uid="ClientDiagnosticsTitle" VerticalAlignment="Center" Foreground="{ThemeResource TextPrimaryBrush}" FontSize="13" FontWeight="SemiBold" />
+                                            <Button x:Name="DebugToggleButton" Click="DebugToggleButton_Click" />
+                                        </StackPanel>
+                                        <TextBlock x:Name="LocDiagnosticsHint" x:Uid="DiagnosticsHint" Foreground="{ThemeResource TextMutedBrush}" FontSize="12" TextWrapping="Wrap" />
+                                        <TextBlock x:Name="DiagLogPathText" Foreground="{ThemeResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap" />
+                                        <TextBlock x:Name="DiagDataDirText" Foreground="{ThemeResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap" />
+                                        <TextBlock x:Name="DiagPipeText" Foreground="{ThemeResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap" />
+                                        <Border Background="{ThemeResource WellBgBrush}" BorderBrush="{ThemeResource HairlineBrush}" BorderThickness="1" CornerRadius="8" Padding="2">
+                                            <TextBox x:Name="DaemonInfoBox" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" FontFamily="Cascadia Mono, Consolas" FontSize="11" Background="Transparent" BorderThickness="0" Foreground="{ThemeResource TextPrimaryBrush}" MinHeight="180" />
+                                        </Border>
+                                    </StackPanel>
+                                </Grid>
+                            </Grid>
+                        </Border>
+                    </Grid>
+
+                    <!-- Approvals page -->
+                    <Grid x:Name="ApprovalsPageRoot" Visibility="Collapsed">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="48" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+                        <Border Grid.Row="0" Background="{ThemeResource ChromeBgBrush}" BorderBrush="{ThemeResource HairlineBrush}" BorderThickness="0,0,0,1" Padding="20,0,12,0">
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="LocApprovalInboxTitle" Grid.Column="0" x:Uid="ApprovalInboxTitle" VerticalAlignment="Center" Foreground="{ThemeResource TextPrimaryBrush}" FontSize="16" FontWeight="SemiBold" />
+                                <Border Grid.Column="1" VerticalAlignment="Center" Background="{ThemeResource WarningSoftBrush}" BorderBrush="{ThemeResource WarningBrush}" BorderThickness="1" CornerRadius="6" Padding="7,2">
+                                    <TextBlock x:Name="LocFailClosedPolicyChip" x:Uid="FailClosedPolicyChip" Foreground="{ThemeResource WarningBrush}" FontSize="10" FontWeight="SemiBold" />
+                                </Border>
+                                <Button Grid.Column="3" x:Name="ApprovalFilterAllButton" AutomationProperties.AutomationId="ApprovalFilterAllButton" Click="ApprovalFilterAllButton_Click" Style="{StaticResource PillButtonStyle}" />
+                                <Button Grid.Column="4" x:Name="ApprovalFilterLocalButton" AutomationProperties.AutomationId="ApprovalFilterLocalButton" Click="ApprovalFilterLocalButton_Click" Style="{StaticResource PillButtonStyle}" />
+                                <Button Grid.Column="5" x:Name="ApprovalFilterRemoteButton" AutomationProperties.AutomationId="ApprovalFilterRemoteButton" Click="ApprovalFilterRemoteButton_Click" Style="{StaticResource PillButtonStyle}" />
+                                <Button Grid.Column="6" x:Name="RefreshApprovalsButton" AutomationProperties.AutomationId="RefreshApprovalsButton" Click="RefreshApprovalsButton_Click" Style="{StaticResource IconButtonStyle}" Width="26" Height="26" VerticalAlignment="Center">
+                                    <FontIcon Glyph="&#xE72C;" FontSize="12" />
+                                </Button>
+                            </Grid>
+                        </Border>
+                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                            <StackPanel Padding="20,16,20,20" Spacing="16">
+                                <StackPanel x:Name="ApprovalsEmptyState" HorizontalAlignment="Center" Margin="0,40,0,0" Spacing="8" Visibility="Collapsed">
+                                    <Border Width="48" Height="48" CornerRadius="12" Background="{ThemeResource CardBgBrush}" BorderBrush="{ThemeResource HairlineStrongBrush}" BorderThickness="1" HorizontalAlignment="Center">
+                                        <FontIcon Glyph="&#xE83D;" FontSize="20" Foreground="{ThemeResource TextMutedBrush}" />
+                                    </Border>
+                                    <TextBlock x:Name="ApprovalsEmptyTitleText" HorizontalAlignment="Center" Foreground="{ThemeResource TextPrimaryBrush}" FontSize="15" FontWeight="SemiBold" />
+                                    <TextBlock x:Name="ApprovalsEmptyHintText" HorizontalAlignment="Center" Foreground="{ThemeResource TextMutedBrush}" FontSize="12" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="400" />
+                                </StackPanel>
+                                <StackPanel x:Name="ApprovalsContentPanel" Spacing="16">
+                                    <ItemsControl x:Name="ApprovalHighItems" ItemTemplate="{StaticResource ApprovalCardTemplate}" />
+                                    <Grid x:Name="ApprovalColumnsGrid" ColumnSpacing="16">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <ItemsControl x:Name="ApprovalsItems" Grid.Column="0" ItemTemplate="{StaticResource ApprovalCardTemplate}" />
+                                        <ItemsControl x:Name="ApprovalRightItems" Grid.Column="1" ItemTemplate="{StaticResource ApprovalCardTemplate}" />
+                                    </Grid>
+                                    <Border Background="{ThemeResource CardBgBrush}" BorderBrush="{ThemeResource HairlineStrongBrush}" BorderThickness="1" CornerRadius="12" Padding="14">
+                                        <StackPanel Spacing="12">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock x:Name="LocTraceOrchestrationTitle" Grid.Column="0" x:Uid="TraceOrchestrationTitle" Foreground="{ThemeResource TextPrimaryBrush}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                                <Border Grid.Column="1" Margin="8,0,0,0" Background="{ThemeResource WellBgBrush}" BorderBrush="{ThemeResource HairlineStrongBrush}" BorderThickness="1" CornerRadius="6" Padding="7,2" VerticalAlignment="Center">
+                                                    <TextBlock x:Name="LocW3cTraceChip" x:Uid="W3cTraceChip" Foreground="{ThemeResource TextMutedBrush}" FontSize="10" FontFamily="Cascadia Mono, Consolas" />
+                                                </Border>
+                                                <TextBlock Grid.Column="3" x:Name="DagTraceIdText" Foreground="{ThemeResource TextMutedBrush}" FontSize="11" FontFamily="Cascadia Mono, Consolas" MaxWidth="300" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                            </Grid>
+                                            <Grid ColumnSpacing="8">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <Border Grid.Column="0" Width="196" Background="{ThemeResource WellBgBrush}" BorderBrush="{ThemeResource HairlineStrongBrush}" BorderThickness="1" CornerRadius="8" Padding="11">
+                                                    <StackPanel Spacing="4">
+                                                        <TextBlock x:Name="LocDagRootPromptLabel" x:Uid="DagRootPromptLabel" Foreground="{ThemeResource TextMutedBrush}" FontSize="10" FontWeight="SemiBold" FontFamily="Cascadia Mono, Consolas" />
+                                                        <TextBlock x:Name="LocDagRootPromptTitle" x:Uid="DagRootPromptTitle" Foreground="{ThemeResource TextPrimaryBrush}" FontSize="12" FontWeight="SemiBold" />
+                                                        <TextBlock x:Name="DagWorkspaceText" Foreground="{ThemeResource TextMutedBrush}" FontSize="10" FontFamily="Cascadia Mono, Consolas" TextTrimming="CharacterEllipsis" />
+                                                    </StackPanel>
+                                                </Border>
+                                                <FontIcon Grid.Column="1" Glyph="&#xE72A;" FontSize="14" Foreground="{ThemeResource TextMutedBrush}" VerticalAlignment="Center" />
+                                                <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                                    <ItemsControl x:Name="DagApprovalItems" ItemTemplate="{StaticResource DagNodeTemplate}" />
+                                                    <TextBlock x:Name="DagMoreText" Visibility="Collapsed" Foreground="{ThemeResource TextMutedBrush}" FontSize="10" FontFamily="Cascadia Mono, Consolas" />
+                                                </StackPanel>
+                                                <FontIcon Grid.Column="3" Glyph="&#xE72A;" FontSize="14" Foreground="{ThemeResource TextMutedBrush}" VerticalAlignment="Center" />
+                                                <Border Grid.Column="4" Width="206" Background="{ThemeResource SuccessSoftBrush}" BorderBrush="{ThemeResource SuccessBrush}" BorderThickness="1" CornerRadius="8" Padding="11">
+                                                    <StackPanel Spacing="4">
+                                                        <TextBlock x:Name="LocDagSandboxTitle" x:Uid="DagSandboxTitle" Foreground="{ThemeResource TextPrimaryBrush}" FontSize="12" FontWeight="SemiBold" />
+                                                        <TextBlock x:Name="LocDagSandboxGate" x:Uid="DagSandboxGate" Foreground="{ThemeResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap" />
+                                                        <Border Background="{ThemeResource CardBgBrush}" BorderBrush="{ThemeResource SuccessBrush}" BorderThickness="1" CornerRadius="6" Padding="6,2" HorizontalAlignment="Left">
+                                                            <TextBlock x:Name="LocDagSandboxChip" x:Uid="DagSandboxChip" Foreground="{ThemeResource SuccessBrush}" FontSize="10" FontWeight="SemiBold" />
+                                                        </Border>
+                                                    </StackPanel>
+                                                </Border>
+                                            </Grid>
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Grid>
+
+                    <!-- Worktrees page -->
+                    <Grid x:Name="WorktreesPageRoot" Visibility="Collapsed">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="48" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+                        <Border Grid.Row="0" Background="{ThemeResource ChromeBgBrush}" BorderBrush="{ThemeResource HairlineBrush}" BorderThickness="0,0,0,1" Padding="20,0,12,0">
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="LocWorktreesTitle" Grid.Column="0" x:Uid="WorktreesTitle" VerticalAlignment="Center" Foreground="{ThemeResource TextPrimaryBrush}" FontSize="16" FontWeight="SemiBold" />
+                                <Border Grid.Column="1" x:Name="WorktreeBranchChip" Visibility="Collapsed" VerticalAlignment="Center" Background="{ThemeResource WellBgBrush}" BorderBrush="{ThemeResource HairlineStrongBrush}" BorderThickness="1" CornerRadius="6" Padding="7,2">
+                                    <TextBlock x:Name="WorktreeBranchChipText" Foreground="{ThemeResource TextSecondaryBrush}" FontSize="11" FontFamily="Cascadia Mono, Consolas" />
+                                </Border>
+                                <TextBlock Grid.Column="3" x:Name="WorktreeRepoPathText" Foreground="{ThemeResource TextMutedBrush}" FontSize="11" FontFamily="Cascadia Mono, Consolas" MaxWidth="320" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                <Button Grid.Column="4" x:Name="RefreshWorktreesButton" AutomationProperties.AutomationId="RefreshWorktreesButton" Click="RefreshWorktreesButton_Click" Style="{StaticResource IconButtonStyle}" Width="26" Height="26" VerticalAlignment="Center">
+                                    <FontIcon Glyph="&#xE72C;" FontSize="12" />
+                                </Button>
+                            </Grid>
+                        </Border>
+                        <Border Grid.Row="1" x:Name="WorktreeErrorBanner" Visibility="Collapsed" Background="{ThemeResource DangerSoftBrush}" BorderBrush="{ThemeResource HairlineBrush}" BorderThickness="0,0,0,1" Padding="20,6,12,6">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="WorktreeErrorText" Grid.Column="0" Foreground="{ThemeResource DangerBrush}" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                <Button Grid.Column="1" AutomationProperties.AutomationId="DismissWorktreeErrorButton" Click="DismissWorktreeError_Click" Background="Transparent" BorderThickness="0" Padding="6,2">
+                                    <FontIcon Glyph="&#xE711;" FontSize="11" Foreground="{ThemeResource DangerBrush}" />
+                                </Button>
+                            </Grid>
+                        </Border>
+                        <Border Grid.Row="2" x:Name="WorktreeNoticeBanner" Visibility="Collapsed" Background="{ThemeResource SuccessSoftBrush}" BorderBrush="{ThemeResource HairlineBrush}" BorderThickness="0,0,0,1" Padding="20,6,12,6">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="WorktreeNoticeText" Grid.Column="0" Foreground="{ThemeResource SuccessBrush}" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                <Button Grid.Column="1" AutomationProperties.AutomationId="DismissWorktreeNoticeButton" Click="DismissWorktreeNotice_Click" Background="Transparent" BorderThickness="0" Padding="6,2">
+                                    <FontIcon Glyph="&#xE711;" FontSize="11" Foreground="{ThemeResource SuccessBrush}" />
+                                </Button>
+                            </Grid>
+                        </Border>
+                        <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto">
+                            <StackPanel Padding="20,16,20,20" Spacing="12">
+                                <StackPanel x:Name="WorktreesEmptyState" HorizontalAlignment="Center" Margin="0,40,0,0" Spacing="8" Visibility="Collapsed">
+                                    <Border Width="48" Height="48" CornerRadius="12" Background="{ThemeResource CardBgBrush}" BorderBrush="{ThemeResource HairlineStrongBrush}" BorderThickness="1" HorizontalAlignment="Center">
+                                        <FontIcon Glyph="&#xE8AB;" FontSize="20" Foreground="{ThemeResource TextMutedBrush}" />
+                                    </Border>
+                                    <TextBlock x:Name="WorktreesEmptyTitleText" HorizontalAlignment="Center" Foreground="{ThemeResource TextPrimaryBrush}" FontSize="15" FontWeight="SemiBold" />
+                                    <TextBlock x:Name="WorktreesEmptyHintText" HorizontalAlignment="Center" Foreground="{ThemeResource TextMutedBrush}" FontSize="12" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="440" />
+                                </StackPanel>
+                                <ItemsControl x:Name="WorktreesItems" ItemTemplate="{StaticResource WorktreeCardTemplate}" />
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Grid>
+                </Grid>
+            </Grid>
+
+            <!-- Settings shell: dedicated settings sidebar + content -->
+            <Grid x:Name="SettingsShell" Visibility="Collapsed">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="256" />
+                    <ColumnDefinition Width="1" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Border Grid.Column="0" Background="{ThemeResource SidebarTintBrush}">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <StackPanel Grid.Row="0" Margin="20,16,16,10" Spacing="2">
+                            <TextBlock x:Name="SettingsSidebarTitleText" x:Uid="SettingsSidebarTitle" Foreground="{ThemeResource TextPrimaryBrush}" FontSize="15" FontWeight="SemiBold" />
+                            <TextBlock x:Name="SettingsSidebarVersionText" Foreground="{ThemeResource TextMutedBrush}" FontSize="11" FontFamily="Cascadia Mono, Consolas" />
+                        </StackPanel>
+                        <StackPanel Grid.Row="1" Margin="8,4,8,4" Spacing="2">
+                            <Button x:Name="SettingsNavGeneralButton" AutomationProperties.AutomationId="SettingsNavGeneralButton" Click="SettingsNavGeneralButton_Click" Style="{StaticResource SidebarButtonStyle}">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <FontIcon Glyph="&#xE713;" FontSize="14" VerticalAlignment="Center" />
+                                    <TextBlock x:Name="SettingsNavGeneralText" x:Uid="SettingsNavGeneral" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="SettingsNavAppearanceButton" AutomationProperties.AutomationId="SettingsNavAppearanceButton" Click="SettingsNavAppearanceButton_Click" Style="{StaticResource SidebarButtonStyle}">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <FontIcon Glyph="&#xE706;" FontSize="14" VerticalAlignment="Center" />
+                                    <TextBlock x:Name="SettingsNavAppearanceText" x:Uid="SettingsNavAppearance" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="SettingsNavDriversButton" AutomationProperties.AutomationId="SettingsNavDriversButton" Click="SettingsNavDriversButton_Click" Style="{StaticResource SidebarButtonStyle}">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <FontIcon Glyph="&#xE756;" FontSize="14" VerticalAlignment="Center" />
+                                    <TextBlock x:Name="SettingsNavDriversText" x:Uid="SettingsNavDrivers" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="SettingsNavOutboundButton" AutomationProperties.AutomationId="SettingsNavOutboundButton" Click="SettingsNavOutboundButton_Click" Style="{StaticResource SidebarButtonStyle}">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <FontIcon Glyph="&#xE774;" FontSize="14" VerticalAlignment="Center" />
+                                    <TextBlock x:Name="SettingsNavOutboundText" x:Uid="SettingsNavOutbound" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="SettingsNavSshButton" AutomationProperties.AutomationId="SettingsNavSshButton" Click="SettingsNavSshButton_Click" Style="{StaticResource SidebarButtonStyle}">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <FontIcon Glyph="&#xE83D;" FontSize="14" VerticalAlignment="Center" />
+                                    <TextBlock x:Name="SettingsNavSshText" x:Uid="SettingsNavSsh" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="SettingsNavDiagnosticsButton" AutomationProperties.AutomationId="SettingsNavDiagnosticsButton" Click="SettingsNavDiagnosticsButton_Click" Style="{StaticResource SidebarButtonStyle}">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <FontIcon Glyph="&#xE9D9;" FontSize="14" VerticalAlignment="Center" />
+                                    <TextBlock x:Name="SettingsNavDiagnosticsText" x:Uid="SettingsNavDiagnostics" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                            <TextBlock x:Name="SettingsNoMatchText" x:Uid="SettingsNoMatchText" Visibility="Collapsed" Margin="12,6,12,0" Foreground="{ThemeResource TextMutedBrush}" FontSize="12" />
+                        </StackPanel>
+                        <Border Grid.Row="2" Height="1" Background="{ThemeResource HairlineBrush}" />
+                        <Border Grid.Row="3" Padding="16,8">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Ellipse x:Name="SettingsStatusDot" Width="6" Height="6" Fill="{ThemeResource TextMutedBrush}" VerticalAlignment="Center" />
+                                <TextBlock x:Name="SettingsStatusText" Foreground="{ThemeResource TextMutedBrush}" FontSize="11" FontFamily="Cascadia Mono, Consolas" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                </Border>
+                <Border Grid.Column="1" Background="{ThemeResource HairlineBrush}" />
+                <ScrollViewer x:Name="SettingsScroll" Grid.Column="2" VerticalScrollBarVisibility="Auto">
+                    <Grid Padding="24,20,24,28">
+                        <!-- General -->
+                        <StackPanel x:Name="SettingsPanelGeneral" Spacing="14">
+                            <TextBlock x:Name="SettingsGeneralTitle" x:Uid="SettingsNavGeneral" Foreground="{ThemeResource TextPrimaryBrush}" FontSize="24" FontWeight="SemiBold" />
+                            <TextBlock x:Name="LocGeneralSubtitle" x:Uid="GeneralSubtitle" Foreground="{ThemeResource TextMutedBrush}" FontSize="12" TextWrapping="Wrap" />
+                            <Border Background="{ThemeResource CardBgBrush}" BorderBrush="{ThemeResource HairlineStrongBrush}" BorderThickness="1" CornerRadius="12" Padding="16">
+                                <StackPanel Spacing="10">
+                                    <TextBlock x:Name="LocLanguageLabel" x:Uid="LanguageLabel" Foreground="{ThemeResource TextPrimaryBrush}" FontSize="13" FontWeight="SemiBold" />
+                                    <TextBlock x:Name="LocLanguageHint" x:Uid="LanguageHint" Foreground="{ThemeResource TextMutedBrush}" FontSize="12" TextWrapping="Wrap" />
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <Button x:Name="SettingsEnglishButton" x:Uid="SettingsEnglishButton" Click="SettingsEnglishButton_Click" />
+                                        <Button x:Name="SettingsChineseButton" x:Uid="SettingsChineseButton" Click="SettingsChineseButton_Click" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                            <Border Background="{ThemeResource CardBgBrush}" BorderBrush="{ThemeResource HairlineStrongBrush}" BorderThickness="1" CornerRadius="12" Padding="16">
+                                <StackPanel Spacing="10">
+                                    <TextBlock x:Name="LocWorkspaceLabel" x:Uid="WorkspaceLabel" Foreground="{ThemeResource TextPrimaryBrush}" FontSize="13" FontWeight="SemiBold" />
+                                    <TextBlock x:Name="SettingsActiveWorkspaceText" Foreground="{ThemeResource TextMutedBrush}" FontSize="12" FontFamily="Cascadia Mono, Consolas" TextTrimming="CharacterEllipsis" />
+                                    <Grid ColumnSpacing="8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox x:Name="SettingsWorkspacePathBox" x:Uid="WorkspacePathBox" Grid.Column="0" />
+                                        <Button x:Name="SettingsAddWorkspaceButton" x:Uid="AddWorkspaceButton" Grid.Column="1" Click="SettingsAddWorkspaceButton_Click" />
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+                            <Border Background="{ThemeResource CardBgBrush}" BorderBrush="{ThemeResource HairlineStrongBrush}" BorderThickness="1" CornerRadius="12" Padding="16">
+                                <StackPanel Spacing="8">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock x:Name="LocLocalDaemonLabel" x:Uid="LocalDaemonLabel" Foreground="{ThemeResource TextPrimaryBrush}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                        <Border Grid.Column="1" x:Name="SettingsDaemonStatusChip" Background="{ThemeResource SuccessSoftBrush}" CornerRadius="6" Padding="7,2">
+                                            <TextBlock x:Name="SettingsDaemonStatusChipText" Foreground="{ThemeResource SuccessBrush}" FontSize="10" FontWeight="SemiBold" />
+                                        </Border>
+                                    </Grid>
+                                    <TextBlock x:Name="SettingsDaemonVersionText" Foreground="{ThemeResource TextSecondaryBrush}" FontSize="12" FontFamily="Cascadia Mono, Consolas" />
+                                    <TextBlock x:Name="SettingsDaemonPipeText" Foreground="{ThemeResource TextMutedBrush}" FontSize="11" FontFamily="Cascadia Mono, Consolas" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock x:Name="LocSettingsDaemonZeroTcpNote" x:Uid="SettingsDaemonZeroTcpNote" Foreground="{ThemeResource TextMutedBrush}" FontSize="12" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+
+                        <!-- Appearance -->
+                        <StackPanel x:Name="SettingsPanelAppearance" Visibility="Collapsed" Spacing="14">
+                            <TextBlock x:Name="SettingsAppearanceTitle" x:Uid="SettingsNavAppearance" Foreground="{ThemeResource TextPrimaryBrush}" FontSize="24" FontWeight="SemiBold" />
+                            <TextBlock x:Name="LocAppearanceSubtitle" x:Uid="AppearanceSubtitle" Foreground="{ThemeResource TextMutedBrush}" FontSize="12" TextWrapping="Wrap" />
+                            <Grid ColumnSpacing="16">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Button x:Name="SettingsLightCard" AutomationProperties.AutomationId="SettingsLightCard" Grid.Column="0" Click="SettingsLightCard_Click" Style="{StaticResource CardSelectButtonStyle}">
+                                    <StackPanel Spacing="10">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock x:Name="SettingsLightTitle" x:Uid="SettingsLightTitle" Foreground="{ThemeResource TextPrimaryBrush}" FontSize="13" FontWeight="SemiBold" />
+                                            <FontIcon x:Name="SettingsLightCheck" Grid.Column="1" Glyph="&#xE73E;" FontSize="13" Foreground="{ThemeResource AccentBrush}" Visibility="Collapsed" />
+                                        </Grid>
+                                        <Border Height="64" CornerRadius="8" Background="#F8FAFC" BorderBrush="#160F172A" BorderThickness="1" Padding="6">
+                                            <Grid ColumnSpacing="5">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="26" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <Border Grid.Column="0" Background="#F1F5F9" CornerRadius="4" />
+                                                <Grid Grid.Column="1" RowSpacing="5">
+                                                    <Grid.RowDefinitions>
+                                                        <RowDefinition Height="*" />
+                                                        <RowDefinition Height="*" />
+                                                    </Grid.RowDefinitions>
+                                                    <Border Grid.Row="0" Background="#FFFFFF" BorderBrush="#240F172A" BorderThickness="1" CornerRadius="4" />
+                                                    <Border Grid.Row="1" Background="#4F46E5" CornerRadius="4" HorizontalAlignment="Left" Width="40" />
+                                                </Grid>
+                                            </Grid>
+                                        </Border>
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <Border Width="26" Height="16" CornerRadius="4" Background="#F8FAFC" BorderBrush="#160F172A" BorderThickness="1" />
+                                            <Border Width="26" Height="16" CornerRadius="4" Background="#FFFFFF" BorderBrush="#240F172A" BorderThickness="1" />
+                                            <Border Width="26" Height="16" CornerRadius="4" Background="#F3F6FB" BorderBrush="#160F172A" BorderThickness="1" />
+                                            <Border Width="26" Height="16" CornerRadius="4" Background="#4F46E5" />
+                                        </StackPanel>
+                                        <TextBlock x:Name="LocSettingsLightSubtitle" x:Uid="SettingsLightSubtitle" Foreground="{ThemeResource TextMutedBrush}" FontSize="11" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </Button>
+                                <Button x:Name="SettingsDarkCard" AutomationProperties.AutomationId="SettingsDarkCard" Grid.Column="1" Click="SettingsDarkCard_Click" Style="{StaticResource CardSelectButtonStyle}">
+                                    <StackPanel Spacing="10">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock x:Name="SettingsDarkTitle" x:Uid="SettingsDarkTitle" Foreground="{ThemeResource TextPrimaryBrush}" FontSize="13" FontWeight="SemiBold" />
+                                            <FontIcon x:Name="SettingsDarkCheck" Grid.Column="1" Glyph="&#xE73E;" FontSize="13" Foreground="{ThemeResource AccentBrush}" Visibility="Collapsed" />
+                                        </Grid>
+                                        <Border Height="64" CornerRadius="8" Background="#0B1222" BorderBrush="#24FFFFFF" BorderThickness="1" Padding="6">
+                                            <Grid ColumnSpacing="5">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="26" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <Border Grid.Column="0" Background="#0F172A" CornerRadius="4" />
+                                                <Grid Grid.Column="1" RowSpacing="5">
+                                                    <Grid.RowDefinitions>
+                                                        <RowDefinition Height="*" />
+                                                        <RowDefinition Height="*" />
+                                                    </Grid.RowDefinitions>
+                                                    <Border Grid.Row="0" Background="#131C31" BorderBrush="#24FFFFFF" BorderThickness="1" CornerRadius="4" />
+                                                    <Border Grid.Row="1" Background="#6366F1" CornerRadius="4" HorizontalAlignment="Left" Width="40" />
+                                                </Grid>
+                                            </Grid>
+                                        </Border>
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <Border Width="26" Height="16" CornerRadius="4" Background="#0B1222" BorderBrush="#24FFFFFF" BorderThickness="1" />
+                                            <Border Width="26" Height="16" CornerRadius="4" Background="#131C31" BorderBrush="#24FFFFFF" BorderThickness="1" />
+                                            <Border Width="26" Height="16" CornerRadius="4" Background="#070D1A" BorderBrush="#24FFFFFF" BorderThickness="1" />
+                                            <Border Width="26" Height="16" CornerRadius="4" Background="#6366F1" />
+                                        </StackPanel>
+                                        <TextBlock x:Name="LocSettingsDarkSubtitle" x:Uid="SettingsDarkSubtitle" Foreground="{ThemeResource TextMutedBrush}" FontSize="11" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </Button>
+                            </Grid>
+                        </StackPanel>
+
+                        <!-- CLI Drivers -->
+                        <StackPanel x:Name="SettingsPanelDrivers" Visibility="Collapsed" Spacing="14">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Spacing="4">
+                                    <TextBlock x:Name="SettingsDriversTitle" x:Uid="DriversTitle" Foreground="{ThemeResource TextPrimaryBrush}" FontSize="24" FontWeight="SemiBold" />
+                                    <TextBlock x:Name="LocDriversSubtitle" x:Uid="DriversSubtitle" Foreground="{ThemeResource TextMutedBrush}" FontSize="12" TextWrapping="Wrap" />
+                                </StackPanel>
+                                <Border Grid.Column="1" VerticalAlignment="Center" Background="{ThemeResource SuccessSoftBrush}" BorderBrush="{ThemeResource SuccessBrush}" BorderThickness="1" CornerRadius="6" Padding="7,2">
+                                    <TextBlock x:Name="LocLocalFirstSandboxActive" x:Uid="LocalFirstSandboxActive" Foreground="{ThemeResource SuccessBrush}" FontSize="10" FontWeight="SemiBold" />
+                                </Border>
+                                <Button Grid.Column="2" x:Name="RunDoctorButton" x:Uid="RunDoctorButton" Click="RefreshDriversButton_Click" VerticalAlignment="Center" Margin="8,0,0,0" />
+                            </Grid>
+                            <Border Background="{ThemeResource CardBgBrush}" BorderBrush="{ThemeResource HairlineStrongBrush}" BorderThickness="1" CornerRadius="12" Padding="0">
+                                <StackPanel>
+                                    <StackPanel Margin="14,12,14,8" Spacing="2">
+                                        <TextBlock x:Name="LocDriversTableTitle" x:Uid="DriversTableTitle" Foreground="{ThemeResource TextPrimaryBrush}" FontSize="13" FontWeight="SemiBold" />
+                                        <TextBlock x:Name="LocDriversTableSubtitle" x:Uid="DriversTableSubtitle" Foreground="{ThemeResource TextMutedBrush}" FontSize="11" TextWrapping="Wrap" />
+                                        <TextBlock x:Name="DriversCheckedText" Foreground="{ThemeResource TextMutedBrush}" FontSize="11" FontFamily="Cascadia Mono, Consolas" />
+                                    </StackPanel>
+                                    <Grid Padding="14,6" ColumnSpacing="8" Background="{ThemeResource WellBgBrush}">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="130" />
+                                            <ColumnDefinition Width="140" />
+                                            <ColumnDefinition Width="96" />
+                                            <ColumnDefinition Width="76" />
+                                            <ColumnDefinition Width="150" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock x:Name="LocDriverColumnHeader" x:Uid="DriverColumnHeader" Foreground="{ThemeResource TextMutedBrush}" FontSize="10" FontWeight="SemiBold" />
+                                        <TextBlock x:Name="LocAdapterColumnHeader" Grid.Column="1" x:Uid="AdapterColumnHeader" Foreground="{ThemeResource TextMutedBrush}" FontSize="10" FontWeight="SemiBold" />
+                                        <TextBlock x:Name="LocStatusColumnHeader" Grid.Column="2" x:Uid="StatusColumnHeader" Foreground="{ThemeResource TextMutedBrush}" FontSize="10" FontWeight="SemiBold" />
+                                        <TextBlock x:Name="LocProtocolColumnHeader" Grid.Column="3" x:Uid="ProtocolColumnHeader" Foreground="{ThemeResource TextMutedBrush}" FontSize="10" FontWeight="SemiBold" />
+                                        <TextBlock x:Name="LocPolicyColumnHeader" Grid.Column="4" x:Uid="PolicyColumnHeader" Foreground="{ThemeResource TextMutedBrush}" FontSize="10" FontWeight="SemiBold" />
+                                        <TextBlock x:Name="LocDetailColumnHeader" Grid.Column="5" x:Uid="DetailColumnHeader" Foreground="{ThemeResource TextMutedBrush}" FontSize="10" FontWeight="SemiBold" />
+                                    </Grid>
+                                    <ItemsControl x:Name="DriversItems" ItemTemplate="{StaticResource DriverRowTemplate}" />
+                                    <TextBlock x:Name="DriversEmptyText" Visibility="Collapsed" Margin="14,12" Foreground="{ThemeResource TextMutedBrush}" FontSize="12" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Border>
+                            <Border Background="{ThemeResource CardBgBrush}" BorderBrush="{ThemeResource HairlineStrongBrush}" BorderThickness="1" CornerRadius="12" Padding="16">
+                                <StackPanel Spacing="6">
+                                    <TextBlock x:Name="LocCustomAcpProfilesTitle" x:Uid="CustomAcpProfilesTitle" Foreground="{ThemeResource TextPrimaryBrush}" FontSize="13" FontWeight="SemiBold" />
+                                    <TextBlock x:Name="LocCustomAcpProfilesHint" x:Uid="CustomAcpProfilesHint" Foreground="{ThemeResource TextMutedBrush}" FontSize="12" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+
+                        <!-- Outbound MCP -->
+                        <StackPanel x:Name="SettingsPanelOutbound" Visibility="Collapsed" Spacing="14">
+                            <TextBlock x:Name="SettingsOutboundTitle" x:Uid="OutboundTitle" Foreground="{ThemeResource TextPrimaryBrush}" FontSize="24" FontWeight="SemiBold" />
+                            <TextBlock x:Name="LocOutboundSubtitle" x:Uid="OutboundSubtitle" Foreground="{ThemeResource TextMutedBrush}" FontSize="12" TextWrapping="Wrap" />
+                            <Border Background="{ThemeResource CardBgBrush}" BorderBrush="{ThemeResource HairlineStrongBrush}" BorderThickness="1" CornerRadius="12" Padding="16">
+                                <StackPanel Spacing="10">
+                                    <TextBlock x:Name="LocOutboundCapabilitiesTitle" x:Uid="OutboundCapabilitiesTitle" Foreground="{ThemeResource TextPrimaryBrush}" FontSize="13" FontWeight="SemiBold" />
+                                    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                                        <ItemsControl x:Name="CapabilitiesItems" ItemTemplate="{StaticResource CapabilityChipTemplate}">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <StackPanel Orientation="Horizontal" />
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                        </ItemsControl>
+                                    </ScrollViewer>
+                                    <TextBlock x:Name="CapabilitiesEmptyText" Visibility="Collapsed" Foreground="{ThemeResource TextMutedBrush}" FontSize="12" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Border>
+                            <Border Background="{ThemeResource CardBgBrush}" BorderBrush="{ThemeResource HairlineStrongBrush}" BorderThickness="1" CornerRadius="12" Padding="16">
+                                <StackPanel Spacing="6">
+                                    <TextBlock x:Name="LocLocalStdioBridgeTitle" x:Uid="LocalStdioBridgeTitle" Foreground="{ThemeResource TextPrimaryBrush}" FontSize="13" FontWeight="SemiBold" />
+                                    <TextBlock x:Name="LocLocalStdioBridgeHint" x:Uid="LocalStdioBridgeHint" Foreground="{ThemeResource TextMutedBrush}" FontSize="12" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+
+                        <!-- SSH Remote Leases -->
+                        <StackPanel x:Name="SettingsPanelSsh" Visibility="Collapsed" Spacing="14">
+                            <TextBlock x:Name="SettingsSshTitle" x:Uid="SshTitle" Foreground="{ThemeResource TextPrimaryBrush}" FontSize="24" FontWeight="SemiBold" />
+                            <TextBlock x:Name="LocSshSubtitle" x:Uid="SshSubtitle" Foreground="{ThemeResource TextMutedBrush}" FontSize="12" TextWrapping="Wrap" />
+                            <Border Background="{ThemeResource CardBgBrush}" BorderBrush="{ThemeResource HairlineStrongBrush}" BorderThickness="1" CornerRadius="12" Padding="16">
+                                <StackPanel Spacing="10">
+                                    <TextBlock x:Name="LocLeaseIssueTitle" x:Uid="LeaseIssueTitle" Foreground="{ThemeResource TextPrimaryBrush}" FontSize="13" FontWeight="SemiBold" />
+                                    <TextBlock x:Name="LocLeaseRawTokenHint" x:Uid="LeaseRawTokenHint" Foreground="{ThemeResource TextMutedBrush}" FontSize="11" TextWrapping="Wrap" />
+                                    <Grid ColumnSpacing="10">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0" Spacing="4">
+                                            <TextBlock x:Name="LocLeaseThreadIdLabel" x:Uid="LeaseThreadIdLabel" Foreground="{ThemeResource TextMutedBrush}" FontSize="11" />
+                                            <TextBox x:Name="LeaseThreadIdBox" x:Uid="LeaseThreadIdBox" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Spacing="4">
+                                            <TextBlock x:Name="LocLeaseScopeLabel" x:Uid="LeaseScopeLabel" Foreground="{ThemeResource TextMutedBrush}" FontSize="11" />
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <Button x:Name="LeaseScopeReadButton" x:Uid="LeaseScopeReadButton" Click="LeaseScopeReadButton_Click" />
+                                                <Button x:Name="LeaseScopeWriteButton" x:Uid="LeaseScopeWriteButton" Click="LeaseScopeWriteButton_Click" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2" Spacing="4">
+                                            <TextBlock x:Name="LocLeaseTtlLabel" x:Uid="LeaseTtlLabel" Foreground="{ThemeResource TextMutedBrush}" FontSize="11" />
+                                            <TextBox x:Name="LeaseTtlBox" x:Uid="LeaseTtlBox" Width="110" />
+                                        </StackPanel>
+                                        <Button Grid.Column="3" x:Name="IssueLeaseButton" x:Uid="IssueLeaseButton" Click="IssueLease_Click" VerticalAlignment="Bottom" Background="{ThemeResource AccentBrush}" Foreground="{ThemeResource OnAccentBrush}" />
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+                            <Border Background="{ThemeResource CardBgBrush}" BorderBrush="{ThemeResource HairlineStrongBrush}" BorderThickness="1" CornerRadius="12" Padding="16">
+                                <StackPanel Spacing="10">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock x:Name="LocActiveLeasesTitle" x:Uid="ActiveLeasesTitle" Foreground="{ThemeResource TextPrimaryBrush}" FontSize="13" FontWeight="SemiBold" />
+                                        <TextBlock Grid.Column="1" x:Name="LeasesCountText" Foreground="{ThemeResource TextMutedBrush}" FontSize="11" FontFamily="Cascadia Mono, Consolas" />
+                                    </Grid>
+                                    <ItemsControl x:Name="LeasesItems" ItemTemplate="{StaticResource LeaseRowTemplate}" />
+                                    <TextBlock x:Name="LeasesEmptyText" Visibility="Collapsed" Foreground="{ThemeResource TextMutedBrush}" FontSize="12" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+
+                        <!-- Diagnostics -->
+                        <StackPanel x:Name="SettingsPanelDiagnostics" Visibility="Collapsed" Spacing="14">
+                            <TextBlock x:Name="SettingsDiagnosticsTitle" x:Uid="SettingsNavDiagnostics" Foreground="{ThemeResource TextPrimaryBrush}" FontSize="24" FontWeight="SemiBold" />
+                            <TextBlock x:Name="LocDiagnosticsSubtitle" x:Uid="DiagnosticsSubtitle" Foreground="{ThemeResource TextMutedBrush}" FontSize="12" TextWrapping="Wrap" />
+                            <Border Background="{ThemeResource CardBgBrush}" BorderBrush="{ThemeResource HairlineStrongBrush}" BorderThickness="1" CornerRadius="12" Padding="16">
+                                <StackPanel Spacing="10">
+                                    <ToggleSwitch x:Name="DebugToggle" x:Uid="SettingsDebugToggle" Toggled="DebugToggle_Toggled" />
+                                    <TextBlock x:Name="LocSettingsDebugHint" x:Uid="SettingsDebugHint" Foreground="{ThemeResource TextMutedBrush}" FontSize="12" TextWrapping="Wrap" />
+                                    <TextBlock x:Name="DebugEnvHint" x:Uid="SettingsDebugEnvHint" Foreground="{ThemeResource WarningBrush}" FontSize="12" TextWrapping="Wrap" Visibility="Collapsed" />
+                                </StackPanel>
+                            </Border>
+                            <Border Background="{ThemeResource CardBgBrush}" BorderBrush="{ThemeResource HairlineStrongBrush}" BorderThickness="1" CornerRadius="12" Padding="16">
+                                <StackPanel Spacing="6">
+                                    <TextBlock x:Name="SettingsDiagLogPathText" Foreground="{ThemeResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap" />
+                                    <TextBlock x:Name="SettingsDiagDataDirText" Foreground="{ThemeResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap" />
+                                    <TextBlock x:Name="SettingsDiagPipeText" Foreground="{ThemeResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Border>
+                            <Border Background="{ThemeResource CardBgBrush}" BorderBrush="{ThemeResource HairlineStrongBrush}" BorderThickness="1" CornerRadius="12" Padding="16">
+                                <StackPanel Spacing="8">
+                                    <TextBlock x:Name="LocDaemonStatusJsonTitle" x:Uid="DaemonStatusJsonTitle" Foreground="{ThemeResource TextPrimaryBrush}" FontSize="13" FontWeight="SemiBold" />
+                                    <Border Background="{ThemeResource WellBgBrush}" BorderBrush="{ThemeResource HairlineBrush}" BorderThickness="1" CornerRadius="8" Padding="2">
+                                        <TextBox x:Name="SettingsDaemonInfoBox" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" FontFamily="Cascadia Mono, Consolas" FontSize="11" Background="Transparent" BorderThickness="0" Foreground="{ThemeResource TextPrimaryBrush}" MinHeight="180" />
+                                    </Border>
+                                </StackPanel>
                             </Border>
                         </StackPanel>
                     </Grid>
-                </Grid>
+                </ScrollViewer>
+            </Grid>
+        </Grid>
+
+        <!-- Terminal dock -->
+        <Border x:Name="TerminalHost" Grid.Row="3" Height="216" Visibility="Collapsed" BorderBrush="{ThemeResource HairlineStrongBrush}" BorderThickness="0,1,0,0">
+            <local:TerminalView x:Name="TerminalDrawer" />
+        </Border>
+
+        <!-- New Thread dialog overlay -->
+        <Grid x:Name="NewThreadDialogOverlay" Grid.RowSpan="4" Visibility="Collapsed" Background="#99000000">
+            <Border Width="470" HorizontalAlignment="Center" VerticalAlignment="Center" Background="{ThemeResource CardBgBrush}" BorderBrush="{ThemeResource HairlineStrongBrush}" BorderThickness="1" CornerRadius="12" Padding="20">
+                <StackPanel Spacing="12">
+                    <TextBlock x:Name="LocNewThreadDialogTitle" x:Uid="NewThreadDialogTitle" Foreground="{ThemeResource TextPrimaryBrush}" FontSize="16" FontWeight="SemiBold" />
+                    <StackPanel Spacing="4">
+                        <TextBlock x:Name="LocNewThreadTitleLabel" x:Uid="NewThreadTitleLabel" Foreground="{ThemeResource TextMutedBrush}" FontSize="11" FontWeight="SemiBold" />
+                        <TextBox x:Name="NewThreadTitleBox" x:Uid="NewThreadTitleBox" />
+                    </StackPanel>
+                    <StackPanel Spacing="6">
+                        <TextBlock x:Name="LocNewThreadDriverLabel" x:Uid="NewThreadDriverLabel" Foreground="{ThemeResource TextMutedBrush}" FontSize="11" FontWeight="SemiBold" />
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button x:Name="DriverClaudeButton" x:Uid="DriverClaudeButton" Click="DriverClaudeButton_Click" />
+                            <Button x:Name="DriverCodexButton" x:Uid="DriverCodexButton" Click="DriverCodexButton_Click" />
+                            <Button x:Name="DriverKimiButton" x:Uid="DriverKimiButton" Click="DriverKimiButton_Click" />
+                        </StackPanel>
+                    </StackPanel>
+                    <StackPanel Spacing="6">
+                        <CheckBox x:Name="NewThreadWorktreeCheckBox" Toggled="NewThreadWorktreeCheckBox_Toggled">
+                            <TextBlock x:Name="LocNewThreadWorktreeLabel" x:Uid="NewThreadWorktreeLabel" Foreground="{ThemeResource TextPrimaryBrush}" FontSize="12" />
+                        </CheckBox>
+                        <TextBlock x:Name="LocNewThreadWorktreeHint" x:Uid="NewThreadWorktreeHint" Foreground="{ThemeResource TextMutedBrush}" FontSize="11" TextWrapping="Wrap" />
+                        <TextBox x:Name="NewThreadBranchBox" x:Uid="NewThreadBranchBox" Visibility="Collapsed" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                        <Button x:Name="NewThreadCancelButton" x:Uid="NewThreadCancelButton" Click="NewThreadCancelButton_Click" />
+                        <Button x:Name="NewThreadCreateButton" x:Uid="NewThreadCreateButton" Click="NewThreadCreateButton_Click" Background="{ThemeResource AccentBrush}" Foreground="{ThemeResource OnAccentBrush}" />
+                    </StackPanel>
+                </StackPanel>
             </Border>
         </Grid>
 
-        <Border x:Name="TerminalHost" Grid.Row="3" Height="216" Visibility="Collapsed" BorderBrush="{ThemeResource HairlineStrongBrush}" BorderThickness="0,1,0,0">
-            <local:TerminalView x:Name="TerminalDrawer" CloseRequested="TerminalDrawer_CloseRequested" />
-        </Border>
+        <!-- Remove worktree confirmation overlay -->
+        <Grid x:Name="RemoveWorktreeOverlay" Grid.RowSpan="4" Visibility="Collapsed" Background="#99000000">
+            <Border Width="450" HorizontalAlignment="Center" VerticalAlignment="Center" Background="{ThemeResource CardBgBrush}" BorderBrush="{ThemeResource HairlineStrongBrush}" BorderThickness="1" CornerRadius="12" Padding="20">
+                <StackPanel Spacing="12">
+                    <TextBlock x:Name="LocRemoveWorktreeTitle" x:Uid="RemoveWorktreeTitle" Foreground="{ThemeResource TextPrimaryBrush}" FontSize="15" FontWeight="SemiBold" />
+                    <TextBlock x:Name="RemoveWorktreeMessageText" Foreground="{ThemeResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" />
+                    <CheckBox x:Name="ForceRemoveCheckBox" Checked="ForceRemoveCheckBox_Changed" Unchecked="ForceRemoveCheckBox_Changed">
+                        <TextBlock x:Name="LocForceRemoveLabel" x:Uid="ForceRemoveLabel" Foreground="{ThemeResource TextPrimaryBrush}" FontSize="12" />
+                    </CheckBox>
+                    <TextBlock x:Name="LocRemoveWorktreeHint" x:Uid="RemoveWorktreeHint" Foreground="{ThemeResource WarningBrush}" FontSize="11" TextWrapping="Wrap" />
+                    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                        <Button x:Name="RemoveWorktreeCancelButton" x:Uid="RemoveWorktreeCancelButton" Click="RemoveWorktreeCancel_Click" />
+                        <Button x:Name="RemoveWorktreeConfirmButton" x:Uid="RemoveWorktreeConfirmButton" Click="RemoveWorktreeConfirm_Click" Background="{ThemeResource DangerBrush}" Foreground="{ThemeResource OnAccentBrush}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Grid>
     </Grid>
 </Window>

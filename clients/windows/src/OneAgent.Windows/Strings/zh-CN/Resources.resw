@@ -1,111 +1,855 @@
 <?xml version="1.0" encoding="utf-8"?>
 <root>
-  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
-  <resheader name="version"><value>2.0</value></resheader>
-  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
-  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
-  <data name="AddWorkspaceButton.Content" xml:space="preserve"><value>添加工作区</value></data>
-  <data name="ApprovalApproveButton.Content" xml:space="preserve"><value>批准</value></data>
-  <data name="ApprovalDenyButton.Content" xml:space="preserve"><value>拒绝</value></data>
-  <data name="ApprovalRequiredTitle.Text" xml:space="preserve"><value>需要审批</value></data>
-  <data name="BrandName.Text" xml:space="preserve"><value>OneAgent</value></data>
-  <data name="ClientDiagnosticsTitle.Text" xml:space="preserve"><value>客户端诊断</value></data>
-  <data name="ComposerHint.Text" xml:space="preserve"><value>Ctrl+Enter 发送 · 受审批保护的工具会暂停等待确认</value></data>
-  <data name="ComposerInput.PlaceholderText" xml:space="preserve"><value>描述要交给智能体的任务…（Ctrl+Enter 发送）</value></data>
-  <data name="ConversationHeaderDefault" xml:space="preserve"><value>对话</value></data>
-  <data name="DiagDataDirFormat" xml:space="preserve"><value>数据目录：{0}</value></data>
-  <data name="DiagLogPathFormat" xml:space="preserve"><value>日志文件：{0}</value></data>
-  <data name="DiagPipeFormat" xml:space="preserve"><value>命名管道：{0}</value></data>
-  <data name="DiagnosticsDebugDisable" xml:space="preserve"><value>关闭诊断</value></data>
-  <data name="DiagnosticsDebugEnable" xml:space="preserve"><value>启用诊断</value></data>
-  <data name="DiagnosticsHint.Text" xml:space="preserve"><value>仅在开启诊断时，才会将 trace ID、耗时、字节数与内存占用写入调试日志。</value></data>
-  <data name="DiagnosticsTabButton.Content" xml:space="preserve"><value>诊断</value></data>
-  <data name="DiffBoxControl.PlaceholderText" xml:space="preserve"><value>工作区改动将显示在这里。</value></data>
-  <data name="DiffSummaryFormat" xml:space="preserve"><value>新增 {0} 行 · 删除 {1} 行</value></data>
-  <data name="DiffTabButton.Content" xml:space="preserve"><value>差异</value></data>
-  <data name="DismissButton.Content" xml:space="preserve"><value>关闭</value></data>
-  <data name="DriftedFilesLabel.Text" xml:space="preserve"><value>发生漂移的文件</value></data>
-  <data name="EmptyAssistantText" xml:space="preserve"><value>没有响应文本。</value></data>
-  <data name="EmptyTimelineHint.Text" xml:space="preserve"><value>选择一个会话或新建会话，开始与智能体协作。</value></data>
-  <data name="ErrorDaemonTokenInvalid" xml:space="preserve"><value>守护进程启动令牌无效或不安全。</value></data>
-  <data name="ErrorDaemonTokenMissing" xml:space="preserve"><value>缺少守护进程启动令牌。请等待守护进程启动后重试。</value></data>
-  <data name="ErrorDaemonUnavailable" xml:space="preserve"><value>无法启动 OneAgent 守护进程。请确认 oneagent.exe 与客户端位于同一目录，或设置 ONEAGENT_BIN。</value></data>
-  <data name="ErrorNotConnected" xml:space="preserve"><value>尚未连接到守护进程。</value></data>
-  <data name="ErrorProtocolFormat" xml:space="preserve"><value>协议错误（{0}）：{1}</value></data>
-  <data name="ErrorSelectThreadFirst" xml:space="preserve"><value>请先选择或新建会话，再发送提示词。</value></data>
-  <data name="ErrorWorkspacePathRequired" xml:space="preserve"><value>请先输入工作区路径。</value></data>
-  <data name="GeneratingLabel.Text" xml:space="preserve"><value>正在生成…</value></data>
-  <data name="HelloApprovalPrompt" xml:space="preserve"><value>批准高风险工具调用：{0}</value></data>
-  <data name="HelloCanceled" xml:space="preserve"><value>Windows Hello 验证已取消，未批准该操作。</value></data>
-  <data name="HelloDenied" xml:space="preserve"><value>Windows Hello 验证失败，未批准该操作。</value></data>
-  <data name="HelloFailed" xml:space="preserve"><value>Windows Hello 无法完成验证，未批准该操作。</value></data>
-  <data name="HelloUnavailable" xml:space="preserve"><value>Windows Hello 不可用。请先配置 Windows Hello 以批准高风险操作。</value></data>
-  <data name="InspectorHeader.Text" xml:space="preserve"><value>检查器</value></data>
-  <data name="LockSkillsButton.Content" xml:space="preserve"><value>锁定技能</value></data>
-  <data name="NewThreadButton.Content" xml:space="preserve"><value>+ 新建</value></data>
-  <data name="NewThreadDefault" xml:space="preserve"><value>新会话</value></data>
-  <data name="NoThreadsText.Text" xml:space="preserve"><value>暂无会话，新建一个即可开始。</value></data>
-  <data name="NoWorkspacesText.Text" xml:space="preserve"><value>添加一个仓库工作区即可开始。</value></data>
-  <data name="PendingApprovalBadgeFormat" xml:space="preserve"><value>{0} 项待审批</value></data>
-  <data name="RefreshInspectorButton.Content" xml:space="preserve"><value>刷新</value></data>
-  <data name="RefreshSkillsButton.Content" xml:space="preserve"><value>刷新</value></data>
-  <data name="RiskHigh" xml:space="preserve"><value>高风险 · Windows Hello</value></data>
-  <data name="RiskReview" xml:space="preserve"><value>需确认</value></data>
-  <data name="SendButton.Content" xml:space="preserve"><value>发送</value></data>
-  <data name="SettingsAppearance.Text" xml:space="preserve"><value>外观</value></data>
-  <data name="SettingsChineseButton.Content" xml:space="preserve"><value>简体中文</value></data>
-  <data name="SettingsDarkButton.Content" xml:space="preserve"><value>黑曜海军蓝（深色）</value></data>
-  <data name="SettingsDebugHint.Text" xml:space="preserve"><value>写入 windows-debug.jsonl 并发送 ETW 事件（提供程序 OneAgent-Windows）。默认关闭以保证热路径零开销。</value></data>
-  <data name="SettingsDebugToggle.OnContent" xml:space="preserve"><value>开</value></data>
-  <data name="SettingsDebugToggle.OffContent" xml:space="preserve"><value>关</value></data>
-  <data name="SettingsDebugEnvHint.Text" xml:space="preserve"><value>已设置 ONEAGENT_DEBUG=1；本次会话将持续启用诊断。</value></data>
-  <data name="SettingsDebugToggle.Header" xml:space="preserve"><value>启用诊断</value></data>
-  <data name="SettingsDialog.CloseButtonText" xml:space="preserve"><value>关闭</value></data>
-  <data name="SettingsDialog.Title" xml:space="preserve"><value>设置</value></data>
-  <data name="SettingsEnglishButton.Content" xml:space="preserve"><value>English</value></data>
-  <data name="SettingsLanguage.Text" xml:space="preserve"><value>语言</value></data>
-  <data name="SettingsLanguageHint.Text" xml:space="preserve"><value>静态界面文案将在重启客户端后更新。</value></data>
-  <data name="SettingsLightButton.Content" xml:space="preserve"><value>日光石板（浅色）</value></data>
-  <data name="SkillFileCountFormat" xml:space="preserve"><value>已固定 {0} 个文件</value></data>
-  <data name="SkillLockPathFormat" xml:space="preserve"><value>锁文件：{0}</value></data>
-  <data name="SkillNoWorkspace" xml:space="preserve"><value>选择工作区以管理技能固定。</value></data>
-  <data name="SkillPinningTitle.Text" xml:space="preserve"><value>技能固定</value></data>
-  <data name="SkillStateDrifted" xml:space="preserve"><value>已锁定 · 检测到漂移</value></data>
-  <data name="SkillStateLockedValid" xml:space="preserve"><value>已锁定 · 校验通过</value></data>
-  <data name="SkillStateUnlocked" xml:space="preserve"><value>未锁定</value></data>
-  <data name="SkillUnlockedHint" xml:space="preserve"><value>锁定技能以将 sha256 哈希固定到 skills.lock.json。</value></data>
-  <data name="SkillWorkspaceFormat" xml:space="preserve"><value>工作区：{0}</value></data>
-  <data name="SkillsTabButton.Content" xml:space="preserve"><value>技能</value></data>
-  <data name="StatusConnected" xml:space="preserve"><value>已连接</value></data>
-  <data name="StatusConnecting" xml:space="preserve"><value>正在连接…</value></data>
-  <data name="StatusOffline" xml:space="preserve"><value>离线</value></data>
-  <data name="StopButton.Content" xml:space="preserve"><value>停止</value></data>
-  <data name="TerminalCloseButton.Content" xml:space="preserve"><value>关闭</value></data>
-  <data name="TerminalInputBox.PlaceholderText" xml:space="preserve"><value>输入命令并按 Enter…</value></data>
-  <data name="TerminalStartFailed" xml:space="preserve"><value>启动 ConPTY shell 失败。</value></data>
-  <data name="TerminalTitle.Text" xml:space="preserve"><value>终端 · ConPTY</value></data>
-  <data name="ThinkingPrefix" xml:space="preserve"><value>思考</value></data>
-  <data name="ThreadStatusApprovalPending" xml:space="preserve"><value>等待审批</value></data>
-  <data name="ThreadStatusCompleted" xml:space="preserve"><value>已完成</value></data>
-  <data name="ThreadStatusFailed" xml:space="preserve"><value>失败</value></data>
-  <data name="ThreadStatusIdle" xml:space="preserve"><value>空闲</value></data>
-  <data name="ThreadStatusRunning" xml:space="preserve"><value>运行中</value></data>
-  <data name="ThreadsHeader.Text" xml:space="preserve"><value>会话</value></data>
-  <data name="ToggleAddWorkspaceButton.Content" xml:space="preserve"><value>+ 添加</value></data>
-  <data name="ToolFallback" xml:space="preserve"><value>工具</value></data>
-  <data name="ToolStatusCompleted" xml:space="preserve"><value>已完成</value></data>
-  <data name="ToolStatusFailed" xml:space="preserve"><value>失败</value></data>
-  <data name="ToolStatusIdle" xml:space="preserve"><value>空闲</value></data>
-  <data name="ToolStatusPending" xml:space="preserve"><value>等待中</value></data>
-  <data name="ToolStatusRunning" xml:space="preserve"><value>运行中</value></data>
-  <data name="TopRefreshButton.Content" xml:space="preserve"><value>刷新</value></data>
-  <data name="TopSettingsButton.Content" xml:space="preserve"><value>设置</value></data>
-  <data name="TopTerminalButton.Content" xml:space="preserve"><value>终端</value></data>
-  <data name="TrayExit" xml:space="preserve"><value>退出</value></data>
-  <data name="TrayShow" xml:space="preserve"><value>显示 OneAgent</value></data>
-  <data name="VerifySkillsButton.Content" xml:space="preserve"><value>校验</value></data>
-  <data name="WorkspaceHeaderDefault" xml:space="preserve"><value>未选择工作区</value></data>
-  <data name="WorkspacePathBox.PlaceholderText" xml:space="preserve"><value>工作区路径（例如 C:\repo）</value></data>
-  <data name="WorkspacesHeader.Text" xml:space="preserve"><value>工作区</value></data>
-  <data name="WindowTitle" xml:space="preserve"><value>OneAgent — 工作台</value></data>
+  <data name="AddWorkspaceButton.Content" xml:space="preserve">
+    <value>添加工作区</value>
+  </data>
+  <data name="ApprovalApproveButton.Content" xml:space="preserve">
+    <value>批准</value>
+  </data>
+  <data name="ApprovalDenyButton.Content" xml:space="preserve">
+    <value>拒绝</value>
+  </data>
+  <data name="ApprovalRequiredTitle.Text" xml:space="preserve">
+    <value>需要审批</value>
+  </data>
+  <data name="BrandName.Text" xml:space="preserve">
+    <value>OneAgent</value>
+  </data>
+  <data name="ClientDiagnosticsTitle.Text" xml:space="preserve">
+    <value>客户端诊断</value>
+  </data>
+  <data name="ComposerHint.Text" xml:space="preserve">
+    <value>Ctrl+Enter 发送 · 受审批保护的工具会暂停等待确认</value>
+  </data>
+  <data name="ComposerInput.PlaceholderText" xml:space="preserve">
+    <value>描述要交给智能体的任务…（Ctrl+Enter 发送）</value>
+  </data>
+  <data name="ConversationHeaderDefault" xml:space="preserve">
+    <value>对话</value>
+  </data>
+  <data name="DiagDataDirFormat" xml:space="preserve">
+    <value>数据目录：{0}</value>
+  </data>
+  <data name="DiagLogPathFormat" xml:space="preserve">
+    <value>日志文件：{0}</value>
+  </data>
+  <data name="DiagPipeFormat" xml:space="preserve">
+    <value>命名管道：{0}</value>
+  </data>
+  <data name="DiagnosticsDebugDisable" xml:space="preserve">
+    <value>关闭诊断</value>
+  </data>
+  <data name="DiagnosticsDebugEnable" xml:space="preserve">
+    <value>启用诊断</value>
+  </data>
+  <data name="DiagnosticsHint.Text" xml:space="preserve">
+    <value>仅在开启诊断时，才会将 trace ID、耗时、字节数与内存占用写入调试日志。</value>
+  </data>
+  <data name="DiagnosticsTabButton.Content" xml:space="preserve">
+    <value>诊断</value>
+  </data>
+  <data name="DiffBoxControl.PlaceholderText" xml:space="preserve">
+    <value>工作区改动将显示在这里。</value>
+  </data>
+  <data name="DiffSummaryFormat" xml:space="preserve">
+    <value>新增 {0} 行 · 删除 {1} 行</value>
+  </data>
+  <data name="DiffTabButton.Content" xml:space="preserve">
+    <value>差异</value>
+  </data>
+  <data name="DismissButton.Content" xml:space="preserve">
+    <value>关闭</value>
+  </data>
+  <data name="DriftedFilesLabel.Text" xml:space="preserve">
+    <value>发生漂移的文件</value>
+  </data>
+  <data name="EmptyAssistantText" xml:space="preserve">
+    <value>没有响应文本。</value>
+  </data>
+  <data name="EmptyTimelineHint.Text" xml:space="preserve">
+    <value>选择一个会话或新建会话，开始与智能体协作。</value>
+  </data>
+  <data name="ErrorDaemonTokenInvalid" xml:space="preserve">
+    <value>守护进程启动令牌无效或不安全。</value>
+  </data>
+  <data name="ErrorDaemonTokenMissing" xml:space="preserve">
+    <value>缺少守护进程启动令牌。请等待守护进程启动后重试。</value>
+  </data>
+  <data name="ErrorDaemonUnavailable" xml:space="preserve">
+    <value>无法启动 OneAgent 守护进程。请确认 oneagent.exe 与客户端位于同一目录，或设置 ONEAGENT_BIN。</value>
+  </data>
+  <data name="ErrorNotConnected" xml:space="preserve">
+    <value>尚未连接到守护进程。</value>
+  </data>
+  <data name="ErrorProtocolFormat" xml:space="preserve">
+    <value>协议错误（{0}）：{1}</value>
+  </data>
+  <data name="ErrorSelectThreadFirst" xml:space="preserve">
+    <value>请先选择或新建会话，再发送提示词。</value>
+  </data>
+  <data name="ErrorWorkspacePathRequired" xml:space="preserve">
+    <value>请先输入工作区路径。</value>
+  </data>
+  <data name="GeneratingLabel.Text" xml:space="preserve">
+    <value>正在生成…</value>
+  </data>
+  <data name="HelloApprovalPrompt" xml:space="preserve">
+    <value>批准高风险工具调用：{0}</value>
+  </data>
+  <data name="HelloCanceled" xml:space="preserve">
+    <value>Windows Hello 验证已取消，未批准该操作。</value>
+  </data>
+  <data name="HelloDenied" xml:space="preserve">
+    <value>Windows Hello 验证失败，未批准该操作。</value>
+  </data>
+  <data name="HelloFailed" xml:space="preserve">
+    <value>Windows Hello 无法完成验证，未批准该操作。</value>
+  </data>
+  <data name="HelloUnavailable" xml:space="preserve">
+    <value>Windows Hello 不可用。请先配置 Windows Hello 以批准高风险操作。</value>
+  </data>
+  <data name="InspectorHeader.Text" xml:space="preserve">
+    <value>检查器</value>
+  </data>
+  <data name="LockSkillsButton.Content" xml:space="preserve">
+    <value>锁定技能</value>
+  </data>
+  <data name="NewThreadButton.Content" xml:space="preserve">
+    <value>+ 新建</value>
+  </data>
+  <data name="NewThreadDefault" xml:space="preserve">
+    <value>新会话</value>
+  </data>
+  <data name="NoThreadsText.Text" xml:space="preserve">
+    <value>暂无会话，新建一个即可开始。</value>
+  </data>
+  <data name="NoWorkspacesText.Text" xml:space="preserve">
+    <value>添加一个仓库工作区即可开始。</value>
+  </data>
+  <data name="PendingApprovalBadgeFormat" xml:space="preserve">
+    <value>{0} 项待审批</value>
+  </data>
+  <data name="RefreshInspectorButton.Content" xml:space="preserve">
+    <value>刷新</value>
+  </data>
+  <data name="RefreshSkillsButton.Content" xml:space="preserve">
+    <value>刷新</value>
+  </data>
+  <data name="RiskHigh" xml:space="preserve">
+    <value>高风险 · Windows Hello</value>
+  </data>
+  <data name="RiskReview" xml:space="preserve">
+    <value>需确认</value>
+  </data>
+  <data name="SendButton.Content" xml:space="preserve">
+    <value>发送</value>
+  </data>
+  <data name="SettingsAppearance.Text" xml:space="preserve">
+    <value>外观</value>
+  </data>
+  <data name="SettingsChineseButton.Content" xml:space="preserve">
+    <value>简体中文</value>
+  </data>
+  <data name="SettingsDarkButton.Content" xml:space="preserve">
+    <value>黑曜海军蓝（深色）</value>
+  </data>
+  <data name="SettingsDebugHint.Text" xml:space="preserve">
+    <value>写入 windows-debug.jsonl 并发送 ETW 事件（提供程序 OneAgent-Windows）。默认关闭以保证热路径零开销。</value>
+  </data>
+  <data name="SettingsDebugToggle.OnContent" xml:space="preserve">
+    <value>开</value>
+  </data>
+  <data name="SettingsDebugToggle.OffContent" xml:space="preserve">
+    <value>关</value>
+  </data>
+  <data name="SettingsDebugEnvHint.Text" xml:space="preserve">
+    <value>已设置 ONEAGENT_DEBUG=1；本次会话将持续启用诊断。</value>
+  </data>
+  <data name="SettingsDebugToggle.Header" xml:space="preserve">
+    <value>启用诊断</value>
+  </data>
+  <data name="SettingsDialog.CloseButtonText" xml:space="preserve">
+    <value>关闭</value>
+  </data>
+  <data name="SettingsDialog.Title" xml:space="preserve">
+    <value>设置</value>
+  </data>
+  <data name="SettingsEnglishButton.Content" xml:space="preserve">
+    <value>English</value>
+  </data>
+  <data name="SettingsLanguage.Text" xml:space="preserve">
+    <value>语言</value>
+  </data>
+  <data name="SettingsLanguageHint.Text" xml:space="preserve">
+    <value>在 English 与简体中文之间即时切换整个界面。</value>
+  </data>
+  <data name="SettingsLightButton.Content" xml:space="preserve">
+    <value>日光石板（浅色）</value>
+  </data>
+  <data name="SkillFileCountFormat" xml:space="preserve">
+    <value>已固定 {0} 个文件</value>
+  </data>
+  <data name="SkillLockPathFormat" xml:space="preserve">
+    <value>锁文件：{0}</value>
+  </data>
+  <data name="SkillNoWorkspace" xml:space="preserve">
+    <value>选择工作区以管理技能固定。</value>
+  </data>
+  <data name="SkillPinningTitle.Text" xml:space="preserve">
+    <value>技能固定</value>
+  </data>
+  <data name="SkillStateDrifted" xml:space="preserve">
+    <value>已锁定 · 检测到漂移</value>
+  </data>
+  <data name="SkillStateLockedValid" xml:space="preserve">
+    <value>已锁定 · 校验通过</value>
+  </data>
+  <data name="SkillStateUnlocked" xml:space="preserve">
+    <value>未锁定</value>
+  </data>
+  <data name="SkillUnlockedHint" xml:space="preserve">
+    <value>锁定技能以将 sha256 哈希固定到 skills.lock.json。</value>
+  </data>
+  <data name="SkillWorkspaceFormat" xml:space="preserve">
+    <value>工作区：{0}</value>
+  </data>
+  <data name="SkillsTabButton.Content" xml:space="preserve">
+    <value>技能</value>
+  </data>
+  <data name="StatusConnected" xml:space="preserve">
+    <value>已连接</value>
+  </data>
+  <data name="StatusConnecting" xml:space="preserve">
+    <value>正在连接…</value>
+  </data>
+  <data name="StatusOffline" xml:space="preserve">
+    <value>离线</value>
+  </data>
+  <data name="StopButton.Content" xml:space="preserve">
+    <value>停止</value>
+  </data>
+  <data name="TerminalCloseButton.Content" xml:space="preserve">
+    <value>关闭</value>
+  </data>
+  <data name="TerminalInputBox.PlaceholderText" xml:space="preserve">
+    <value>输入命令并按 Enter…</value>
+  </data>
+  <data name="TerminalStartFailed" xml:space="preserve">
+    <value>启动 ConPTY shell 失败。</value>
+  </data>
+  <data name="TerminalTitle.Text" xml:space="preserve">
+    <value>终端 · ConPTY</value>
+  </data>
+  <data name="ThinkingPrefix" xml:space="preserve">
+    <value>思考</value>
+  </data>
+  <data name="ThreadStatusApprovalPending" xml:space="preserve">
+    <value>等待审批</value>
+  </data>
+  <data name="ThreadStatusCompleted" xml:space="preserve">
+    <value>已完成</value>
+  </data>
+  <data name="ThreadStatusFailed" xml:space="preserve">
+    <value>失败</value>
+  </data>
+  <data name="ThreadStatusIdle" xml:space="preserve">
+    <value>空闲</value>
+  </data>
+  <data name="ThreadStatusRunning" xml:space="preserve">
+    <value>运行中</value>
+  </data>
+  <data name="ThreadsHeader.Text" xml:space="preserve">
+    <value>会话</value>
+  </data>
+  <data name="ToggleAddWorkspaceButton.Content" xml:space="preserve">
+    <value>+ 添加</value>
+  </data>
+  <data name="ToolFallback" xml:space="preserve">
+    <value>工具</value>
+  </data>
+  <data name="ToolStatusCompleted" xml:space="preserve">
+    <value>已完成</value>
+  </data>
+  <data name="ToolStatusFailed" xml:space="preserve">
+    <value>失败</value>
+  </data>
+  <data name="ToolStatusIdle" xml:space="preserve">
+    <value>空闲</value>
+  </data>
+  <data name="ToolStatusPending" xml:space="preserve">
+    <value>等待中</value>
+  </data>
+  <data name="ToolStatusRunning" xml:space="preserve">
+    <value>运行中</value>
+  </data>
+  <data name="TopRefreshButton.Content" xml:space="preserve">
+    <value>刷新</value>
+  </data>
+  <data name="TopSettingsButton.Content" xml:space="preserve">
+    <value>设置</value>
+  </data>
+  <data name="TopTerminalButton.Content" xml:space="preserve">
+    <value>终端</value>
+  </data>
+  <data name="TrayExit" xml:space="preserve">
+    <value>退出</value>
+  </data>
+  <data name="TrayShow" xml:space="preserve">
+    <value>显示 OneAgent</value>
+  </data>
+  <data name="VerifySkillsButton.Content" xml:space="preserve">
+    <value>校验</value>
+  </data>
+  <data name="WorkspaceHeaderDefault" xml:space="preserve">
+    <value>未选择工作区</value>
+  </data>
+  <data name="WorkspacePathBox.PlaceholderText" xml:space="preserve">
+    <value>工作区路径（例如 C:\repo）</value>
+  </data>
+  <data name="WorkspacesHeader.Text" xml:space="preserve">
+    <value>工作区</value>
+  </data>
+  <data name="WindowTitle" xml:space="preserve">
+    <value>OneAgent — 工作台</value>
+  </data>
+  <data name="NavWorkbenchButton.Content" xml:space="preserve">
+    <value>工作台</value>
+  </data>
+  <data name="NavApprovalsButton.Content" xml:space="preserve">
+    <value>审批</value>
+  </data>
+  <data name="NavWorktreesButton.Content" xml:space="preserve">
+    <value>工作树</value>
+  </data>
+  <data name="ContextSearchBox.PlaceholderText" xml:space="preserve">
+    <value>筛选会话或工作区…</value>
+  </data>
+  <data name="SearchApprovalsPlaceholder" xml:space="preserve">
+    <value>按 trace_id 或命令筛选…</value>
+  </data>
+  <data name="SearchWorktreesPlaceholder" xml:space="preserve">
+    <value>按分支或路径筛选…</value>
+  </data>
+  <data name="SearchSettingsPlaceholder" xml:space="preserve">
+    <value>筛选设置项或驱动…</value>
+  </data>
+  <data name="SearchWorkbenchPlaceholder" xml:space="preserve">
+    <value>筛选会话或工作区…</value>
+  </data>
+  <data name="SidebarBrandSubtitle.Text" xml:space="preserve">
+    <value>本地工作台</value>
+  </data>
+  <data name="SidebarProjects.Text" xml:space="preserve">
+    <value>项目</value>
+  </data>
+  <data name="SidebarThreads.Text" xml:space="preserve">
+    <value>会话</value>
+  </data>
+  <data name="SidebarApprovalInbox.Text" xml:space="preserve">
+    <value>审批收件箱</value>
+  </data>
+  <data name="ProjectsHeader.Text" xml:space="preserve">
+    <value>项目</value>
+  </data>
+  <data name="ParallelThreadsHeader.Text" xml:space="preserve">
+    <value>并行会话</value>
+  </data>
+  <data name="SidebarSettings.Text" xml:space="preserve">
+    <value>设置</value>
+  </data>
+  <data name="WorkspaceTagActive" xml:space="preserve">
+    <value>活跃</value>
+  </data>
+  <data name="WorkspaceTagIdle" xml:space="preserve">
+    <value>空闲</value>
+  </data>
+  <data name="NoMatchingWorkspaces" xml:space="preserve">
+    <value>没有匹配的工作区。</value>
+  </data>
+  <data name="NoMatchingThreads" xml:space="preserve">
+    <value>没有匹配的会话。</value>
+  </data>
+  <data name="DaemonOnlinePidFormat" xml:space="preserve">
+    <value>守护进程在线 · PID {0}</value>
+  </data>
+  <data name="DaemonOnline" xml:space="preserve">
+    <value>守护进程在线</value>
+  </data>
+  <data name="EmptyStateTitle.Text" xml:space="preserve">
+    <value>未选择会话</value>
+  </data>
+  <data name="EmptyStateHint.Text" xml:space="preserve">
+    <value>新建会话以开始使用本地驱动。</value>
+  </data>
+  <data name="EmptyNewThreadButton.Content" xml:space="preserve">
+    <value>新建会话</value>
+  </data>
+  <data name="BranchNone" xml:space="preserve">
+    <value>无工作树分支</value>
+  </data>
+  <data name="NewThreadDialogTitle.Text" xml:space="preserve">
+    <value>新建会话</value>
+  </data>
+  <data name="NewThreadTitleLabel.Text" xml:space="preserve">
+    <value>标题</value>
+  </data>
+  <data name="NewThreadTitleBox.PlaceholderText" xml:space="preserve">
+    <value>描述要处理的任务…</value>
+  </data>
+  <data name="NewThreadDriverLabel.Text" xml:space="preserve">
+    <value>CLI 驱动</value>
+  </data>
+  <data name="DriverClaudeButton.Content" xml:space="preserve">
+    <value>Claude Code</value>
+  </data>
+  <data name="DriverCodexButton.Content" xml:space="preserve">
+    <value>Codex</value>
+  </data>
+  <data name="DriverKimiButton.Content" xml:space="preserve">
+    <value>Kimi CLI</value>
+  </data>
+  <data name="NewThreadWorktreeLabel.Text" xml:space="preserve">
+    <value>隔离到 git 工作树</value>
+  </data>
+  <data name="NewThreadWorktreeHint.Text" xml:space="preserve">
+    <value>创建独立检出目录和可选分支，让改动保持隔离。</value>
+  </data>
+  <data name="NewThreadBranchBox.PlaceholderText" xml:space="preserve">
+    <value>分支名（可选）</value>
+  </data>
+  <data name="NewThreadCancelButton.Content" xml:space="preserve">
+    <value>取消</value>
+  </data>
+  <data name="NewThreadCreateButton.Content" xml:space="preserve">
+    <value>创建会话</value>
+  </data>
+  <data name="DriverClaudeLabel" xml:space="preserve">
+    <value>Claude Code</value>
+  </data>
+  <data name="DriverCodexLabel" xml:space="preserve">
+    <value>Codex</value>
+  </data>
+  <data name="DriverKimiLabel" xml:space="preserve">
+    <value>Kimi CLI</value>
+  </data>
+  <data name="PtyActiveChip.Text" xml:space="preserve">
+    <value>PTY 活动</value>
+  </data>
+  <data name="ApprovalInboxTitle.Text" xml:space="preserve">
+    <value>异步审批收件箱</value>
+  </data>
+  <data name="FailClosedPolicyChip.Text" xml:space="preserve">
+    <value>失败关闭策略</value>
+  </data>
+  <data name="ApprovalFilterAllFormat" xml:space="preserve">
+    <value>全部 ({0})</value>
+  </data>
+  <data name="ApprovalFilterLocalFormat" xml:space="preserve">
+    <value>本地工作树 ({0})</value>
+  </data>
+  <data name="ApprovalFilterRemoteFormat" xml:space="preserve">
+    <value>远程 SSH ({0})</value>
+  </data>
+  <data name="ApprovalPriorityHigh" xml:space="preserve">
+    <value>高风险</value>
+  </data>
+  <data name="ApprovalRequired" xml:space="preserve">
+    <value>需要审批</value>
+  </data>
+  <data name="ApprovalToolFallback" xml:space="preserve">
+    <value>工具</value>
+  </data>
+  <data name="ApprovalThreadPrefix" xml:space="preserve">
+    <value>会话</value>
+  </data>
+  <data name="ApprovalTtlWindowLabel" xml:space="preserve">
+    <value>TTL 失败关闭窗口</value>
+  </data>
+  <data name="ApprovalGateFailClosed" xml:space="preserve">
+    <value>失败关闭 · Windows Hello</value>
+  </data>
+  <data name="ApprovalGateHuman" xml:space="preserve">
+    <value>人工审批门</value>
+  </data>
+  <data name="ApprovalTtlRemainingFormat" xml:space="preserve">
+    <value>剩余 {0} 秒</value>
+  </data>
+  <data name="ApprovalExpiredLabel" xml:space="preserve">
+    <value>已过期</value>
+  </data>
+  <data name="ApprovalExpiredError" xml:space="preserve">
+    <value>此审批请求已过期，无法再处理。</value>
+  </data>
+  <data name="ApprovalsEmptyTitle" xml:space="preserve">
+    <value>暂无待审批请求</value>
+  </data>
+  <data name="ApprovalsEmptyHint" xml:space="preserve">
+    <value>需要审批的工具会暂停在此等待你的决定。</value>
+  </data>
+  <data name="ApprovalsNoMatchTitle" xml:space="preserve">
+    <value>没有符合筛选条件的审批</value>
+  </data>
+  <data name="ApprovalsNoMatchHint" xml:space="preserve">
+    <value>请尝试其他筛选条件或清除搜索。</value>
+  </data>
+  <data name="TraceOrchestrationTitle.Text" xml:space="preserve">
+    <value>追踪编排</value>
+  </data>
+  <data name="W3cTraceChip.Text" xml:space="preserve">
+    <value>W3C 追踪上下文</value>
+  </data>
+  <data name="DagRootPromptLabel.Text" xml:space="preserve">
+    <value>根提示词</value>
+  </data>
+  <data name="DagRootPromptTitle.Text" xml:space="preserve">
+    <value>代理任务执行</value>
+  </data>
+  <data name="DagSandboxTitle.Text" xml:space="preserve">
+    <value>隔离沙箱</value>
+  </data>
+  <data name="DagSandboxGate.Text" xml:space="preserve">
+    <value>失败关闭审批门</value>
+  </data>
+  <data name="DagSandboxChip.Text" xml:space="preserve">
+    <value>沙箱隔离 · 无网络</value>
+  </data>
+  <data name="DagApprovalGateFallback" xml:space="preserve">
+    <value>待审批</value>
+  </data>
+  <data name="DagPendingLabel" xml:space="preserve">
+    <value>等待决定</value>
+  </data>
+  <data name="DagAwaitingDecision" xml:space="preserve">
+    <value>等待决定</value>
+  </data>
+  <data name="DagMorePendingFormat" xml:space="preserve">
+    <value>另有 {0} 项待审批</value>
+  </data>
+  <data name="DagWorkspaceFallback" xml:space="preserve">
+    <value>工作区</value>
+  </data>
+  <data name="LeaseThreadLineFormat" xml:space="preserve">
+    <value>会话 {0}</value>
+  </data>
+  <data name="WorktreesTitle.Text" xml:space="preserve">
+    <value>工作树</value>
+  </data>
+  <data name="WorktreeDetached" xml:space="preserve">
+    <value>分离头指针</value>
+  </data>
+  <data name="WorktreeMainChip" xml:space="preserve">
+    <value>主</value>
+  </data>
+  <data name="WorktreeDirtyChip" xml:space="preserve">
+    <value>有未提交改动</value>
+  </data>
+  <data name="WorktreeOpenThreadButton" xml:space="preserve">
+    <value>打开会话</value>
+  </data>
+  <data name="WorktreeMergeButton" xml:space="preserve">
+    <value>合并</value>
+  </data>
+  <data name="WorktreeRemoveButton" xml:space="preserve">
+    <value>移除</value>
+  </data>
+  <data name="WorktreeNotGitError" xml:space="preserve">
+    <value>当前工作区不是 git 仓库。</value>
+  </data>
+  <data name="WorktreeDirtyConflictError" xml:space="preserve">
+    <value>工作树有未提交改动，请先提交、暂存或使用强制移除。</value>
+  </data>
+  <data name="WorktreeDirtyHint" xml:space="preserve">
+    <value>请检查工作区是否为干净的 git 仓库。</value>
+  </data>
+  <data name="WorktreeGitErrorFormat" xml:space="preserve">
+    <value>Git 错误：{0}</value>
+  </data>
+  <data name="WorktreeMergeConflictFormat" xml:space="preserve">
+    <value>合并冲突：{0}。合并已中止，工作区未受影响。</value>
+  </data>
+  <data name="WorktreeTurnRunningError" xml:space="preserve">
+    <value>请先停止正在运行的回合，再合并或移除该工作树。</value>
+  </data>
+  <data name="WorktreeMergedFormat" xml:space="preserve">
+    <value>已将 {0} 合并到 {1}</value>
+  </data>
+  <data name="WorktreeRemovedNotice" xml:space="preserve">
+    <value>工作树已移除。</value>
+  </data>
+  <data name="WorktreesEmptyDisconnectedTitle" xml:space="preserve">
+    <value>守护进程离线</value>
+  </data>
+  <data name="WorktreesEmptyDisconnectedHint" xml:space="preserve">
+    <value>连接本地守护进程后将在此显示工作树。</value>
+  </data>
+  <data name="WorktreesEmptyNoRepoTitle" xml:space="preserve">
+    <value>未选择 git 仓库</value>
+  </data>
+  <data name="WorktreesEmptyNoRepoHint" xml:space="preserve">
+    <value>请选择或添加一个 git 仓库工作区以查看工作树。</value>
+  </data>
+  <data name="WorktreesEmptyNoneTitle" xml:space="preserve">
+    <value>暂无工作树</value>
+  </data>
+  <data name="WorktreesEmptyNoneHint" xml:space="preserve">
+    <value>创建启用工作树隔离的会话后会显示在此。</value>
+  </data>
+  <data name="WorktreesEmptyFilterTitle" xml:space="preserve">
+    <value>没有匹配的工作树</value>
+  </data>
+  <data name="WorktreesEmptyFilterHint" xml:space="preserve">
+    <value>请尝试其他分支或路径筛选。</value>
+  </data>
+  <data name="RemoveWorktreeTitle.Text" xml:space="preserve">
+    <value>移除工作树</value>
+  </data>
+  <data name="RemoveWorktreeMessageFormat" xml:space="preserve">
+    <value>移除位于 {1} 的工作树 {0}？</value>
+  </data>
+  <data name="ForceRemoveLabel.Text" xml:space="preserve">
+    <value>强制移除（丢弃未提交改动）</value>
+  </data>
+  <data name="RemoveWorktreeCancelButton.Content" xml:space="preserve">
+    <value>取消</value>
+  </data>
+  <data name="RemoveWorktreeConfirmButton.Content" xml:space="preserve">
+    <value>移除</value>
+  </data>
+  <data name="RemoveWorktreeHint.Text" xml:space="preserve">
+    <value>移除工作树默认保留分支，强制移除会丢弃未提交改动。</value>
+  </data>
+  <data name="SettingsSidebarTitle.Text" xml:space="preserve">
+    <value>设置与诊断</value>
+  </data>
+  <data name="SettingsSidebarVersionFormat" xml:space="preserve">
+    <value>本地工作台 v{0}</value>
+  </data>
+  <data name="SettingsNavGeneral.Text" xml:space="preserve">
+    <value>通用</value>
+  </data>
+  <data name="SettingsNavAppearance.Text" xml:space="preserve">
+    <value>外观</value>
+  </data>
+  <data name="SettingsNavDrivers.Text" xml:space="preserve">
+    <value>CLI 驱动</value>
+  </data>
+  <data name="SettingsNavOutbound.Text" xml:space="preserve">
+    <value>出站 MCP</value>
+  </data>
+  <data name="SettingsNavSsh.Text" xml:space="preserve">
+    <value>SSH 远程租约</value>
+  </data>
+  <data name="SettingsNavDiagnostics.Text" xml:space="preserve">
+    <value>诊断</value>
+  </data>
+  <data name="SettingsNoMatchText.Text" xml:space="preserve">
+    <value>没有匹配的设置项。</value>
+  </data>
+  <data name="GeneralSubtitle.Text" xml:space="preserve">
+    <value>本地工作台、语言与工作区默认项。</value>
+  </data>
+  <data name="LanguageLabel.Text" xml:space="preserve">
+    <value>语言</value>
+  </data>
+  <data name="LanguageHint.Text" xml:space="preserve">
+    <value>在 English 与简体中文之间即时切换整个界面。</value>
+  </data>
+  <data name="WorkspaceLabel.Text" xml:space="preserve">
+    <value>当前工作区</value>
+  </data>
+  <data name="SettingsNoWorkspaceSelected" xml:space="preserve">
+    <value>未选择工作区</value>
+  </data>
+  <data name="LocalDaemonLabel.Text" xml:space="preserve">
+    <value>本地守护进程</value>
+  </data>
+  <data name="SettingsDaemonOnline" xml:space="preserve">
+    <value>在线</value>
+  </data>
+  <data name="SettingsDaemonOffline" xml:space="preserve">
+    <value>离线</value>
+  </data>
+  <data name="SettingsDaemonVersionFormat" xml:space="preserve">
+    <value>版本 {0} · PID {1}</value>
+  </data>
+  <data name="SettingsDaemonPipeFormat" xml:space="preserve">
+    <value>命名管道：{0}</value>
+  </data>
+  <data name="SettingsDaemonZeroTcpNote.Text" xml:space="preserve">
+    <value>仅本地通信 · 零 TCP 监听端口 · 零 Web 视图运行时</value>
+  </data>
+  <data name="AppearanceSubtitle.Text" xml:space="preserve">
+    <value>选择界面配色，更改即时生效并持久保存。</value>
+  </data>
+  <data name="SettingsLightTitle.Text" xml:space="preserve">
+    <value>日光石板</value>
+  </data>
+  <data name="SettingsLightSubtitle.Text" xml:space="preserve">
+    <value>浅色表面、石板色文字与靛蓝强调色。</value>
+  </data>
+  <data name="SettingsDarkTitle.Text" xml:space="preserve">
+    <value>黑曜海军蓝</value>
+  </data>
+  <data name="SettingsDarkSubtitle.Text" xml:space="preserve">
+    <value>深海军蓝工作台与高对比文字。</value>
+  </data>
+  <data name="DriversTitle.Text" xml:space="preserve">
+    <value>CLI 驱动</value>
+  </data>
+  <data name="DriversSubtitle.Text" xml:space="preserve">
+    <value>真实驱动发现、适配器状态与策略。</value>
+  </data>
+  <data name="LocalFirstSandboxActive.Text" xml:space="preserve">
+    <value>本地优先沙箱已启用</value>
+  </data>
+  <data name="RunDoctorButton.Content" xml:space="preserve">
+    <value>运行诊断</value>
+  </data>
+  <data name="DriversTableTitle.Text" xml:space="preserve">
+    <value>已配置驱动</value>
+  </data>
+  <data name="DriversTableSubtitle.Text" xml:space="preserve">
+    <value>来自本地守护进程的驱动注册表。</value>
+  </data>
+  <data name="DriversCheckedFormat" xml:space="preserve">
+    <value>已检查 {0} 个驱动</value>
+  </data>
+  <data name="DriverColumnHeader.Text" xml:space="preserve">
+    <value>驱动</value>
+  </data>
+  <data name="AdapterColumnHeader.Text" xml:space="preserve">
+    <value>适配器</value>
+  </data>
+  <data name="StatusColumnHeader.Text" xml:space="preserve">
+    <value>状态</value>
+  </data>
+  <data name="ProtocolColumnHeader.Text" xml:space="preserve">
+    <value>协议</value>
+  </data>
+  <data name="PolicyColumnHeader.Text" xml:space="preserve">
+    <value>策略</value>
+  </data>
+  <data name="DetailColumnHeader.Text" xml:space="preserve">
+    <value>详情</value>
+  </data>
+  <data name="DriverReady" xml:space="preserve">
+    <value>就绪</value>
+  </data>
+  <data name="DriverUnavailable" xml:space="preserve">
+    <value>不可用</value>
+  </data>
+  <data name="DriversEmptyConnect" xml:space="preserve">
+    <value>连接守护进程以发现驱动。</value>
+  </data>
+  <data name="DriversEmptyOffline" xml:space="preserve">
+    <value>守护进程离线，无法获取驱动状态。</value>
+  </data>
+  <data name="DriversEmptyFilter" xml:space="preserve">
+    <value>没有匹配的驱动。</value>
+  </data>
+  <data name="CustomAcpProfilesTitle.Text" xml:space="preserve">
+    <value>自定义 ACP 配置</value>
+  </data>
+  <data name="CustomAcpProfilesHint.Text" xml:space="preserve">
+    <value>将 ONEAGENT_ADAPTERS_DIR 指向受信任的适配器目录，并用 sha256 校验值固定每个清单；未固定或被修改的适配器会被拒绝。</value>
+  </data>
+  <data name="OutboundTitle.Text" xml:space="preserve">
+    <value>出站 MCP</value>
+  </data>
+  <data name="OutboundSubtitle.Text" xml:space="preserve">
+    <value>守护进程暴露的本地 stdio 桥接能力。</value>
+  </data>
+  <data name="OutboundCapabilitiesTitle.Text" xml:space="preserve">
+    <value>守护进程能力</value>
+  </data>
+  <data name="OutboundCapabilitiesEmpty" xml:space="preserve">
+    <value>守护进程未报告任何能力。</value>
+  </data>
+  <data name="LocalStdioBridgeTitle.Text" xml:space="preserve">
+    <value>本地 stdio 桥接</value>
+  </data>
+  <data name="LocalStdioBridgeHint.Text" xml:space="preserve">
+    <value>运行 oneagent mcp-stdio 通过本地 stdio 桥接 MCP 服务，无需开放网络端口。</value>
+  </data>
+  <data name="SshTitle.Text" xml:space="preserve">
+    <value>SSH 远程租约</value>
+  </data>
+  <data name="SshSubtitle.Text" xml:space="preserve">
+    <value>为远程 SSH 访问签发短期、限定范围的令牌。</value>
+  </data>
+  <data name="LeaseIssueTitle.Text" xml:space="preserve">
+    <value>签发租约</value>
+  </data>
+  <data name="LeaseRawTokenHint.Text" xml:space="preserve">
+    <value>原始令牌仅保存在此客户端内存中，绝不写入磁盘或日志。</value>
+  </data>
+  <data name="LeaseThreadIdLabel.Text" xml:space="preserve">
+    <value>会话 ID</value>
+  </data>
+  <data name="LeaseThreadIdBox.PlaceholderText" xml:space="preserve">
+    <value>绑定租约的会话 ID</value>
+  </data>
+  <data name="LeaseScopeLabel.Text" xml:space="preserve">
+    <value>范围</value>
+  </data>
+  <data name="LeaseScopeReadButton.Content" xml:space="preserve">
+    <value>只读</value>
+  </data>
+  <data name="LeaseScopeWriteButton.Content" xml:space="preserve">
+    <value>读写</value>
+  </data>
+  <data name="LeaseTtlLabel.Text" xml:space="preserve">
+    <value>有效期（秒）</value>
+  </data>
+  <data name="LeaseTtlBox.PlaceholderText" xml:space="preserve">
+    <value>900</value>
+  </data>
+  <data name="IssueLeaseButton.Content" xml:space="preserve">
+    <value>签发令牌</value>
+  </data>
+  <data name="ActiveLeasesTitle.Text" xml:space="preserve">
+    <value>活动租约</value>
+  </data>
+  <data name="LeasesSessionCountFormat" xml:space="preserve">
+    <value>本次会话 {0} 个租约</value>
+  </data>
+  <data name="LeasesEmpty" xml:space="preserve">
+    <value>本次会话尚未签发租约。</value>
+  </data>
+  <data name="LeasesNoMatch" xml:space="preserve">
+    <value>没有匹配的租约。</value>
+  </data>
+  <data name="LeaseUnboundThread" xml:space="preserve">
+    <value>未绑定</value>
+  </data>
+  <data name="LeaseExpiresFormat" xml:space="preserve">
+    <value>{0} 秒后过期</value>
+  </data>
+  <data name="LeaseExpiredLabel" xml:space="preserve">
+    <value>已过期</value>
+  </data>
+  <data name="LeaseRevokeButton" xml:space="preserve">
+    <value>吊销</value>
+  </data>
+  <data name="LeaseScopeRead" xml:space="preserve">
+    <value>只读</value>
+  </data>
+  <data name="LeaseScopeWrite" xml:space="preserve">
+    <value>读写</value>
+  </data>
+  <data name="LeaseIssueThreadRequired" xml:space="preserve">
+    <value>签发租约令牌前请输入会话 ID。</value>
+  </data>
+  <data name="LeaseTtlInvalid" xml:space="preserve">
+    <value>TTL 必须是 30 到 86400 之间的整数秒。</value>
+  </data>
+  <data name="LeaseIssueFailed" xml:space="preserve">
+    <value>无法签发租约令牌。</value>
+  </data>
+  <data name="DiagnosticsSubtitle.Text" xml:space="preserve">
+    <value>本地日志路径与只读守护进程状态快照。</value>
+  </data>
+  <data name="DaemonStatusJsonTitle.Text" xml:space="preserve">
+    <value>守护进程状态（只读）</value>
+  </data>
 </root>
