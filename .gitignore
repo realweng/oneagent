@@ -9,10 +9,6 @@
 *.db-wal
 *.db-shm
 
-# WebView UI
-webview-ui/node_modules/
-webview-ui/dist/
-
 # macOS Swift build caches
 clients/macos/.build/
 clients/macos/.swiftpm/

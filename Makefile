@@ -2,7 +2,7 @@ BINARY := oneagent
 LDFLAGS := -s -w -X oneagent/internal/cli.Version=0.1.0-dev
 GOFLAGS := -trimpath
 
-.PHONY: proto build-darwin build-windows build-linux build-all ui-build macos-test macos-bundle test test-race vet size-check clean
+.PHONY: proto build-darwin build-windows build-linux build-all macos-test macos-bundle test test-race vet size-check clean
 
 proto:
 	@mkdir -p internal/proto/v1
@@ -28,13 +28,6 @@ build-all: build-darwin build-windows build-linux
 
 size-check: build-all
 	@ls -lh bin/darwin/$(BINARY) bin/windows/$(BINARY).exe bin/linux/$(BINARY)
-
-ui-build:
-	npm --prefix webview-ui ci
-	npm --prefix webview-ui run typecheck
-	npm --prefix webview-ui run check:i18n
-	npm --prefix webview-ui run build
-	npm --prefix webview-ui run check:csp
 
 macos-test:
 	swift test --package-path clients/macos
