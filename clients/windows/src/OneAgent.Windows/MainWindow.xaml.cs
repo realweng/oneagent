@@ -75,7 +75,7 @@ public sealed partial class MainWindow : Window
         {
             ExtendsContentIntoTitleBar = true;
             SetTitleBar(AppTitleBar);
-            var windowSize = new Windows.Graphics.SizeInt32 { Width = 1360, Height = 860 };
+            var windowSize = new global::Windows.Graphics.SizeInt32 { Width = 1360, Height = 860 };
             AppWindow.Resize(windowSize);
         }
         catch
