@@ -95,12 +95,18 @@ clients/linux/scripts/build_packages.sh --format deb,rpm --arch amd64 \
 ```
 
 Outputs default to `dist/linux/<deb-arch>/` (`oneagent_<version>-1_<arch>.deb`
-and `oneagent-<version>-1.<rpm-arch>.rpm`). The script requires `dpkg-deb` for
-deb and `rpmbuild` for rpm, checks the Go daemon is < 18 MiB, verifies dynamic
-Qt 6 linking, detects the minimum GLIBC version with `objdump -T`, installs
-desktop/icon/color-scheme/doc files, and writes a `/usr/bin/oneagent-linux`
-launcher that exports `LD_LIBRARY_PATH`, `QT_PLUGIN_PATH`, `QML2_IMPORT_PATH`,
-and `QML_IMPORT_PATH`.
+and `oneagent-<version>-1.<rpm-arch>.rpm`). For deb the script prefers
+`dpkg-deb -Zxz` and falls back to an equivalent portable `ar` + `tar` + `xz`
+writer when `dpkg-deb` is unavailable (for example in glibc-2.28 manylinux
+containers); xz members keep older dpkg 1.19 (UOS/Deepin 20.x) compatible. RPM
+requires `rpmbuild`. The script checks the Go daemon is < 18 MiB, verifies
+dynamic Qt 6 linking, detects the minimum GLIBC version with `objdump -T`,
+installs desktop/icon/doc files and app-private QTermWidget data under
+`/usr/lib/oneagent/share/qtermwidget6/` (avoiding conflicts with distro
+`qtermwidget-data`), never bundles `libstdc++`/`libgcc_s` or GL/EGL/DRM dispatch
+libraries (those come from the host; see package dependencies), and writes a
+`/usr/bin/oneagent-linux` launcher that exports `LD_LIBRARY_PATH`,
+`QT_PLUGIN_PATH`, `QML2_IMPORT_PATH`, and `QML_IMPORT_PATH`.
 
 The AppImage build remains available:
 
@@ -140,34 +146,30 @@ python3 clients/linux/scripts/static_check.py
 
 ## Validation status
 
-Validated on Linux in the devbox Ubuntu 20.04 build container with Qt 6.6.3 and
-QTermWidget 2.4.0 (amd64):
+Validated in the devbox containers with the `manylinux_2_28` glibc-2.28 build
+flow (Qt 6.8.3, QTermWidget 2.4.0, amd64), 2027-01-01:
 
-1. `clients/linux/scripts/build_packages.sh --format deb --arch amd64 --version 0.1.0 --build`
-   built `oneagent_0.1.0-1_amd64.deb`; `dpkg -i` succeeded and
-   `oneagent-linux --version` printed `OneAgentLinux 0.1.0`.
-2. Clean-environment `ldd` with the installed launcher's `LD_LIBRARY_PATH`
-   resolved Qt 6 and `libqtermwidget6.so.2` from `/usr/lib/oneagent/lib`.
-3. An Xvfb smoke launch (`oneagent-linux --debug`) started the Qt client and
-   bundled daemon over UDS and completed approval/workspace/thread/daemon IPC
-   calls (terminated by the 8-second timeout as expected).
-4. `build_packages.sh --format rpm --arch amd64 --version 0.1.0 --build` built
-   `oneagent-0.1.0-1.x86_64.rpm`; `rpm -qip` / `rpm -qlp` verified metadata,
-   architecture, file layout, and the `glibc >= 2.30` dependency. Installation on
-   an RPM-based distribution was not run locally.
-5. `arm64` package builds and the GitHub Actions Qt 6.8.3 toolchain path are
-   covered by `.github/workflows/release.yml` and remain to be validated by the
-   first workflow run.
-6. Update-module verification: a clean rebuild of the Qt client with Qt 6.8.2
-   and QTermWidget in the `debian:trixie-slim` devbox container, followed by an
-   Xvfb smoke run against the latest Go daemon, verified the Settings update
-   card in English (idle → checking → localized error `Failed to check for
-   updates.` when GitHub is unreachable; logs show `update.status` and
-   `update.check` RPCs; screenshot inspected). The round 3 rebuild/smoke with
-   version `0.2.0-rc.1` again showed the online daemon and preserved the error
-   after the follow-up status refresh. Static checks also verify the
-   error/notice texts render as plain text.
+1. `clients/linux/scripts/build_packages.sh` built
+   `oneagent_0.2.0-1_amd64.deb` with max required symbol `GLIBC_2.28`, xz deb
+   members, and app-private QTermWidget data. `dpkg -i` succeeded on both a
+   Deepin 20.4/UOS-like container (glibc 2.28.21, dpkg 1.19.7) and
+   `debian:trixie-slim` with system `qtermwidget-data 2.1.0-1` installed.
+2. Under Xvfb with default GLX rendering, the installed launcher
+   `/usr/bin/oneagent-linux --debug` started the client and bundled daemon,
+   loaded `/usr/lib/oneagent/lib/libQt6Core.so.6` and
+   `libqtermwidget6.so.2`, opened the workbench, displayed the terminal drawer
+   (QTermWidget color scheme resolved, `/bin/bash` started) and completed the
+   Settings `update.check` RPC (`0.2.0` up to date) on both containers.
+3. `--format rpm` built `oneagent-0.2.0-1.x86_64.rpm`; `rpm -qip` / `rpm -qlp`
+   verified metadata, architecture, file layout, app-private QTermWidget data,
+   and `libglvnd-egl`/`libglvnd-glx` requirements. Installation on an RPM-based
+   desktop was not run locally.
+4. `arm64` packages and the GitHub Actions workflow are validated by the release
+   workflow run; the workflow embeds the same manylinux_2_28 container steps for
+   amd64 and arm64.
+5. Static checks (`python3 clients/linux/scripts/static_check.py`) pass, with
+   zh_CN/en_US translation parity across 300 messages.
 
-Remaining functional validation on a Linux desktop session: Light/Dark theme
-switching, `zh_CN`/`en_US` switching, UDS streaming, approvals, git diff, and
-the terminal drawer.
+Remaining functional validation on a real Linux desktop session: Light/Dark
+theme switching, `zh_CN`/`en_US` switching, UDS streaming, approvals, git diff,
+and multi-thread/workspace workflows.

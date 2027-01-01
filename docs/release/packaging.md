@@ -146,9 +146,17 @@ The Linux matrix runs on GitHub-hosted Ubuntu 24.04 runners:
 - `ubuntu-24.04` for `amd64` (Qt host `linux`, arch `linux_gcc_64`)
 - `ubuntu-24.04-arm` for `arm64` (Qt host `linux_arm64`, arch `linux_gcc_arm64`)
 
-Both jobs install the official Qt 6.8.3 Linux binaries with `aqtinstall`, build
-`lxqt-build-tools` 2.4.0 and `qtermwidget` 2.4.0 from source into a temporary
-prefix, then run:
+Host steps install minimal packaging tools, install the official Qt 6.8.3 Linux
+binaries with `aqtinstall`, fetch the `lxqt-build-tools` 2.4.0 and `qtermwidget`
+2.4.0 sources, and cross-build the pure-Go daemon (`CGO_ENABLED=0`, < 18 MiB).
+The Qt 6 client build, QTermWidget build, and deb/rpm packaging run inside the
+matching `quay.io/pypa/manylinux_2_28_x86_64` / `manylinux_2_28_aarch64`
+container (AlmaLinux 8, glibc 2.28, GCC 14 toolchain, CMake 4). Inside the
+container the workflow installs `rpm-build`, the XCB helper libraries,
+`libxkbcommon-x11`, and `gtk3` from AlmaLinux 8 repositories, builds
+`lxqt-build-tools` and QTermWidget with `-DCMAKE_INSTALL_PREFIX=/usr/lib/oneagent`
+(so QTermWidget's compile-time data paths point at the app-private prefix), then
+runs:
 
 ```bash
 bash clients/linux/scripts/build_packages.sh \
@@ -156,21 +164,35 @@ bash clients/linux/scripts/build_packages.sh \
   --arch amd64 \
   --version 0.2.0 \
   --build \
-  --output-dir dist/linux/amd64
+  --skip-daemon \
+  --daemon /runner-oneagent \
+  --output-dir /src/dist/linux/amd64
 ```
 
-The script builds the pure-Go daemon (`CGO_ENABLED=0`, < 18 MiB), builds the
-Qt 6 client natively, stages a self-contained rootfs under `/usr/lib/oneagent/`
+The script stages a self-contained rootfs under `/usr/lib/oneagent/`
 (client, daemon, bundled dynamic Qt/QTermWidget libraries, plugins, QML modules,
-QTermWidget color schemes and keyboard layouts), and invokes `dpkg-deb` and
-`rpmbuild`. Key layout:
+QTermWidget color schemes and keyboard layouts), and invokes `rpmbuild`; deb
+packages are written with `dpkg-deb -Zxz` when available or an equivalent
+portable `ar` + `tar` + `xz` writer in build containers without `dpkg-deb`.
+Key layout:
 
 - `/usr/bin/oneagent-linux` — shell launcher setting `LD_LIBRARY_PATH`,
   `QT_PLUGIN_PATH`, `QML2_IMPORT_PATH` and `QML_IMPORT_PATH`
 - `/usr/lib/oneagent/` — real client binary, daemon, `lib/`, `plugins/`, `qml/`
+- `/usr/lib/oneagent/share/qtermwidget6/{color-schemes,kb-layouts}/...` —
+  app-private QTermWidget data, so the package does not conflict with a distro
+  `qtermwidget-data` package
 - `/usr/share/applications/oneagent.desktop`, hicolor icons
-- `/usr/share/qtermwidget6/{color-schemes,kb-layouts}/...`
 - `/usr/share/doc/oneagent/` — `NOTICE.md`, copyright and license texts
+
+The deb control/data members always use xz so older dpkg releases (for example
+UOS/Deepin 20.x dpkg 1.19) can install the package. `libstdc++`, `libgcc_s`, and
+the GL/EGL/GLX/DRM dispatch libraries are intentionally **not** bundled: they
+are resolved from the target system (`Depends: libc6 (>= MIN_GLIBC), libgcc-s1 |
+libgcc1, libstdc++6, libgl1, libegl1`; RPM `Requires: glibc >= MIN_GLIBC,
+libglvnd-egl, libglvnd-glx`) so host Mesa/LLVM graphics stacks keep working.
+The script detects the minimum GLIBC symbol version from the staged binaries
+with `objdump -T` and records it in package dependencies.
 
 Local options:
 
@@ -181,13 +203,11 @@ clients/linux/scripts/build_packages.sh --format deb,rpm --arch amd64 \
   --client /path/to/oneagent-linux --daemon /path/to/oneagent --skip-daemon
 ```
 
-The script detects the minimum GLIBC symbol version from the built binaries with
-`objdump -T` and records it in package dependencies. **Compatibility note:**
-packages built on the Ubuntu 24.04 GitHub runners inherit glibc 2.39, so they
-target Ubuntu 24.04+/Debian 13+/Fedora 40+/RHEL 10+ class systems. For older
-distributions (for example Kylin/UOS with glibc 2.31), build on a matching base
-image using the same script (see the devbox container validation in the Linux
-README) or use the AppImage build script.
+**Compatibility note:** because the client is built in manylinux_2_28 on both
+architectures, bundled libraries require at most glibc 2.28, targeting
+UOS/Deepin 20.x, Debian 10+, and newer desktop distributions with GLVND/Mesa
+installed. (The earlier v0.2.0 release was built on Ubuntu 24.04 and required
+glibc 2.38; use v0.2.1 or newer for Debian 12/UOS/Deepin 20.x compatibility.)
 
 The existing AppImage script remains available for single-file distribution:
 
@@ -259,39 +279,42 @@ rpm -qip dist/linux/amd64/oneagent-0.1.0-1.x86_64.rpm
 
 ## Validation status (2027-01-01)
 
-- Linux `deb`: built and installed in the devbox Ubuntu 20.04 container with
-  Qt 6.6.3/QTermWidget 2.4.0; `oneagent-linux --version` reported `0.1.0`;
-  clean-environment `ldd` resolved bundled Qt/QTermWidget libraries from
-  `/usr/lib/oneagent/lib`; Xvfb smoke launch started the client and local
-  daemon and completed IPC calls.
-- Linux `rpm`: built on the same container with `rpmbuild`; `rpm -qip`/`rpm -qlp`
-  verified metadata, architecture, file layout, and `glibc >= 2.30` requirement.
-  Installation on an RPM-based distro was not run in this environment.
-- Linux `arm64` and the GitHub Actions Qt 6.8.3 path have not been executed
-  locally; the workflow's first run (preferably `workflow_dispatch`) is the
-  validation step for those jobs.
-- macOS `arm64`: `build_dmg.sh --ad-hoc --arch arm64 --version 0.1.0` built and
-  verified a DMG with embedded daemon and matching `lipo` architecture.
-- Windows: on a Windows 11 devbox (VS 2026 Enterprise + Windows SDK 10.0.26100
-  + .NET 8), the standard `build_windows.ps1` built the Go daemon, WinUI 3
-  publish output, and unsigned MSIX with `MakeAppx.exe` (35.34 MiB earlier;
-  the final round 3 source with `-Version 0.2.0-rc.1` produced
-  `OneAgent.Windows_0.2.0.0_x64.msix`, 35.11 MiB, staged
-  `Identity Version="0.2.0.0"`; the default build still produced `0.1.0.0`).
-  Go Windows tests, an 89-case Go/C# Windows `filepath.Clean`/`filepath.Join`/
-  pipe-hash parity harness, and an unpackaged client+daemon runtime update-card
-  smoke (non-canonical `ONEAGENT_DATA_DIR` override, Named Pipe connect, update
-  RPCs, preserved localized error state, screenshots) passed. Signed MSIX
-  installation, ARM64 Windows build, and GitHub Actions runners were not run
-  locally; the workflow uses Windows runners for full validation.
-- Linux Qt update UI: a clean Qt 6.8.2 + QTermWidget rebuild and Xvfb smoke in
-  the `debian:trixie-slim` devbox container verified the Settings update card
-  against the latest daemon (idle → checking → localized error; logs show
-  `update.status`/`update.check`); the round 3 rebuild/smoke with version
-  `0.2.0-rc.1` repeated the check and preserved the localized error after the
-  follow-up status refresh.
-- The workflow itself has been parsed as valid YAML; it has not yet been run on
-  GitHub Actions.
+- GitHub Actions release run `53141952226` (tag `v0.2.0`, Ubuntu 24.04 build
+  hosts) passed validate, Linux amd64/arm64, Windows x64/arm64, macOS
+  arm64/x86_64, and immutable-release publish jobs.
+- Linux `deb` compatibility fix validated in the devbox `manylinux_2_28`
+  container with the new workflow steps: glibc requirement detected as `>= 2.28`,
+  deb members use xz, QTermWidget data is app-private. The resulting
+  `oneagent_0.2.0-1_amd64.deb` installed cleanly (`dpkg -i` exit 0) on both a
+  Deepin 20.4/UOS-like container (glibc 2.28.21, dpkg 1.19.7) and
+  `debian:trixie-slim` with distro `qtermwidget-data 2.1.0-1` installed. Under
+  Xvfb with default GLX rendering, the installed `/usr/bin/oneagent-linux`
+  launcher started the client and bundled daemon, opened the workbench and
+  terminal panel (QTermWidget color scheme loaded, `/bin/bash` spawned), and the
+  Settings update card completed `update.check` (`0.2.0` up to date).
+- Linux `rpm`: built with `rpmbuild` and inspected (`rpm -qip` / `rpm -qlp`) to
+  confirm metadata, file layout, app-private QTermWidget data, and the
+  `libglvnd-egl`/`libglvnd-glx` requirements; installation on an RPM-based
+  desktop was not run in this environment.
+- Linux `arm64` remains covered by the GitHub Actions matrix and is validated by
+  the release workflow run.
+- macOS `arm64`: the v0.2.0 DMG artifact was installed on the local Mac
+  (`ditto`, quarantine removal, `codesign --verify --deep --strict`), launched,
+  and verified in zh-CN/en-US/dark screenshots; live `update.status`/
+  `update.check` reported `0.2.0` up to date, and a simulated `0.1.0` daemon
+  completed download, SHA-256 verification, staging, and `update.install` handoff
+  to the mounted DMG. The traffic-light buttons are now vertically centered in
+  the custom 44 pt title bar (fix included in v0.2.1).
+- Windows `x64`: the v0.2.0 MSIX artifact was extracted and run unpackaged on
+  Windows 11 (`winbox`); the client connected to the named-pipe daemon and the
+  Settings update card reported `v0.2.0` up to date. Unsigned MSIX
+  `Add-AppxPackage -AllowUnsigned` fails with `0x80073D2C` as expected. Go tests
+  (`internal/update`, `internal/transport`, `internal/cli`) and a 95-case
+  Go/C# Windows path/pipe parity harness passed. Asset downloads from
+  `github.com` are blocked in that test environment, so `update.download` was
+  not exercised there.
+- The updated Linux workflow has been syntax-checked as valid YAML and its
+  embedded shell scripts pass `bash -n`; v0.2.1 is the workflow validation run.
 
 ## Repository
 

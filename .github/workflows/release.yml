@@ -79,13 +79,17 @@ jobs:
       matrix:
         include:
           - arch: amd64
+            goarch: amd64
             runner: ubuntu-24.04
             qt_host: linux
             qt_arch: linux_gcc_64
+            container_image: quay.io/pypa/manylinux_2_28_x86_64
           - arch: arm64
+            goarch: arm64
             runner: ubuntu-24.04-arm
             qt_host: linux_arm64
             qt_arch: linux_gcc_arm64
+            container_image: quay.io/pypa/manylinux_2_28_aarch64
     steps:
       - name: Checkout release tag
         uses: actions/checkout@v4
@@ -98,24 +102,12 @@ jobs:
           go-version-file: go.mod
           cache: true
 
-      - name: Install Linux build dependencies
+      - name: Install Linux packaging tools
         run: |
           set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            ca-certificates curl xz-utils p7zip-full python3-venv \
-            cmake ninja-build g++ make pkg-config rpm dpkg-dev \
-            libgl1 libegl1 libopengl0 libglx0 libdbus-1-3 libfontconfig1 libfreetype6 \
-            libgl-dev libglx-dev libopengl-dev libegl-dev libx11-dev libxext-dev libxrender-dev \
-            libxi-dev libxtst-dev libxkbcommon-dev libxkbcommon-x11-dev \
-            libxcb1-dev libxcb-cursor-dev libxcb-icccm4-dev libxcb-image0-dev libxcb-keysyms1-dev \
-            libxcb-randr0-dev libxcb-render-util0-dev libxcb-shape0-dev libxcb-sync-dev \
-            libxcb-xfixes0-dev libxcb-xinerama0-dev libxcb-xkb-dev \
-            libfontconfig1-dev libfreetype-dev libdbus-1-dev libglib2.0-dev libsm-dev libice-dev \
-            libx11-xcb1 libxcb1 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
-            libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-sync1 libxcb-xfixes0 \
-            libxcb-xinerama0 libxcb-xkb1 libxkbcommon0 libxkbcommon-x11-0 \
-            libsm6 libice6 libxi6 libxtst6 libglib2.0-0t64
+            ca-certificates curl xz-utils python3-venv dpkg-dev rpm
 
       - name: Install Qt 6.8.3 official binaries
         run: |
@@ -134,54 +126,92 @@ jobs:
           test -f "$QT_ROOT/lib/cmake/Qt6/Qt6Config.cmake"
           echo "QT_ROOT=$QT_ROOT" >> "$GITHUB_ENV"
 
-      - name: Build lxqt-build-tools and QTermWidget 2.4.0
+      - name: Fetch lxqt-build-tools and QTermWidget 2.4.0 sources
         run: |
           set -euo pipefail
-          PREFIX="$RUNNER_TEMP/oneagent-prefix"
-          SRC="$RUNNER_TEMP/oneagent-src"
-          mkdir -p "$PREFIX" "$SRC"
-          cd "$SRC"
-          curl -fsSL -o lxqt-build-tools.tar.xz \
+          mkdir -p "$RUNNER_TEMP/oa-src"
+          curl -fsSL -o "$RUNNER_TEMP/oa-src/lxqt-build-tools.tar.xz" \
             https://github.com/lxqt/lxqt-build-tools/releases/download/2.4.0/lxqt-build-tools-2.4.0.tar.xz
-          curl -fsSL -o qtermwidget.tar.xz \
+          curl -fsSL -o "$RUNNER_TEMP/oa-src/qtermwidget.tar.xz" \
             https://github.com/lxqt/qtermwidget/releases/download/2.4.0/qtermwidget-2.4.0.tar.xz
-          tar -xf lxqt-build-tools.tar.xz
-          tar -xf qtermwidget.tar.xz
-          cmake -S lxqt-build-tools-2.4.0 -B build-lxqt -G Ninja \
-            -DCMAKE_INSTALL_PREFIX="$PREFIX" \
-            -DCMAKE_PREFIX_PATH="$QT_ROOT"
-          cmake --build build-lxqt
-          cmake --install build-lxqt
-          cmake -S qtermwidget-2.4.0 -B build-qtermwidget -G Ninja \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_INSTALL_PREFIX="$PREFIX" \
-            -DCMAKE_PREFIX_PATH="$QT_ROOT;$PREFIX"
-          cmake --build build-qtermwidget
-          cmake --install build-qtermwidget
-          test -f "$PREFIX/share/qtermwidget6/color-schemes/DarkPastels.colorscheme"
-          echo "QTERMWIDGET_PREFIX=$PREFIX" >> "$GITHUB_ENV"
-          echo "$QT_ROOT/bin" >> "$GITHUB_PATH"
-          echo "$PREFIX/bin" >> "$GITHUB_PATH"
 
-      - name: Build Linux client and deb/rpm packages
+      - name: Cross-build Go daemon (CGO disabled)
         env:
           RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
         run: |
           set -euo pipefail
-          export CMAKE_PREFIX_PATH="$QT_ROOT:$QTERMWIDGET_PREFIX"
-          export QT_PLUGINS_DIR="$QT_ROOT/plugins"
-          export QT_QML_DIR="$QT_ROOT/qml"
-          export QTERMWIDGET_SCHEMES_DIR="$QTERMWIDGET_PREFIX/share/qtermwidget6/color-schemes"
-          export LD_LIBRARY_PATH="$QT_ROOT/lib:$QTERMWIDGET_PREFIX/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          mkdir -p "$RUNNER_TEMP/oa-bin"
+          CGO_ENABLED=0 GOOS=linux GOARCH=${{ matrix.goarch }} go build -trimpath \
+            -ldflags "-s -w -X oneagent/internal/cli.Version=${RELEASE_VERSION}" \
+            -o "$RUNNER_TEMP/oa-bin/oneagent" ./cmd/oneagent
+          size="$(stat -c%s "$RUNNER_TEMP/oa-bin/oneagent")"
+          if [[ "$size" -ge 18874368 ]]; then
+            echo "::error::Go daemon is ${size} bytes; exceeds the 18 MB budget"
+            exit 1
+          fi
+          echo "Daemon binary size: ${size} bytes"
+
+      - name: Build Linux client and deb/rpm packages in glibc 2.28 container
+        env:
+          RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
           # deb/rpm versions use '~' for pre-release ordering (hyphen is not
           # accepted in RPM Version fields).
           LINUX_VERSION="${RELEASE_VERSION//-/~}"
+          QT_REL="${QT_ROOT#$HOME/Qt/}"
+          QT_IN_CONTAINER="/qt/$QT_REL"
+          cat > "$RUNNER_TEMP/linux-container-build.sh" <<'CONTAINER_EOF'
+          set -euo pipefail
+          # Install build/runtime libraries from AlmaLinux 8 (glibc 2.28) so every
+          # bundled shared library remains compatible with UOS/Deepin 20.x and
+          # Debian 10+, while gcc-toolset provides a compiler new enough for Qt 6.8.
+          dnf install -y --disablerepo='epel*' --setopt=install_weak_deps=False \
+            rpm-build xcb-util-cursor xcb-util-wm xcb-util-image xcb-util-keysyms \
+            xcb-util-renderutil libxkbcommon-x11 gtk3
+          export CMAKE_POLICY_VERSION_MINIMUM=3.5
+          export CMAKE_PREFIX_PATH="$QT_IN_CONTAINER:/usr/lib/oneagent"
+          mkdir -p /work
+          cd /work
+          tar -xf /oa-src/lxqt-build-tools.tar.xz
+          tar -xf /oa-src/qtermwidget.tar.xz
+          cmake -S lxqt-build-tools-2.4.0 -B build-lxqt -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX=/usr/lib/oneagent \
+            -DCMAKE_PREFIX_PATH="$CMAKE_PREFIX_PATH"
+          cmake --build build-lxqt -j"$(nproc)"
+          cmake --install build-lxqt
+          cmake -S qtermwidget-2.4.0 -B build-qterm -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX=/usr/lib/oneagent \
+            -DCMAKE_PREFIX_PATH="$CMAKE_PREFIX_PATH"
+          cmake --build build-qterm -j"$(nproc)"
+          cmake --install build-qterm
+          test -f /usr/lib/oneagent/share/qtermwidget6/color-schemes/DarkPastels.colorscheme
+          export QT_PLUGINS_DIR="$QT_IN_CONTAINER/plugins"
+          export QT_QML_DIR="$QT_IN_CONTAINER/qml"
+          export QTERMWIDGET_SCHEMES_DIR=/usr/lib/oneagent/share/qtermwidget6/color-schemes
+          export LD_LIBRARY_PATH="$QT_IN_CONTAINER/lib:/usr/lib/oneagent/lib64:/usr/lib/oneagent/lib"
+          cd /src
           bash clients/linux/scripts/build_packages.sh \
             --format deb,rpm \
-            --arch "${{ matrix.arch }}" \
+            --arch "$TARGET_ARCH" \
             --version "$LINUX_VERSION" \
             --build \
-            --output-dir "dist/linux/${{ matrix.arch }}"
+            --skip-daemon \
+            --daemon /runner-oneagent \
+            --output-dir "/src/dist/linux/$TARGET_ARCH"
+          CONTAINER_EOF
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/src" \
+            -v "$RUNNER_TEMP/oa-src:/oa-src:ro" \
+            -v "$HOME/Qt:/qt:ro" \
+            -v "$RUNNER_TEMP/oa-bin/oneagent:/runner-oneagent:ro" \
+            -v "$RUNNER_TEMP/linux-container-build.sh:/build.sh:ro" \
+            -e QT_IN_CONTAINER="$QT_IN_CONTAINER" \
+            -e LINUX_VERSION="$LINUX_VERSION" \
+            -e TARGET_ARCH="${{ matrix.arch }}" \
+            "${{ matrix.container_image }}" \
+            bash /build.sh
+          sudo chown -R "$(id -u):$(id -g)" "dist/linux/${{ matrix.arch }}"
 
       - name: Inspect package metadata
         run: |
