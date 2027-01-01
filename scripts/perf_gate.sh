@@ -66,7 +66,7 @@ log "ONEAGENT_DEBUG=${ONEAGENT_DEBUG}"
 log "building three-platform CGO_ENABLED=0 binaries..."
 make build-all >/dev/null
 
-for entry in "darwin:bin/darwin/oneagent" "linux:bin/linux/oneagent" "windows:bin/windows/oneagent.exe"; do
+for entry in "darwin:bin/darwin/arm64/oneagent" "linux:bin/linux/oneagent" "windows:bin/windows/oneagent.exe"; do
   platform="${entry%%:*}"
   path="${entry#*:}"
   [[ -f "$path" ]] || die "$platform binary missing: $path"
@@ -83,7 +83,7 @@ done
 # ---------------------------------------------------------------------------
 log "measuring Go daemon cold start with ONEAGENT_DEBUG=1..."
 mkdir -p "$TMP_DIR/cold-data"
-python3 - "$TMP_DIR/cold.json" "$TMP_DIR/cold-data" "$REPO_ROOT/bin/darwin/oneagent" <<'PY'
+python3 - "$TMP_DIR/cold.json" "$TMP_DIR/cold-data" "$REPO_ROOT/bin/darwin/arm64/oneagent" <<'PY'
 import json
 import os
 import socket

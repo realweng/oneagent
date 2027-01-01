@@ -8,6 +8,7 @@ Rectangle {
     property string currentSection: "workbench"
     property string filterText: ""
     property bool addingWorkspace: false
+    property var expandedParents: ({})
     signal sectionRequested(string section)
     signal newThreadRequested()
     color: t.sidebarTint
@@ -28,23 +29,119 @@ Rectangle {
         return out
     }
 
-    readonly property var filteredThreads: {
-        var query = filterText.trim().toLowerCase()
-        var list = app.threads
+    function matchesThread(thread, query) {
+        if (query.length === 0) {
+            return true
+        }
+        var title = thread.title && thread.title.length > 0 ? thread.title : ""
+        var driver = driverLabel(thread.driver_id)
+        var status = threadStatusLabel(thread.status)
+        return title.toLowerCase().indexOf(query) >= 0
+                || driver.toLowerCase().indexOf(query) >= 0
+                || status.toLowerCase().indexOf(query) >= 0
+    }
+
+    function childThreadsOf(parentId) {
         var out = []
+        var list = app.threads
         for (var i = 0; i < list.length; ++i) {
             var thread = list[i]
-            var title = thread.title && thread.title.length > 0 ? thread.title : ""
-            var driver = driverLabel(thread.driver_id)
-            var status = threadStatusLabel(thread.status)
-            if (query.length === 0 || title.toLowerCase().indexOf(query) >= 0
-                    || driver.toLowerCase().indexOf(query) >= 0
-                    || status.toLowerCase().indexOf(query) >= 0) {
+            var pid = thread.parent_thread_id && thread.parent_thread_id.length > 0
+                    ? thread.parent_thread_id : ""
+            if (pid === parentId) {
                 out.push(thread)
             }
         }
         return out
     }
+
+    function subtreeMatches(thread, query) {
+        if (matchesThread(thread, query)) {
+            return true
+        }
+        var children = childThreadsOf(thread.id)
+        for (var i = 0; i < children.length; ++i) {
+            if (subtreeMatches(children[i], query)) {
+                return true
+            }
+        }
+        return false
+    }
+
+    function toggleParent(parentId) {
+        var next = {}
+        for (var key in expandedParents) {
+            next[key] = expandedParents[key]
+        }
+        if (next[parentId] === false) {
+            delete next[parentId]
+        } else {
+            next[parentId] = false
+        }
+        expandedParents = next
+    }
+
+    function buildThreadTree() {
+        var query = filterText.trim().toLowerCase()
+        var list = app.threads
+        var byId = {}
+        for (var i = 0; i < list.length; ++i) {
+            byId[list[i].id] = list[i]
+        }
+        var roots = []
+        var childMap = {}
+        for (var j = 0; j < list.length; ++j) {
+            var thread = list[j]
+            var parentId = thread.parent_thread_id && thread.parent_thread_id.length > 0
+                    ? thread.parent_thread_id : ""
+            var isChild = parentId.length > 0 && byId[parentId] !== undefined
+            if (isChild) {
+                if (!childMap[parentId]) {
+                    childMap[parentId] = []
+                }
+                childMap[parentId].push(thread)
+            } else {
+                roots.push(thread)
+            }
+        }
+        var out = []
+        function pushRow(source, depth, parentId, forceExpand) {
+            var children = childMap[source.id] || []
+            var item = {
+                id: source.id,
+                title: source.title,
+                driver_id: source.driver_id,
+                status: source.status,
+                parent_thread_id: source.parent_thread_id || "",
+                role: source.role || "",
+                isolation_mode: source.isolation_mode || "",
+                workspace_path: source.workspace_path || "",
+                worktree_branch: source.worktree_branch || "",
+                _depth: depth,
+                _parentId: parentId || "",
+                _hasChildren: children.length > 0,
+                _childCount: children.length
+            }
+            var collapsed = expandedParents[source.id] === false && !forceExpand
+            item._collapsed = collapsed
+            out.push(item)
+            if (children.length > 0 && !collapsed) {
+                for (var c = 0; c < children.length; ++c) {
+                    if (query.length === 0 || forceExpand || subtreeMatches(children[c], query)) {
+                        pushRow(children[c], depth + 1, source.id, forceExpand)
+                    }
+                }
+            }
+        }
+        for (var r = 0; r < roots.length; ++r) {
+            if (query.length === 0 || subtreeMatches(roots[r], query)) {
+                pushRow(roots[r], 0, "", query.length > 0)
+            }
+        }
+        return out
+    }
+
+    readonly property var filteredThreads: buildThreadTree()
 
     function driverLabel(driver) {
         if (driver === "claude") {
@@ -350,7 +447,7 @@ Rectangle {
 
                 ColumnLayout {
                     anchors.fill: parent
-                    anchors.leftMargin: 10
+                    anchors.leftMargin: 10 + (modelData._depth ? 16 : 0)
                     anchors.rightMargin: 8
                     anchors.topMargin: 6
                     anchors.bottomMargin: 6
@@ -359,6 +456,23 @@ Rectangle {
                     RowLayout {
                         Layout.fillWidth: true
                         spacing: 6
+                        Item {
+                            visible: modelData._hasChildren === true
+                            z: 5
+                            implicitWidth: 14
+                            implicitHeight: 14
+                            Text {
+                                anchors.centerIn: parent
+                                text: modelData._collapsed === true ? "▸" : "▾"
+                                color: t.textMuted
+                                font.pixelSize: 10
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: sidebar.toggleParent(modelData.id)
+                            }
+                        }
                         Rectangle {
                             implicitWidth: 6
                             implicitHeight: 6
@@ -367,7 +481,8 @@ Rectangle {
                         }
                         Text {
                             Layout.fillWidth: true
-                            text: modelData.title && modelData.title.length > 0 ? modelData.title : qsTr("New Thread")
+                            text: (modelData._depth > 0 ? "↳ " : "")
+                                  + (modelData.title && modelData.title.length > 0 ? modelData.title : qsTr("New Thread"))
                             color: t.textPrimary
                             font.pixelSize: 13
                             font.weight: selected ? Font.Medium : Font.Normal
@@ -384,6 +499,13 @@ Rectangle {
                             color: t.textMuted
                             font.pixelSize: t.fontSizeCaption
                             elide: Text.ElideRight
+                        }
+                        Text {
+                            visible: modelData._childCount > 0
+                            text: qsTr("%1 subagents").arg(modelData._childCount)
+                            color: t.textMuted
+                            font.pixelSize: t.fontSizeCaption
+                            font.family: "monospace"
                         }
                         Text {
                             text: sidebar.threadStatusLabel(modelData.status)

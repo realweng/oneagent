@@ -10,6 +10,16 @@ Rectangle {
 
     color: t.windowBg
 
+    function driverLabel(driver) {
+        if (driver === "codex") {
+            return "Codex"
+        }
+        if (driver === "kimi") {
+            return "Kimi CLI"
+        }
+        return "Claude Code"
+    }
+
     function setSection(next) {
         if (next !== "workbench" && next !== "approvals"
                 && next !== "worktrees" && next !== "settings") {
@@ -50,6 +60,39 @@ Rectangle {
         function onConnectedChanged() {
             if (app.connected) {
                 root.refreshCurrentSection()
+            }
+        }
+        function onDriverSwitchChanged() {
+            var pending = app.pendingDriverSwitch
+            if (pending && pending.thread_id !== undefined) {
+                driverSwitchDialog.pending = pending
+                if (!driverSwitchDialog.opened) {
+                    driverSwitchDialog.open()
+                }
+            } else if (driverSwitchDialog.opened) {
+                driverSwitchDialog.close()
+            }
+        }
+        function onRestoreCheckpointChanged() {
+            var cp = app.pendingRestoreCheckpoint
+            if (cp && cp.thread_id !== undefined) {
+                restoreDialog.target = cp
+                if (!restoreDialog.opened) {
+                    restoreDialog.open()
+                }
+            } else if (restoreDialog.opened) {
+                restoreDialog.close()
+            }
+        }
+        function onCheckpointDiffChanged() {
+            var state = app.checkpointDiff
+            if (state && state.thread_id !== undefined) {
+                checkpointDiffDialog.state = state
+                if (!checkpointDiffDialog.opened) {
+                    checkpointDiffDialog.open()
+                }
+            } else if (checkpointDiffDialog.opened) {
+                checkpointDiffDialog.close()
             }
         }
     }
@@ -421,5 +464,252 @@ Rectangle {
     NewThreadDialog {
         id: newThreadDialog
         onCreated: root.setSection("workbench")
+    }
+
+    // Wave 3: cross-driver handoff confirmation
+    Popup {
+        id: driverSwitchDialog
+        property var pending: ({})
+
+        modal: true
+        focus: true
+        padding: 0
+        width: Math.min(520, Overlay.overlay ? Overlay.overlay.width - 48 : 520)
+        height: 250
+        x: Overlay.overlay ? Math.round((Overlay.overlay.width - width) / 2) : 0
+        y: Overlay.overlay ? Math.round((Overlay.overlay.height - height) / 2) : 0
+        closePolicy: Popup.CloseOnEscape
+        onClosed: {
+            if (app.pendingDriverSwitch && app.pendingDriverSwitch.thread_id !== undefined) {
+                app.cancelDriverSwitch()
+            }
+        }
+
+        background: Rectangle {
+            color: t.cardBg
+            radius: t.radiusCard
+            border.width: 1
+            border.color: t.hairlineStrong
+        }
+
+        contentItem: ColumnLayout {
+            id: driverSwitchCol
+            anchors.fill: parent
+            anchors.margins: 20
+            spacing: t.spaceSm
+
+            Text {
+                Layout.fillWidth: true
+                text: qsTr("Switch driver and hand off?")
+                color: t.textPrimary
+                font.pixelSize: 16
+                font.weight: Font.DemiBold
+            }
+            Text {
+                Layout.fillWidth: true
+                text: qsTr("Switching to %1 ends the current driver session and hands off a context capsule (max 10 KiB) containing the goal, recent decisions, worktree status, and unresolved comments.")
+                        .arg(root.driverLabel(driverSwitchDialog.pending ? driverSwitchDialog.pending.to_driver_id : ""))
+                color: t.textSecondary
+                font.pixelSize: t.fontSizeSmall
+                lineHeight: 1.3
+                wrapMode: Text.Wrap
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.topMargin: t.spaceSm
+                spacing: t.spaceSm
+                Item { Layout.fillWidth: true }
+                ActionButton {
+                    text: qsTr("Cancel")
+                    compact: true
+                    variant: "ghost"
+                    onClicked: app.cancelDriverSwitch()
+                }
+                ActionButton {
+                    text: qsTr("Hand Off & Switch")
+                    compact: true
+                    variant: "primary"
+                    onClicked: app.confirmDriverSwitch()
+                }
+            }
+        }
+    }
+
+    // Wave 3: checkpoint restore confirmation
+    Popup {
+        id: restoreDialog
+        property var target: ({})
+
+        modal: true
+        focus: true
+        padding: 0
+        width: Math.min(500, Overlay.overlay ? Overlay.overlay.width - 48 : 500)
+        height: 230
+        x: Overlay.overlay ? Math.round((Overlay.overlay.width - width) / 2) : 0
+        y: Overlay.overlay ? Math.round((Overlay.overlay.height - height) / 2) : 0
+        closePolicy: Popup.CloseOnEscape
+        onClosed: {
+            if (app.pendingRestoreCheckpoint && app.pendingRestoreCheckpoint.thread_id !== undefined) {
+                app.cancelRestoreCheckpoint()
+            }
+        }
+
+        background: Rectangle {
+            color: t.cardBg
+            radius: t.radiusCard
+            border.width: 1
+            border.color: t.hairlineStrong
+        }
+
+        contentItem: ColumnLayout {
+            id: restoreCol
+            anchors.fill: parent
+            anchors.margins: 20
+            spacing: t.spaceSm
+
+            Text {
+                Layout.fillWidth: true
+                text: qsTr("Restore worktree to this checkpoint?")
+                color: t.textPrimary
+                font.pixelSize: 16
+                font.weight: Font.DemiBold
+            }
+            Text {
+                Layout.fillWidth: true
+                text: qsTr("Restore the worktree to snapshot %1? A safety snapshot is created first so the restore can be reversed.")
+                        .arg(restoreDialog.target && (restoreDialog.target.label || restoreDialog.target.turn_id)
+                             ? (restoreDialog.target.label || restoreDialog.target.turn_id) : "")
+                color: t.textSecondary
+                font.pixelSize: t.fontSizeSmall
+                lineHeight: 1.3
+                wrapMode: Text.Wrap
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.topMargin: t.spaceSm
+                spacing: t.spaceSm
+                Item { Layout.fillWidth: true }
+                ActionButton {
+                    text: qsTr("Cancel")
+                    compact: true
+                    variant: "ghost"
+                    onClicked: app.cancelRestoreCheckpoint()
+                }
+                ActionButton {
+                    text: qsTr("Restore")
+                    compact: true
+                    variant: "primary"
+                    onClicked: app.confirmRestoreCheckpoint()
+                }
+            }
+        }
+    }
+
+    // Wave 3: turn checkpoint diff sheet
+    Popup {
+        id: checkpointDiffDialog
+        property var state: ({})
+
+        modal: true
+        focus: true
+        padding: 0
+        width: Math.min(780, Overlay.overlay ? Overlay.overlay.width - 96 : 780)
+        height: Math.min(600, Overlay.overlay ? Overlay.overlay.height - 96 : 600)
+        x: Overlay.overlay ? Math.round((Overlay.overlay.width - width) / 2) : 0
+        y: Overlay.overlay ? Math.round((Overlay.overlay.height - height) / 2) : 0
+        closePolicy: Popup.CloseOnEscape
+        onClosed: {
+            if (app.checkpointDiff && app.checkpointDiff.thread_id !== undefined) {
+                app.dismissCheckpointDiff()
+            }
+        }
+
+        background: Rectangle {
+            color: t.cardBg
+            radius: t.radiusCard
+            border.width: 1
+            border.color: t.hairlineStrong
+        }
+
+        contentItem: ColumnLayout {
+            anchors.fill: parent
+            spacing: 0
+
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 44
+                color: t.chromeBg
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: t.spaceLg
+                    anchors.rightMargin: t.spaceSm
+                    spacing: t.spaceSm
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: qsTr("Snapshot diff · %1")
+                                .arg(checkpointDiffDialog.state && checkpointDiffDialog.state.title
+                                     ? checkpointDiffDialog.state.title : "")
+                        color: t.textPrimary
+                        font.pixelSize: t.fontSizeTitle
+                        font.weight: Font.DemiBold
+                        elide: Text.ElideRight
+                    }
+                    IconButton {
+                        iconName: "close"
+                        buttonSize: 26
+                        text: qsTr("Close")
+                        onClicked: app.dismissCheckpointDiff()
+                    }
+                }
+            }
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 1
+                color: t.hairline
+            }
+            ScrollView {
+                id: diffScroll
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                contentWidth: availableWidth
+                contentHeight: diffText.implicitHeight + 28
+                ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+
+                Text {
+                    id: diffText
+                    x: 14
+                    y: 14
+                    width: diffScroll.availableWidth - 28
+                    text: checkpointDiffDialog.state && checkpointDiffDialog.state.diff
+                          ? checkpointDiffDialog.state.diff : ""
+                    color: t.textSecondary
+                    font.pixelSize: t.fontSizeSmall
+                    font.family: "monospace"
+                    lineHeight: 1.3
+                    wrapMode: Text.WrapAnywhere
+                    textFormat: Text.PlainText
+                }
+            }
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 1
+                color: t.hairline
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.margins: 12
+                spacing: t.spaceSm
+                Item { Layout.fillWidth: true }
+                ActionButton {
+                    text: qsTr("Close")
+                    compact: true
+                    variant: "secondary"
+                    onClicked: app.dismissCheckpointDiff()
+                }
+            }
+        }
     }
 }

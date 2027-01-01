@@ -42,6 +42,7 @@ struct WorkbenchView: View {
     @State private var activeSection: TopSection = .workbench
     @State private var collapsedToolMessageIDs: Set<String> = []
     @State private var collapsedCompactionMessageIDs: Set<String> = []
+    @State private var expandedHandoffMessageIDs: Set<String> = []
     @State private var hoveredMetricsMessageID: String?
     @State private var slashSelectionIndex: Int = 0
     @State private var copiedMessageID: String?
@@ -105,6 +106,31 @@ struct WorkbenchView: View {
         }
         .sheet(isPresented: $store.showSettingsSheet) {
             SettingsSheet(store: store)
+        }
+        .sheet(item: $store.checkpointDiffState) { state in
+            CheckpointDiffSheet(store: store, state: state)
+        }
+        .alert(store.L("handoff.confirm_title"), isPresented: Binding(
+            get: { store.pendingDriverSwitch != nil },
+            set: { if !$0 { store.cancelDriverSwitch() } }
+        )) {
+            Button(store.L("common.cancel"), role: .cancel) { store.cancelDriverSwitch() }
+            Button(store.L("handoff.confirm_action")) { store.confirmDriverSwitch() }
+        } message: {
+            if let target = store.pendingDriverSwitch {
+                Text(store.Lf("handoff.confirm_message", store.L("driver.\(target.rawValue)")))
+            }
+        }
+        .alert(store.L("checkpoint.restore_confirm_title"), isPresented: Binding(
+            get: { store.pendingRestoreCheckpoint != nil },
+            set: { if !$0 { store.cancelRestoreCheckpoint() } }
+        )) {
+            Button(store.L("common.cancel"), role: .cancel) { store.cancelRestoreCheckpoint() }
+            Button(store.L("checkpoint.restore_action"), role: .destructive) { store.confirmRestoreCheckpoint() }
+        } message: {
+            if let cp = store.pendingRestoreCheckpoint {
+                Text(store.Lf("checkpoint.restore_confirm_message", cp.label))
+            }
         }
         .preferredColorScheme(store.themeMode.swiftUIColorScheme)
     }
@@ -383,6 +409,10 @@ struct WorkbenchView: View {
                                 withAnimation(OneAgentMotion.spring(reduceMotion: reduceMotion)) {
                                     store.selectThread(thread.id)
                                 }
+                            }
+                            let children = store.subagentInfos(for: thread.id)
+                            if !children.isEmpty {
+                                subagentTreeSection(parent: thread, children: children)
                             }
                         }
                     }
@@ -822,6 +852,25 @@ struct WorkbenchView: View {
                     OneAgentHairline(orientation: .horizontal)
                 }
 
+                if let quota = store.quotaHandoff, quota.threadID == thread.id {
+                    quotaRelayBanner(quota)
+                }
+                if let notice = store.handoffNotice {
+                    noticeBanner(text: notice, icon: "arrow.left.arrow.right.circle.fill", tint: OneAgentColors.accent, bg: OneAgentColors.accentSoft) {
+                        store.dismissHandoffNotice()
+                    }
+                }
+                if let notice = store.checkpointNotice {
+                    noticeBanner(text: notice, icon: "clock.arrow.circlepath", tint: OneAgentColors.success, bg: OneAgentColors.successSoft) {
+                        store.dismissCheckpointNotice()
+                    }
+                }
+                let parentSubagentID = thread.parentThreadID.isEmpty ? thread.id : thread.parentThreadID
+                let subagents = store.subagentInfos(for: parentSubagentID)
+                if !subagents.isEmpty {
+                    parallelSubagentsCard(parentID: parentSubagentID, subagents: subagents)
+                }
+
                 // High-performance LazyVStack + AppKit NSTextView conversation stream (aligned 2-col grid)
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: OneAgentMetrics.s16) {
@@ -852,6 +901,8 @@ struct WorkbenchView: View {
     private func messageRow(_ msg: ConversationMessage) -> some View {
         if let info = msg.compaction {
             compactionCard(msg, info)
+        } else if let handoff = msg.handoff {
+            handoffCard(msg, handoff)
         } else {
         HStack(alignment: .top, spacing: OneAgentMetrics.s12) {
             // Fixed 28pt Avatar Column for clean vertical alignment across the entire stream
@@ -945,6 +996,9 @@ struct WorkbenchView: View {
                         if let metrics = msg.metrics {
                             assistantMetricsFooter(metrics, messageID: msg.id)
                         }
+                        if let turnID = checkpointTurnID(from: msg.id), let threadID = store.activeThread?.id {
+                            checkpointActions(threadID: threadID, turnID: turnID)
+                        }
                     }
                 }
             }
@@ -983,6 +1037,12 @@ struct WorkbenchView: View {
                 .frame(width: 28, height: 28)
         case .compaction:
             Image(systemName: "rectangle.compress.vertical")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(OneAgentColors.accent)
+                .frame(width: 28, height: 28)
+                .background(OneAgentColors.accentSoft, in: RoundedRectangle(cornerRadius: OneAgentMetrics.innerRadius, style: .continuous))
+        case .handoff:
+            Image(systemName: "arrow.left.arrow.right.circle.fill")
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(OneAgentColors.accent)
                 .frame(width: 28, height: 28)
@@ -1516,7 +1576,7 @@ struct WorkbenchView: View {
         Menu {
             ForEach(CLIDriver.allCases) { drv in
                 Button {
-                    store.setActiveThreadDriver(drv)
+                    store.requestDriverSwitch(drv)
                 } label: {
                     HStack {
                         Text(store.L("driver.\(drv.rawValue)"))
@@ -2079,7 +2139,467 @@ struct WorkbenchView: View {
             .background(bg, in: RoundedRectangle(cornerRadius: OneAgentMetrics.pillRadius, style: .continuous))
             .foregroundStyle(fg)
     }
+
+    // MARK: - Wave 3: Handoff, Subagents, and Turn Checkpoint UI
+
+    private func checkpointTurnID(from messageID: String) -> String? {
+        guard messageID.hasPrefix("stream_") else { return nil }
+        let turn = String(messageID.dropFirst("stream_".count))
+        return turn.isEmpty ? nil : turn
+    }
+
+    private func subagentStatusColor(_ status: String) -> Color {
+        switch status {
+        case "approval_pending": return OneAgentColors.warning
+        case "running": return OneAgentColors.success
+        case "completed": return OneAgentColors.accent
+        case "failed": return OneAgentColors.danger
+        default: return OneAgentColors.textMuted
+        }
+    }
+
+    private func subagentStatusLabel(_ status: String) -> String {
+        switch status {
+        case "approval_pending": return store.L("subagent.status.approval_pending")
+        case "running": return store.L("subagent.status.running")
+        case "completed": return store.L("subagent.status.completed")
+        case "failed": return store.L("subagent.status.failed")
+        case "interrupted": return store.L("subagent.status.interrupted")
+        default: return store.L("subagent.status.idle")
+        }
+    }
+
+    private func subagentIsolationLabel(_ mode: String) -> String {
+        switch mode {
+        case "worktree": return store.L("subagent.isolation.worktree")
+        case "readonly": return store.L("subagent.isolation.readonly")
+        default: return mode.isEmpty ? store.L("subagent.isolation.readonly") : mode
+        }
+    }
+
+    @ViewBuilder
+    private func subagentTreeSection(parent: AgentThread, children: [SubagentInfo]) -> some View {
+        let collapsed = store.collapsedSubagentParents.contains(parent.id)
+        let runningCount = children.filter { $0.status == "running" || $0.status == "approval_pending" }.count
+        VStack(alignment: .leading, spacing: 5) {
+            Button {
+                withAnimation(OneAgentMotion.hover(reduceMotion: reduceMotion)) {
+                    store.toggleSubagentExpansion(parent.id)
+                }
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: collapsed ? "chevron.right" : "chevron.down")
+                        .font(.system(size: 8.5, weight: .semibold))
+                        .foregroundStyle(OneAgentColors.textMuted)
+                    Image(systemName: "point.3.connected.trianglepath.dotted")
+                        .font(.system(size: 10))
+                        .foregroundStyle(OneAgentColors.accent)
+                    Text(store.Lf("subagent.tree_count", children.count))
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(OneAgentColors.textSecondary)
+                    Spacer()
+                    if runningCount > 0 {
+                        Text(store.Lf("subagent.tree_active", runningCount))
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(OneAgentColors.success)
+                    }
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(.leading, 6)
+
+            if !collapsed {
+                ForEach(children) { child in
+                    let selected = child.threadID == store.activeThreadID
+                    Button {
+                        withAnimation(OneAgentMotion.spring(reduceMotion: reduceMotion)) {
+                            store.selectThread(child.threadID)
+                        }
+                    } label: {
+                        HStack(alignment: .top, spacing: 7) {
+                            Rectangle()
+                                .fill(OneAgentColors.hairlineStrong)
+                                .frame(width: 1.5)
+                                .padding(.leading, 4)
+                            Circle()
+                                .fill(subagentStatusColor(child.status))
+                                .frame(width: 6, height: 6)
+                                .padding(.top, 4)
+                            VStack(alignment: .leading, spacing: 3) {
+                                HStack(spacing: 5) {
+                                    Text(store.L("driver.\(child.driverID)"))
+                                        .font(.system(size: 10.5, weight: .semibold))
+                                        .foregroundStyle(selected ? OneAgentColors.accent : OneAgentColors.textSecondary)
+                                    Text(subagentIsolationLabel(child.isolationMode))
+                                        .font(.system(size: 9.5, weight: .medium, design: .monospaced))
+                                        .foregroundStyle(OneAgentColors.textMuted)
+                                        .padding(.horizontal, 5)
+                                        .padding(.vertical, 1)
+                                        .background(OneAgentColors.wellBg, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                                    Spacer(minLength: 2)
+                                    Text(subagentStatusLabel(child.status))
+                                        .font(.system(size: 9.5, weight: .medium))
+                                        .foregroundStyle(subagentStatusColor(child.status))
+                                }
+                                Text(child.title)
+                                    .font(.system(size: 11.5, weight: selected ? .semibold : .medium))
+                                    .foregroundStyle(selected ? OneAgentColors.textPrimary : OneAgentColors.textSecondary)
+                                    .lineLimit(1)
+                            }
+                        }
+                        .padding(.vertical, 5)
+                        .padding(.horizontal, 6)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(
+                            RoundedRectangle(cornerRadius: OneAgentMetrics.innerRadius, style: .continuous)
+                                .fill(selected ? OneAgentColors.selectedBg : OneAgentColors.cardBg.opacity(isDark ? 0.35 : 0.5))
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: OneAgentMetrics.innerRadius, style: .continuous)
+                                .strokeBorder(selected ? OneAgentColors.accentBorder : OneAgentColors.hairline, lineWidth: 0.75)
+                        )
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.leading, 12)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func parallelSubagentsCard(parentID: String, subagents: [SubagentInfo]) -> some View {
+        let running = subagents.filter { $0.status == "running" || $0.status == "approval_pending" }.count
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Image(systemName: "point.3.connected.trianglepath.dotted")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(OneAgentColors.accent)
+                Text(store.Lf("subagent.parallel_title", subagents.count, running))
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(OneAgentColors.textPrimary)
+                Spacer()
+            }
+            ForEach(subagents) { sub in
+                HStack(alignment: .center, spacing: 8) {
+                    BreathingStatusDot(color: subagentStatusColor(sub.status), isAnimating: sub.status == "running")
+                    Text(store.L("driver.\(sub.driverID)"))
+                        .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(OneAgentColors.textSecondary)
+                    Text(sub.title)
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(OneAgentColors.textPrimary)
+                        .lineLimit(1)
+                    Text(subagentIsolationLabel(sub.isolationMode))
+                        .font(.system(size: 9.5, weight: .medium, design: .monospaced))
+                        .foregroundStyle(OneAgentColors.textMuted)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1)
+                        .background(OneAgentColors.wellBg, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                    Spacer(minLength: 4)
+                    Text(subagentStatusLabel(sub.status))
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundStyle(subagentStatusColor(sub.status))
+                    if sub.status == "running" || sub.status == "approval_pending" {
+                        Button(store.L("subagent.cancel")) {
+                            store.cancelSubagent(parentThreadID: parentID, subagentThreadID: sub.threadID)
+                        }
+                        .buttonStyle(OneAgentInteractiveButtonStyle(variant: .dangerGhost, cornerRadius: OneAgentMetrics.pillRadius))
+                    } else {
+                        Button(store.L("subagent.collect")) {
+                            store.collectSubagent(parentThreadID: parentID, subagentThreadID: sub.threadID)
+                        }
+                        .buttonStyle(OneAgentInteractiveButtonStyle(variant: .ghost, cornerRadius: OneAgentMetrics.pillRadius))
+                    }
+                    Button(store.L("subagent.open")) {
+                        store.selectThread(sub.threadID)
+                    }
+                    .buttonStyle(OneAgentInteractiveButtonStyle(variant: .ghost, cornerRadius: OneAgentMetrics.pillRadius))
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 6)
+                .background(OneAgentColors.wellBg.opacity(0.65), in: RoundedRectangle(cornerRadius: OneAgentMetrics.innerRadius, style: .continuous))
+            }
+        }
+        .padding(.horizontal, OneAgentMetrics.s16)
+        .padding(.vertical, 10)
+        .background(OneAgentColors.cardBg)
+        .overlay(alignment: .bottom) { OneAgentHairline(orientation: .horizontal) }
+    }
+
+    @ViewBuilder
+    private func quotaRelayBanner(_ quota: QuotaHandoffState) -> some View {
+        HStack(alignment: .center, spacing: OneAgentMetrics.s8) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 12))
+                .foregroundStyle(OneAgentColors.warning)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(store.L("quota.banner_title"))
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(OneAgentColors.warning)
+                if !quota.message.isEmpty {
+                    Text(quota.message)
+                        .font(.system(size: 11))
+                        .foregroundStyle(OneAgentColors.textSecondary)
+                        .lineLimit(2)
+                }
+            }
+            Spacer(minLength: OneAgentMetrics.s8)
+            ForEach(quota.suggestedDrivers, id: \.self) { drv in
+                Button(store.Lf("quota.relay_action", store.L("driver.\(drv)"))) {
+                    store.relayAfterQuota(to: drv)
+                }
+                .buttonStyle(OneAgentInteractiveButtonStyle(variant: .ghost, cornerRadius: OneAgentMetrics.pillRadius))
+                .disabled(store.handoffInFlightThreadID != nil)
+            }
+            Button {
+                withAnimation(OneAgentMotion.spring(reduceMotion: reduceMotion)) {
+                    store.dismissQuotaHandoff()
+                }
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 10.5, weight: .semibold))
+            }
+            .buttonStyle(OneAgentInteractiveButtonStyle(variant: .icon(), cornerRadius: OneAgentMetrics.pillRadius))
+            .help(store.L("quota.dismiss"))
+        }
+        .padding(.horizontal, OneAgentMetrics.s16)
+        .padding(.vertical, OneAgentMetrics.s8)
+        .background(OneAgentColors.warningSoft)
+        .overlay(alignment: .bottom) { OneAgentHairline(orientation: .horizontal) }
+    }
+
+    @ViewBuilder
+    private func noticeBanner(text: String, icon: String, tint: Color, bg: Color, onDismiss: @escaping () -> Void) -> some View {
+        HStack(spacing: OneAgentMetrics.s8) {
+            Image(systemName: icon)
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(tint)
+            Text(text)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(tint)
+                .lineLimit(2)
+            Spacer()
+            Button {
+                onDismiss()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 10.5, weight: .semibold))
+            }
+            .buttonStyle(OneAgentInteractiveButtonStyle(variant: .icon(), cornerRadius: OneAgentMetrics.pillRadius))
+        }
+        .padding(.horizontal, OneAgentMetrics.s16)
+        .padding(.vertical, OneAgentMetrics.s8)
+        .background(bg)
+        .overlay(alignment: .bottom) { OneAgentHairline(orientation: .horizontal) }
+    }
+
+    @ViewBuilder
+    private func handoffCard(_ msg: ConversationMessage, _ info: HandoffCardInfo) -> some View {
+        let expanded = expandedHandoffMessageIDs.contains(msg.id)
+        let fromLabel = store.L("driver.\(info.fromDriver)")
+        let toLabel = store.L("driver.\(info.toDriver)")
+        HStack(alignment: .top, spacing: OneAgentMetrics.s12) {
+            avatarBadge(for: .handoff)
+            VStack(alignment: .leading, spacing: OneAgentMetrics.s8) {
+                Button {
+                    withAnimation(OneAgentMotion.hover(reduceMotion: reduceMotion)) {
+                        if expanded {
+                            expandedHandoffMessageIDs.remove(msg.id)
+                        } else {
+                            expandedHandoffMessageIDs.insert(msg.id)
+                        }
+                    }
+                } label: {
+                    HStack(spacing: OneAgentMetrics.s8) {
+                        Text(store.Lf("handoff.card_title", fromLabel, toLabel))
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(OneAgentColors.textPrimary)
+                        Text(store.Lf("handoff.card_bytes", info.capsuleBytes))
+                            .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                            .foregroundStyle(OneAgentColors.textMuted)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(OneAgentColors.wellBg, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                        Spacer()
+                        Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .foregroundStyle(OneAgentColors.textMuted)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                if expanded {
+                    if !info.breakpoint.isEmpty {
+                        handoffSection(store.L("handoff.breakpoint"), info.breakpoint, mono: false)
+                    }
+                    if !info.originalGoal.isEmpty {
+                        handoffSection(store.L("handoff.goal"), info.originalGoal, mono: false)
+                    }
+                    if !info.decisions.isEmpty {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(store.L("handoff.decisions").uppercased())
+                                .font(.system(size: 9.5, weight: .semibold))
+                                .tracking(0.4)
+                                .foregroundStyle(OneAgentColors.textMuted)
+                            ForEach(Array(info.decisions.enumerated()), id: \.offset) { _, decision in
+                                Text("• \(decision)")
+                                    .font(.system(size: 11.5))
+                                    .foregroundStyle(OneAgentColors.textSecondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                    }
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(store.L("handoff.worktree_status").uppercased())
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .tracking(0.4)
+                            .foregroundStyle(OneAgentColors.textMuted)
+                        if info.gitStatus.isEmpty {
+                            Text(store.L("handoff.clean_status"))
+                                .font(.system(size: 11.5, design: .monospaced))
+                                .foregroundStyle(OneAgentColors.textMuted)
+                        } else {
+                            Text(info.gitStatus.joined(separator: "\n"))
+                                .font(.system(size: 11, design: .monospaced))
+                                .foregroundStyle(OneAgentColors.textSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        if !info.gitDiffStat.isEmpty {
+                            Text(info.gitDiffStat)
+                                .font(.system(size: 11, design: .monospaced))
+                                .foregroundStyle(OneAgentColors.textSecondary)
+                                .padding(OneAgentMetrics.s8)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(OneAgentColors.wellBg, in: RoundedRectangle(cornerRadius: OneAgentMetrics.innerRadius, style: .continuous))
+                        }
+                    }
+                    if !info.comments.isEmpty {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(store.L("handoff.comments").uppercased())
+                                .font(.system(size: 9.5, weight: .semibold))
+                                .tracking(0.4)
+                                .foregroundStyle(OneAgentColors.textMuted)
+                            ForEach(Array(info.comments.enumerated()), id: \.offset) { _, comment in
+                                Text("\(comment.filePath):\(comment.lineNumber) [\(comment.author)] \(comment.body)")
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(OneAgentColors.textSecondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                    } else {
+                        handoffSection(store.L("handoff.comments"), store.L("handoff.no_comments"), mono: false)
+                    }
+                }
+            }
+            .padding(OneAgentMetrics.s12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(OneAgentColors.accentSoft.opacity(0.35), in: RoundedRectangle(cornerRadius: OneAgentMetrics.outerRadius, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: OneAgentMetrics.outerRadius, style: .continuous)
+                    .strokeBorder(OneAgentColors.accentBorder, lineWidth: 0.75)
+            )
+        }
+    }
+
+    @ViewBuilder
+    private func handoffSection(_ title: String, _ body: String, mono: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title.uppercased())
+                .font(.system(size: 9.5, weight: .semibold))
+                .tracking(0.4)
+                .foregroundStyle(OneAgentColors.textMuted)
+            Text(body)
+                .font(.system(size: 11.5, design: mono ? .monospaced : .default))
+                .foregroundStyle(OneAgentColors.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    @ViewBuilder
+    private func checkpointActions(threadID: String, turnID: String) -> some View {
+        if let cp = store.checkpoint(forTurn: turnID, threadID: threadID) {
+            HStack(spacing: OneAgentMetrics.s8) {
+                Button {
+                    store.showCheckpointDiff(threadID: threadID, turnID: turnID)
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "doc.text.magnifyingglass")
+                            .font(.system(size: 10))
+                        Text(store.L("checkpoint.view_diff"))
+                            .font(.system(size: 11, weight: .medium))
+                    }
+                }
+                .buttonStyle(OneAgentInteractiveButtonStyle(variant: .ghost, cornerRadius: OneAgentMetrics.pillRadius))
+
+                Button {
+                    store.requestRestoreCheckpoint(threadID: threadID, turnID: turnID)
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "arrow.uturn.backward.circle")
+                            .font(.system(size: 10))
+                        Text(store.L("checkpoint.restore"))
+                            .font(.system(size: 11, weight: .medium))
+                    }
+                }
+                .buttonStyle(OneAgentInteractiveButtonStyle(variant: .ghost, cornerRadius: OneAgentMetrics.pillRadius))
+                .disabled(store.restoringCheckpointID != nil)
+
+                if cp.restoredAtMs != nil {
+                    Text(store.L("checkpoint.restored_badge"))
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(OneAgentColors.success)
+                }
+                Spacer()
+            }
+        }
+    }
 }
+
+private struct CheckpointDiffSheet: View {
+    let store: WorkbenchStore
+    let state: CheckpointDiffState
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                Image(systemName: "clock.arrow.circlepath")
+                    .foregroundStyle(OneAgentColors.accent)
+                Text(store.Lf("checkpoint.diff_sheet_title", state.title))
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundStyle(OneAgentColors.textPrimary)
+                Spacer()
+                Button(store.L("common.close")) {
+                    store.dismissCheckpointDiff()
+                }
+                .buttonStyle(OneAgentInteractiveButtonStyle(variant: .ghost, cornerRadius: OneAgentMetrics.pillRadius))
+            }
+            OneAgentHairline(orientation: .horizontal)
+            ScrollView {
+                Text(state.diff)
+                    .font(.system(size: 11.5, design: .monospaced))
+                    .textSelection(.enabled)
+                    .foregroundStyle(OneAgentColors.textPrimary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(12)
+            }
+            .background(OneAgentColors.wellBg, in: RoundedRectangle(cornerRadius: OneAgentMetrics.innerRadius, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: OneAgentMetrics.innerRadius, style: .continuous)
+                    .strokeBorder(OneAgentColors.hairline, lineWidth: 0.75)
+            )
+        }
+        .padding(20)
+        .frame(minWidth: 640, minHeight: 420)
+        .background(OneAgentColors.windowBg)
+    }
+}
+
+
 
 // MARK: - Interactive Sub-Components with Hover & Press Polish
 

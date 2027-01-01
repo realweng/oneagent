@@ -475,7 +475,7 @@
                             <ListView x:Name="ThreadsList" SelectionMode="Single" SelectionChanged="ThreadsList_SelectionChanged" Margin="4,0">
                                 <ListView.ItemTemplate>
                                     <DataTemplate>
-                                        <Grid Padding="8,5" RowSpacing="2">
+                                        <Grid Padding="8,5" RowSpacing="2" Margin="{Binding TreeIndent}">
                                             <Grid.RowDefinitions>
                                                 <RowDefinition Height="Auto" />
                                                 <RowDefinition Height="Auto" />
@@ -483,10 +483,12 @@
                                             <Grid Grid.Row="0">
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
                                                     <ColumnDefinition Width="*" />
                                                 </Grid.ColumnDefinitions>
-                                                <Ellipse Grid.Column="0" Width="6" Height="6" Fill="{Binding StatusBrush}" VerticalAlignment="Center" Margin="0,0,6,0" />
-                                                <TextBlock Grid.Column="1" Text="{Binding DisplayTitle}" Foreground="{ThemeResource TextPrimaryBrush}" FontSize="12" TextTrimming="CharacterEllipsis" />
+                                                <Button Grid.Column="0" Content="{Binding TreeChevron}" Visibility="{Binding TreeToggleVisibility}" Tag="{Binding Id}" Click="ThreadTreeToggle_Click" Padding="0" Width="16" Height="18" Background="Transparent" BorderThickness="0" FontSize="9" Foreground="{ThemeResource TextMutedBrush}" VerticalAlignment="Center" />
+                                                <Ellipse Grid.Column="1" Width="6" Height="6" Fill="{Binding StatusBrush}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                                <TextBlock Grid.Column="2" Text="{Binding DisplayTitle}" Foreground="{ThemeResource TextPrimaryBrush}" FontSize="12" TextTrimming="CharacterEllipsis" />
                                             </Grid>
                                             <Grid Grid.Row="1" Margin="12,0,0,0">
                                                 <Grid.ColumnDefinitions>
@@ -558,7 +560,83 @@
                             </Border>
 
                             <Grid Grid.Row="1">
-                                <ListView x:Name="TimelineList" SelectionMode="None" Padding="16,12" ScrollViewer.VerticalScrollBarVisibility="Auto">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
+
+                                <Border Grid.Row="0" x:Name="QuotaBanner" Visibility="Collapsed" Background="{ThemeResource WarningSoftBrush}" BorderBrush="{ThemeResource HairlineBrush}" BorderThickness="0,0,0,1" Padding="16,8">
+                                    <Grid ColumnSpacing="10">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0" Spacing="2">
+                                            <TextBlock x:Name="QuotaBannerTitle" x:Uid="QuotaBannerTitle" Foreground="{ThemeResource WarningBrush}" FontSize="12" FontWeight="SemiBold" />
+                                            <TextBlock x:Name="QuotaBannerMessage" Foreground="{ThemeResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" x:Name="QuotaRelayButtons" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" />
+                                        <Button Grid.Column="2" Click="QuotaDismiss_Click" Background="Transparent" BorderThickness="0" Padding="6" VerticalAlignment="Center">
+                                            <FontIcon Glyph="&#xE711;" FontSize="10" Foreground="{ThemeResource WarningBrush}" />
+                                        </Button>
+                                    </Grid>
+                                </Border>
+
+                                <Border Grid.Row="1" x:Name="Wave3NoticeBanner" Visibility="Collapsed" Background="{ThemeResource AccentSoftBrush}" BorderBrush="{ThemeResource HairlineBrush}" BorderThickness="0,0,0,1" Padding="16,6">
+                                    <Grid ColumnSpacing="8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" x:Name="Wave3NoticeText" Foreground="{ThemeResource AccentBrush}" FontSize="11" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                        <Button Grid.Column="1" Click="Wave3NoticeDismiss_Click" Background="Transparent" BorderThickness="0" Padding="6" VerticalAlignment="Center">
+                                            <FontIcon Glyph="&#xE711;" FontSize="10" Foreground="{ThemeResource AccentBrush}" />
+                                        </Button>
+                                    </Grid>
+                                </Border>
+
+                                <Grid Grid.Row="2">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="*" />
+                                    </Grid.RowDefinitions>
+                                    <Border Grid.Row="0" x:Name="SubagentPanel" Visibility="Collapsed" Background="{ThemeResource CardBgBrush}" BorderBrush="{ThemeResource HairlineBrush}" BorderThickness="0,0,0,1" Padding="16,8">
+                                        <StackPanel Spacing="6">
+                                            <TextBlock x:Name="SubagentPanelTitle" Foreground="{ThemeResource TextMutedBrush}" FontSize="10" FontWeight="SemiBold" />
+                                            <ItemsControl x:Name="SubagentList">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Grid Padding="0,4" ColumnSpacing="8">
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="Auto" />
+                                                                <ColumnDefinition Width="Auto" />
+                                                                <ColumnDefinition Width="*" />
+                                                                <ColumnDefinition Width="Auto" />
+                                                                <ColumnDefinition Width="Auto" />
+                                                                <ColumnDefinition Width="Auto" />
+                                                                <ColumnDefinition Width="Auto" />
+                                                            </Grid.ColumnDefinitions>
+                                                            <Ellipse Grid.Column="0" Width="6" Height="6" Fill="{Binding StatusBrush}" VerticalAlignment="Center" />
+                                                            <TextBlock Grid.Column="1" Text="{Binding DriverLabel}" Foreground="{ThemeResource TextSecondaryBrush}" FontSize="11" FontFamily="Cascadia Mono, Consolas" VerticalAlignment="Center" />
+                                                            <TextBlock Grid.Column="2" Text="{Binding Title}" Foreground="{ThemeResource TextPrimaryBrush}" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                            <TextBlock Grid.Column="3" Text="{Binding IsolationLabel}" Foreground="{ThemeResource TextMutedBrush}" FontSize="10" FontFamily="Cascadia Mono, Consolas" VerticalAlignment="Center" />
+                                                            <TextBlock Grid.Column="4" Text="{Binding StatusLabel}" Foreground="{Binding StatusBrush}" FontSize="10" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                                            <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="4">
+                                                                <Button Content="{Binding CancelLabel}" Visibility="{Binding RunningVisibility}" Tag="{Binding ThreadId}" Click="SubagentCancel_Click" Padding="6,2" FontSize="10" />
+                                                                <Button Content="{Binding CollectLabel}" Visibility="{Binding DoneVisibility}" Tag="{Binding ThreadId}" Click="SubagentCollect_Click" Padding="6,2" FontSize="10" />
+                                                            </StackPanel>
+                                                            <Button Grid.Column="6" Content="{Binding OpenLabel}" Tag="{Binding ThreadId}" Click="SubagentOpen_Click" Padding="6,2" FontSize="10" />
+                                                        </Grid>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <Grid Grid.Row="1">
+                                        <ListView x:Name="TimelineList" SelectionMode="None" Padding="16,12" ScrollViewer.VerticalScrollBarVisibility="Auto">
                                     <ListView.ItemTemplate>
                                         <DataTemplate>
                                             <StackPanel Spacing="8" Margin="0,0,0,10">
@@ -572,6 +650,10 @@
                                                         </Border>
                                                         <TextBlock Text="{Binding AssistantText}" Foreground="{ThemeResource TextPrimaryBrush}" FontSize="13" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
                                                         <TextBlock Text="{Binding MetricsSummary}" Visibility="{Binding MetricsVisibility}" ToolTipService.ToolTip="{Binding MetricsDetail}" Foreground="{ThemeResource TextMutedBrush}" FontSize="11" FontFamily="Cascadia Mono, Consolas" IsTextSelectionEnabled="True" />
+                                                        <StackPanel Orientation="Horizontal" Spacing="6" Visibility="{Binding CheckpointVisibility}">
+                                                            <Button Content="{Binding CheckpointDiffLabel}" Tag="{Binding Id}" Click="CheckpointDiff_Click" Padding="8,3" FontSize="11" />
+                                                            <Button Content="{Binding CheckpointRestoreLabel}" Tag="{Binding Id}" Click="CheckpointRestore_Click" Padding="8,3" FontSize="11" />
+                                                        </StackPanel>
                                                         <StackPanel Orientation="Horizontal" Spacing="6" Visibility="{Binding StreamingVisibility}">
                                                             <Rectangle Width="6" Height="14" Fill="{ThemeResource AccentBrush}" VerticalAlignment="Center" />
                                                             <TextBlock Text="{Binding StreamingLabel}" FontSize="12" Foreground="{ThemeResource TextMutedBrush}" VerticalAlignment="Center" />
@@ -584,6 +666,12 @@
                                                     </Expander.Header>
                                                     <TextBlock Text="{Binding CompactionSummary}" Foreground="{ThemeResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
                                                 </Expander>
+                                                <Expander Visibility="{Binding HandoffVisibility}" HorizontalAlignment="Left" HorizontalContentAlignment="Stretch" MaxWidth="680" Background="{ThemeResource CardBgBrush}" BorderBrush="{ThemeResource AccentBrush}" BorderThickness="1" CornerRadius="8" Padding="10">
+                                                    <Expander.Header>
+                                                        <TextBlock Text="{Binding HandoffHeader}" Foreground="{ThemeResource AccentBrush}" FontSize="12" FontWeight="SemiBold" />
+                                                    </Expander.Header>
+                                                    <TextBlock Text="{Binding HandoffSummary}" Foreground="{ThemeResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+                                                </Expander>
                                                 <Border Visibility="{Binding ToolVisibility}" HorizontalAlignment="Left" Background="{ThemeResource CardBgBrush}" BorderBrush="{ThemeResource HairlineBrush}" BorderThickness="1" CornerRadius="8" Padding="12,8">
                                                     <StackPanel Orientation="Horizontal" Spacing="8">
                                                         <Ellipse Width="6" Height="6" Fill="{ThemeResource AccentBrush}" VerticalAlignment="Center" />
@@ -595,12 +683,14 @@
                                         </DataTemplate>
                                     </ListView.ItemTemplate>
                                 </ListView>
-                                <StackPanel x:Name="WorkbenchEmptyState" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8" Visibility="Collapsed">
-                                    <Image Width="64" Height="64" Source="ms-appx:///Assets/BrandMark.png" Stretch="Uniform" HorizontalAlignment="Center" />
-                                    <TextBlock x:Name="EmptyStateTitleText" x:Uid="EmptyStateTitle" HorizontalAlignment="Center" Foreground="{ThemeResource TextPrimaryBrush}" FontSize="16" FontWeight="SemiBold" />
-                                    <TextBlock x:Name="EmptyStateHintText" x:Uid="EmptyStateHint" HorizontalAlignment="Center" Foreground="{ThemeResource TextMutedBrush}" FontSize="12" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="340" />
-                                    <Button x:Name="EmptyNewThreadButton" x:Uid="EmptyNewThreadButton" Click="NewThreadButton_Click" HorizontalAlignment="Center" Margin="0,4,0,0" />
-                                </StackPanel>
+                                        <StackPanel x:Name="WorkbenchEmptyState" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8" Visibility="Collapsed">
+                                            <Image Width="64" Height="64" Source="ms-appx:///Assets/BrandMark.png" Stretch="Uniform" HorizontalAlignment="Center" />
+                                            <TextBlock x:Name="EmptyStateTitleText" x:Uid="EmptyStateTitle" HorizontalAlignment="Center" Foreground="{ThemeResource TextPrimaryBrush}" FontSize="16" FontWeight="SemiBold" />
+                                            <TextBlock x:Name="EmptyStateHintText" x:Uid="EmptyStateHint" HorizontalAlignment="Center" Foreground="{ThemeResource TextMutedBrush}" FontSize="12" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="340" />
+                                            <Button x:Name="EmptyNewThreadButton" x:Uid="EmptyNewThreadButton" Click="NewThreadButton_Click" HorizontalAlignment="Center" Margin="0,4,0,0" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Grid>
                             </Grid>
 
                             <Border Grid.Row="2" Background="{ThemeResource CardBgBrush}" BorderBrush="{ThemeResource HairlineStrongBrush}" BorderThickness="1" CornerRadius="12" Margin="16,0,16,16" Padding="12">

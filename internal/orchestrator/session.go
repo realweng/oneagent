@@ -16,6 +16,7 @@ import (
 
 	"oneagent/internal/acp"
 	"oneagent/internal/diag"
+	"oneagent/internal/drivererr"
 	"oneagent/internal/id"
 	"oneagent/internal/storage"
 )
@@ -34,6 +35,9 @@ const (
 	EventSystemNotice     = "system_notice"
 	EventContextUsage     = "context.usage"
 	EventContextCompacted = "context.compacted"
+	EventDriverHandoff    = "driver.handoff"
+	EventSubagentSpawned  = "subagent.spawned"
+	EventCheckpointUpdate = "checkpoint.updated"
 )
 
 var (
@@ -45,6 +49,10 @@ var (
 	ErrWorktreeConflict        = errors.New("worktree merge conflict detected; merge aborted")
 	ErrAdapterChecksumMismatch = errors.New("hot-patch adapter sha256 checksum mismatch")
 	ErrSkillHashMismatch       = errors.New("skill file hash mismatch against skills.lock.json")
+	ErrSubagentNotFound        = errors.New("subagent not found")
+	ErrSubagentNotAllowed      = errors.New("thread is not a subagent")
+	ErrCheckpointNotFound      = errors.New("checkpoint not found")
+	ErrCheckpointUnavailable   = errors.New("checkpoint unavailable: workspace is not a git repository")
 )
 
 // OutboundEvent is an orchestrator-level real-time event forwarded by the daemon to subscribed clients.
@@ -80,6 +88,9 @@ type Thread struct {
 	Model           string `json:"model,omitempty"`
 	ReasoningEffort string `json:"reasoning_effort,omitempty"`
 	PermissionMode  string `json:"permission_mode,omitempty"`
+	ParentThreadID  string `json:"parent_thread_id,omitempty"`
+	Role            string `json:"role,omitempty"`
+	IsolationMode   string `json:"isolation_mode,omitempty"`
 	IsArchived      bool   `json:"is_archived"`
 	LastEventSeq    uint64 `json:"last_event_seq"`
 	CreatedAtMs     int64  `json:"created_at_ms"`
@@ -397,7 +408,8 @@ const threadSelectColumns = `
 	COALESCE(t.model,''), COALESCE(t.effort,''), COALESCE(t.permission_mode,''),
 	t.is_archived, t.last_event_seq, t.created_at_ms, t.updated_at_ms,
 	COALESCE((SELECT state FROM turns WHERE thread_id = t.id ORDER BY started_at_ms DESC LIMIT 1), ''),
-	COALESCE(t.context_summary,'')`
+	COALESCE(t.context_summary,''),
+	COALESCE(t.parent_thread_id,''), COALESCE(t.role,'primary'), COALESCE(t.isolation_mode,'')`
 
 func scanThread(sc interface{ Scan(...any) error }) (Thread, error) {
 	var t Thread
@@ -409,6 +421,7 @@ func scanThread(sc interface{ Scan(...any) error }) (Thread, error) {
 		&t.Model, &t.ReasoningEffort, &t.PermissionMode,
 		&archived, &t.LastEventSeq, &t.CreatedAtMs, &t.UpdatedAtMs, &lastState,
 		&t.contextSummary,
+		&t.ParentThreadID, &t.Role, &t.IsolationMode,
 	)
 	if err != nil {
 		return Thread{}, err
@@ -534,6 +547,7 @@ func (m *SessionManager) CreateThread(ctx context.Context, req CreateThreadReque
 		CreatedAtMs:     now,
 		UpdatedAtMs:     now,
 		Status:          "idle",
+		Role:            "primary",
 	}
 	if thr.ProjectID == "" {
 		// Best-effort link to a registered workspace with the same root path.
@@ -812,6 +826,14 @@ func (m *SessionManager) StartTurn(ctx context.Context, req StartTurnRequest) (S
 	m.emit(OutboundEvent{Event: EventTurnStarted, ThreadID: thread.ID, TraceID: turn.TraceID, Seq: startedSeq, Data: startedPayload})
 
 	thread.DriverID = driverID
+	// Capture a pre-turn git snapshot before any write operations run.
+	if _, cpErr := m.CreateTurnCheckpoint(ctx, thread.ID, turn.ID, "Before turn"); cpErr != nil && !errors.Is(cpErr, ErrCheckpointUnavailable) {
+		diag.RecordEvent(ctx, "orchestrator", "checkpoint.create_failed",
+			slog.String("thread_id", thread.ID),
+			slog.String("turn_id", turn.ID),
+			slog.String("err_code", "ERR_CHECKPOINT_CREATE"),
+		)
+	}
 	go m.runTurn(turnCtx, thread, turn, prompt, driverID, req.SecretEnv, spec, at, caps, cfgModel, cfgEffort, cfgMode)
 
 	end(slog.String("turn_id", turn.ID), slog.String("driver_id", driverID))
@@ -926,7 +948,7 @@ func (m *SessionManager) runTurn(ctx context.Context, thread Thread, turn Turn, 
 	var finalMetrics *TurnMetrics
 
 	var finishOnce sync.Once
-	finish := func(state, stopReason, errCode, errMsg string) {
+	finish := func(state, stopReason, errCode, errMsg string, extra ...map[string]any) {
 		finishOnce.Do(func() {
 			traceCtx := diag.ContextWithTraceID(context.Background(), turn.TraceID)
 			now := time.Now().UnixMilli()
@@ -945,6 +967,11 @@ func (m *SessionManager) runTurn(ctx context.Context, thread Thread, turn Turn, 
 			}
 			if errMsg != "" {
 				payload["error"] = errMsg
+			}
+			for _, mExtra := range extra {
+				for k, v := range mExtra {
+					payload[k] = v
+				}
 			}
 			if finalMetrics != nil {
 				for k, v := range metricsToMap(*finalMetrics) {
@@ -1072,9 +1099,14 @@ func (m *SessionManager) runTurn(ctx context.Context, thread Thread, turn Turn, 
 	m.applySessionDriverConfig(ctx, client, sessionID, driverID, cfgModel, cfgEffort, cfgMode, caps)
 
 	driverPrompt := prompt
-	if !loaded && strings.TrimSpace(thread.contextSummary) != "" {
-		driverPrompt = "The conversation context was compacted. Continue seamlessly from this structured summary of earlier work.\n\n" +
-			thread.contextSummary + "\n\n[End of compacted summary]\n\nUser request:\n" + prompt
+	if !loaded {
+		if handoffPrompt := m.latestHandoffCapsulePrompt(ctx, thread.ID, driverID); handoffPrompt != "" {
+			driverPrompt = "A cross-driver handoff capsule was prepared for you. Continue seamlessly from it.\n\n" +
+				handoffPrompt + "\n\n[End of handoff capsule]\n\nUser request:\n" + prompt
+		} else if strings.TrimSpace(thread.contextSummary) != "" {
+			driverPrompt = "The conversation context was compacted. Continue seamlessly from this structured summary of earlier work.\n\n" +
+				thread.contextSummary + "\n\n[End of compacted summary]\n\nUser request:\n" + prompt
+		}
 	}
 
 	var promptRes struct {
@@ -1094,6 +1126,30 @@ func (m *SessionManager) runTurn(ctx context.Context, thread Thread, turn Turn, 
 	if err != nil {
 		if ctx.Err() != nil || errors.Is(err, context.Canceled) {
 			finish("cancelled_by_user", "", "ERR_CANCELLED", "")
+			return
+		}
+		limitCode := ""
+		var suggested []string
+		var rpcErr *acp.RPCError
+		if errors.As(err, &rpcErr) && len(rpcErr.Data) > 0 {
+			var hd acp.HandoffErrorData
+			if jerr := json.Unmarshal(rpcErr.Data, &hd); jerr == nil && drivererr.IsLimitCode(hd.ErrorCode) {
+				limitCode = hd.ErrorCode
+				suggested = hd.SuggestedHandoffDrivers
+			}
+		}
+		if limitCode == "" {
+			if c, ok := drivererr.Classify(err.Error()); ok {
+				limitCode = c
+			}
+		}
+		if limitCode != "" {
+			if len(suggested) == 0 {
+				suggested = drivererr.SuggestedHandoffDrivers(driverID)
+			}
+			finish("failed_limit_exceeded", "", limitCode, err.Error(), map[string]any{
+				"suggested_handoff_drivers": suggested,
+			})
 			return
 		}
 		finish("failed_adapter_crash", "", "ERR_ACP_PROMPT", err.Error())

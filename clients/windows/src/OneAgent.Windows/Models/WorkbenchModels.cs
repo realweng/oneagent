@@ -132,8 +132,29 @@ public sealed class ThreadItem : ObservableObject
     public string Model { get; init; } = "";
     public string ReasoningEffort { get; init; } = "";
     public string PermissionMode { get; init; } = "";
+    public string ParentThreadId { get; init; } = "";
+    public string Role { get; init; } = "primary";
+    public string IsolationMode { get; init; } = "";
+    public bool IsSubagent { get; init; }
+    public bool HasSubagents { get; init; }
+    public int SubagentCount { get; init; }
+    private bool _subagentsExpanded = true;
+    public bool SubagentsExpanded
+    {
+        get => _subagentsExpanded;
+        set
+        {
+            if (SetField(ref _subagentsExpanded, value))
+            {
+                OnPropertyChanged(nameof(TreeChevron));
+            }
+        }
+    }
+    public string TreeChevron => SubagentsExpanded ? "▾" : "▸";
+    public Visibility TreeToggleVisibility => HasSubagents ? Visibility.Visible : Visibility.Collapsed;
+    public Thickness TreeIndent => IsSubagent ? new Thickness(16, 0, 0, 0) : new Thickness(0);
 
-    public string DisplayTitle => string.IsNullOrWhiteSpace(Title) ? Localization.Get("NewThreadDefault") : Title;
+    public string DisplayTitle => (IsSubagent ? "↳ " : "") + (string.IsNullOrWhiteSpace(Title) ? Localization.Get("NewThreadDefault") : Title);
     public string DriverLabel => DriverLabels.LabelFor(DriverId);
 
     public string StatusLabel
@@ -172,6 +193,53 @@ public sealed class ThreadItem : ObservableObject
         OnPropertyChanged(nameof(DriverLabel));
         OnPropertyChanged(nameof(StatusLabel));
         OnPropertyChanged(nameof(StatusBrush));
+        OnPropertyChanged(nameof(TreeChevron));
+    }
+}
+
+public sealed class SubagentItem : ObservableObject
+{
+    public string ThreadId { get; init; } = "";
+    public string ParentThreadId { get; init; } = "";
+    public string Title { get; init; } = "";
+    public string DriverId { get; init; } = "claude";
+    public string IsolationMode { get; init; } = "readonly";
+    public string Status { get; init; } = "idle";
+
+    public string DriverLabel => DriverLabels.LabelFor(DriverId);
+    public string IsolationLabel => IsolationMode == "worktree" ? Localization.Get("SubagentIsolationWorktree") : Localization.Get("SubagentIsolationReadonly");
+    public string StatusLabel => Status switch
+    {
+        "running" => Localization.Get("SubagentStatusRunning"),
+        "approval_pending" => Localization.Get("SubagentStatusApprovalPending"),
+        "completed" => Localization.Get("SubagentStatusCompleted"),
+        "failed" => Localization.Get("SubagentStatusFailed"),
+        "interrupted" => Localization.Get("SubagentStatusInterrupted"),
+        _ => Localization.Get("SubagentStatusIdle"),
+    };
+    public SolidColorBrush StatusBrush => Status switch
+    {
+        "running" => UiTheme.Success,
+        "approval_pending" => UiTheme.Warning,
+        "completed" => UiTheme.Accent,
+        "failed" => UiTheme.Danger,
+        _ => UiTheme.TextMuted,
+    };
+    public Visibility RunningVisibility => (Status == "running" || Status == "approval_pending") ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility DoneVisibility => RunningVisibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+    public string CancelLabel => Localization.Get("SubagentCancelButton.Content");
+    public string CollectLabel => Localization.Get("SubagentCollectButton.Content");
+    public string OpenLabel => Localization.Get("SubagentOpenButton.Content");
+
+    public void RefreshLocalization()
+    {
+        OnPropertyChanged(nameof(DriverLabel));
+        OnPropertyChanged(nameof(IsolationLabel));
+        OnPropertyChanged(nameof(StatusLabel));
+        OnPropertyChanged(nameof(StatusBrush));
+        OnPropertyChanged(nameof(CancelLabel));
+        OnPropertyChanged(nameof(CollectLabel));
+        OnPropertyChanged(nameof(OpenLabel));
     }
 }
 
@@ -516,10 +584,17 @@ public sealed class TimelineItem
     public string MetricsDetail { get; init; } = "";
     public string CompactionHeader { get; init; } = "";
     public string CompactionSummary { get; init; } = "";
+    public string HandoffHeader { get; init; } = "";
+    public string HandoffSummary { get; init; } = "";
 
     public Visibility UserVisibility => Kind == "user" ? Visibility.Visible : Visibility.Collapsed;
     public Visibility AssistantVisibility => Kind == "assistant" ? Visibility.Visible : Visibility.Collapsed;
     public Visibility ToolVisibility => Kind == "tool" ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility HandoffVisibility => Kind == "handoff" ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility CheckpointVisibility =>
+        Kind == "assistant" && Id.StartsWith("stream_", StringComparison.Ordinal) ? Visibility.Visible : Visibility.Collapsed;
+    public string CheckpointDiffLabel => Localization.Get("CheckpointDiffButton.Content");
+    public string CheckpointRestoreLabel => Localization.Get("CheckpointRestoreButton.Content");
     public Visibility MetricsVisibility =>
         !string.IsNullOrEmpty(MetricsSummary) ? Visibility.Visible : Visibility.Collapsed;
     public Visibility CompactionVisibility =>

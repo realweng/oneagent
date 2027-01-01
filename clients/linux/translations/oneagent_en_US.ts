@@ -159,6 +159,26 @@
             <source>YOLO</source>
             <translation>YOLO</translation>
         </message>
+        <message>
+            <source>%1: %2</source>
+            <translation>%1: %2</translation>
+        </message>
+        <message>
+            <source>(no differences)</source>
+            <translation>(no differences)</translation>
+        </message>
+        <message>
+            <source>Handed off from %1 to %2. The next turn starts with the handoff capsule.</source>
+            <translation>Handed off from %1 to %2. The next turn starts with the handoff capsule.</translation>
+        </message>
+        <message>
+            <source>No output yet.</source>
+            <translation>No output yet.</translation>
+        </message>
+        <message>
+            <source>Worktree restored to the selected turn checkpoint (a safety snapshot was saved first).</source>
+            <translation>Worktree restored to the selected turn checkpoint (a safety snapshot was saved first).</translation>
+        </message>
 </context>
     <context>
         <name>ApprovalCard</name>
@@ -451,6 +471,106 @@
             <source>native CLI /compact</source>
             <translation>native CLI /compact</translation>
         </message>
+        <message>
+            <source>%1 B capsule</source>
+            <translation>%1 B capsule</translation>
+        </message>
+        <message>
+            <source>Awaiting approval</source>
+            <translation>Awaiting approval</translation>
+        </message>
+        <message>
+            <source>Breakpoint request</source>
+            <translation>Breakpoint request</translation>
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation>Cancel</translation>
+        </message>
+        <message>
+            <source>Capsule details</source>
+            <translation>Capsule details</translation>
+        </message>
+        <message>
+            <source>Collect</source>
+            <translation>Collect</translation>
+        </message>
+        <message>
+            <source>Dismiss</source>
+            <translation>Dismiss</translation>
+        </message>
+        <message>
+            <source>Driver quota or rate limit reached</source>
+            <translation>Driver quota or rate limit reached</translation>
+        </message>
+        <message>
+            <source>Handoff %1 → %2</source>
+            <translation>Handoff %1 → %2</translation>
+        </message>
+        <message>
+            <source>Hide details</source>
+            <translation>Hide details</translation>
+        </message>
+        <message>
+            <source>Interrupted</source>
+            <translation>Interrupted</translation>
+        </message>
+        <message>
+            <source>None</source>
+            <translation>None</translation>
+        </message>
+        <message>
+            <source>Open</source>
+            <translation>Open</translation>
+        </message>
+        <message>
+            <source>Original goal</source>
+            <translation>Original goal</translation>
+        </message>
+        <message>
+            <source>Parallel subagents · %1 (%2 active)</source>
+            <translation>Parallel subagents · %1 (%2 active)</translation>
+        </message>
+        <message>
+            <source>Recent decisions</source>
+            <translation>Recent decisions</translation>
+        </message>
+        <message>
+            <source>Relay to %1</source>
+            <translation>Relay to %1</translation>
+        </message>
+        <message>
+            <source>Restore to this turn</source>
+            <translation>Restore to this turn</translation>
+        </message>
+        <message>
+            <source>Unresolved review comments</source>
+            <translation>Unresolved review comments</translation>
+        </message>
+        <message>
+            <source>View snapshot diff</source>
+            <translation>View snapshot diff</translation>
+        </message>
+        <message>
+            <source>Worktree state</source>
+            <translation>Worktree state</translation>
+        </message>
+        <message>
+            <source>clean working tree</source>
+            <translation>clean working tree</translation>
+        </message>
+        <message>
+            <source>read-only</source>
+            <translation>read-only</translation>
+        </message>
+        <message>
+            <source>restored</source>
+            <translation>restored</translation>
+        </message>
+        <message>
+            <source>worktree</source>
+            <translation>worktree</translation>
+        </message>
 </context>
     <context>
         <name>DaemonLauncher</name>
@@ -663,6 +783,34 @@
         <message>
             <source>Dismiss</source>
             <translation>Dismiss</translation>
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation>Cancel</translation>
+        </message>
+        <message>
+            <source>Hand Off &amp; Switch</source>
+            <translation>Hand Off &amp; Switch</translation>
+        </message>
+        <message>
+            <source>Restore the worktree to snapshot %1? A safety snapshot is created first so the restore can be reversed.</source>
+            <translation>Restore the worktree to snapshot %1? A safety snapshot is created first so the restore can be reversed.</translation>
+        </message>
+        <message>
+            <source>Restore worktree to this checkpoint?</source>
+            <translation>Restore worktree to this checkpoint?</translation>
+        </message>
+        <message>
+            <source>Snapshot diff · %1</source>
+            <translation>Snapshot diff · %1</translation>
+        </message>
+        <message>
+            <source>Switch driver and hand off?</source>
+            <translation>Switch driver and hand off?</translation>
+        </message>
+        <message>
+            <source>Switching to %1 ends the current driver session and hands off a context capsule (max 10 KiB) containing the goal, recent decisions, worktree status, and unresolved comments.</source>
+            <translation>Switching to %1 ends the current driver session and hands off a context capsule (max 10 KiB) containing the goal, recent decisions, worktree status, and unresolved comments.</translation>
         </message>
     </context>
     <context>
@@ -1231,6 +1379,10 @@
         <message>
             <source>Daemon Online</source>
             <translation>Daemon Online</translation>
+        </message>
+        <message>
+            <source>%1 subagents</source>
+            <translation>%1 subagents</translation>
         </message>
     </context>
     <context>

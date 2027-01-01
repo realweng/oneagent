@@ -85,6 +85,51 @@ QVariantMap metricsFromUsageData(const QJsonObject &data, bool approx) {
     return m;
 }
 
+QString driverDisplayName(const QString &driverId) {
+    if (driverId == QLatin1String("claude")) {
+        return QStringLiteral("Claude Code");
+    }
+    if (driverId == QLatin1String("codex")) {
+        return QStringLiteral("Codex");
+    }
+    if (driverId == QLatin1String("kimi")) {
+        return QStringLiteral("Kimi CLI");
+    }
+    return driverId;
+}
+
+QVariantMap handoffTimelineEntry(const QJsonObject &payload, const QString &timeText) {
+    const QJsonObject capsule = payload.value(QStringLiteral("capsule")).toObject();
+    QString segment = payload.value(QStringLiteral("segment_id")).toString();
+    if (segment.isEmpty()) {
+        segment = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    }
+    QString fromDriver = payload.value(QStringLiteral("from_driver_id")).toString();
+    if (fromDriver.isEmpty()) {
+        fromDriver = capsule.value(QStringLiteral("from_driver_id")).toString();
+    }
+    QString toDriver = payload.value(QStringLiteral("to_driver_id")).toString();
+    if (toDriver.isEmpty()) {
+        toDriver = capsule.value(QStringLiteral("to_driver_id")).toString();
+    }
+    QString breakpoint = payload.value(QStringLiteral("breakpoint")).toString();
+    if (breakpoint.isEmpty()) {
+        breakpoint = capsule.value(QStringLiteral("breakpoint_request")).toString();
+    }
+    QVariantMap entry;
+    entry.insert(QStringLiteral("id"), QStringLiteral("handoff_") + segment);
+    entry.insert(QStringLiteral("kind"), QStringLiteral("handoff"));
+    entry.insert(QStringLiteral("segment_id"), segment);
+    entry.insert(QStringLiteral("from_driver_id"), fromDriver);
+    entry.insert(QStringLiteral("to_driver_id"), toDriver);
+    entry.insert(QStringLiteral("capsule"), capsule.toVariantMap());
+    entry.insert(QStringLiteral("capsule_bytes"), jsonInt(payload, QStringLiteral("capsule_bytes")));
+    entry.insert(QStringLiteral("breakpoint"), breakpoint);
+    entry.insert(QStringLiteral("created_at_ms"), jsonInt64(payload, QStringLiteral("created_at_ms")));
+    entry.insert(QStringLiteral("time"), timeText);
+    return entry;
+}
+
 QVariantMap normalizeCapabilities(const QString &driverId, const QJsonObject &obj) {
     QVariantList models;
     for (const QJsonValue &value : obj.value(QStringLiteral("models")).toArray()) {
@@ -619,6 +664,10 @@ void AppController::refreshAll() {
     refreshSubscription();
     refreshUpdateStatus();
     refreshCapabilities();
+    if (!m_activeThreadId.isEmpty()) {
+        refreshSubagents(m_activeThreadId);
+        refreshCheckpoints(m_activeThreadId);
+    }
 }
 
 void AppController::refreshDaemonStatus() {
@@ -680,6 +729,14 @@ void AppController::refreshThreads() {
             Q_EMIT contextChanged();
             Q_EMIT activeThreadIdChanged();
             Q_EMIT activeWorkspaceChanged();
+            if (!m_activeThreadId.isEmpty() && m_connected) {
+                refreshSubagents(m_activeThreadId);
+                const QVariantMap active = activeThreadMap();
+                const QString parentId = active.value(QStringLiteral("parent_thread_id")).toString();
+                if (!parentId.isEmpty()) {
+                    refreshSubagents(parentId);
+                }
+            }
         });
 }
 
@@ -720,11 +777,28 @@ void AppController::selectThread(const QString &threadId) {
     Q_EMIT threadConfigChanged();
     Q_EMIT contextChanged();
     Q_EMIT activeWorkspaceChanged();
+    Q_EMIT subagentsChanged();
+    Q_EMIT quotaHandoffChanged();
+    Q_EMIT checkpointsChanged();
+    if (!m_pendingDriverSwitch.isEmpty()) {
+        m_pendingDriverSwitch.clear();
+        Q_EMIT driverSwitchChanged();
+    }
+    if (!m_pendingRestoreCheckpoint.isEmpty()) {
+        m_pendingRestoreCheckpoint.clear();
+        Q_EMIT restoreCheckpointChanged();
+    }
+    if (!m_checkpointDiff.isEmpty()) {
+        m_checkpointDiff.clear();
+        Q_EMIT checkpointDiffChanged();
+    }
     m_diffText.clear();
     m_diffSummary.clear();
     Q_EMIT diffChanged();
     if (m_connected) {
         replayThread(threadId);
+        refreshSubagents(threadId);
+        refreshCheckpoints(threadId);
         refreshDiff();
         refreshApprovals();
         refreshCapabilities();
@@ -832,6 +906,12 @@ void AppController::replayThread(const QString &threadId) {
                         replayed[idx] = tool;
                     } else {
                         replayed.append(tool);
+                    }
+                } else if (kind == QLatin1String("driver.handoff")) {
+                    const QVariantMap entry = handoffTimelineEntry(payload, QString());
+                    const QString hid = entry.value(QStringLiteral("id")).toString();
+                    if (!hid.isEmpty() && findTimelineIndex(replayed, hid) < 0) {
+                        replayed.append(entry);
                     }
                 } else if (kind == QLatin1String("user_message")) {
                     const QString text = payload.value(QStringLiteral("text")).toString();
@@ -2474,6 +2554,448 @@ void AppController::appendToolUpdate(const QString &threadId,
     }
 }
 
+void AppController::refreshSubagents(const QString &parentThreadId) {
+    if (!m_connected || parentThreadId.isEmpty()) {
+        return;
+    }
+    QJsonObject params;
+    params.insert(QStringLiteral("parent_thread_id"), parentThreadId);
+    m_client->call(
+        QStringLiteral("subagent.list"), params,
+        [this, parentThreadId](const QJsonValue &result, const IpcError &error) {
+            if (!error.ok()) {
+                return;
+            }
+            const QVariantList list =
+                jsonArrayToList(result.toObject().value(QStringLiteral("subagents")));
+            m_subagentsByParent.insert(parentThreadId, list);
+            if (parentThreadId == m_activeThreadId) {
+                Q_EMIT subagentsChanged();
+            }
+        });
+}
+
+void AppController::refreshCheckpoints(const QString &threadId) {
+    if (!m_connected || threadId.isEmpty()) {
+        return;
+    }
+    QJsonObject params;
+    params.insert(QStringLiteral("thread_id"), threadId);
+    m_client->call(
+        QStringLiteral("checkpoint.list"), params,
+        [this, threadId](const QJsonValue &result, const IpcError &error) {
+            if (!error.ok()) {
+                return;
+            }
+            const QVariantList list =
+                jsonArrayToList(result.toObject().value(QStringLiteral("checkpoints")));
+            m_checkpointsByThread.insert(threadId, list);
+            if (threadId == m_activeThreadId) {
+                Q_EMIT checkpointsChanged();
+            }
+        });
+}
+
+void AppController::applyHandoffPayload(const QJsonObject &payload, const QString &threadId) {
+    if (threadId.isEmpty()) {
+        return;
+    }
+    const QVariantMap entry = handoffTimelineEntry(payload, displayTimeNow());
+    const QString id = entry.value(QStringLiteral("id")).toString();
+    QVariantList &list = m_timelineByThread[threadId];
+    if (!id.isEmpty() && findTimelineIndex(list, id) < 0) {
+        list.append(entry);
+        if (threadId == m_activeThreadId) {
+            Q_EMIT timelineChanged();
+        }
+    }
+    const QString toDriver = entry.value(QStringLiteral("to_driver_id")).toString();
+    if (!toDriver.isEmpty()) {
+        QVariantMap changes;
+        changes.insert(QStringLiteral("driver_id"), toDriver);
+        changes.insert(QStringLiteral("model"), QString());
+        changes.insert(QStringLiteral("reasoning_effort"), QString());
+        changes.insert(QStringLiteral("permission_mode"), QString());
+        updateThreadConfigLocal(threadId, changes);
+        refreshCapabilities();
+    }
+    if (m_quotaByThread.contains(threadId)) {
+        m_quotaByThread.remove(threadId);
+        if (threadId == m_activeThreadId) {
+            Q_EMIT quotaHandoffChanged();
+        }
+    }
+}
+
+void AppController::upsertSubagent(const QVariantMap &info, const QString &parentThreadId) {
+    const QString subId = info.value(QStringLiteral("thread_id")).toString();
+    if (parentThreadId.isEmpty() || subId.isEmpty()) {
+        return;
+    }
+    QVariantList list = m_subagentsByParent.value(parentThreadId);
+    bool found = false;
+    for (int i = 0; i < list.size(); ++i) {
+        if (list.at(i).toMap().value(QStringLiteral("thread_id")).toString() == subId) {
+            list[i] = info;
+            found = true;
+            break;
+        }
+    }
+    if (!found) {
+        list.append(info);
+    }
+    m_subagentsByParent.insert(parentThreadId, list);
+    if (parentThreadId == m_activeThreadId) {
+        Q_EMIT subagentsChanged();
+    }
+}
+
+QString AppController::lastUserPrompt(const QString &threadId) const {
+    const QVariantList list = m_timelineByThread.value(threadId);
+    for (int i = list.size() - 1; i >= 0; --i) {
+        const QVariantMap entry = list.at(i).toMap();
+        if (entry.value(QStringLiteral("kind")).toString() == QLatin1String("user")) {
+            return entry.value(QStringLiteral("text")).toString();
+        }
+    }
+    return QString();
+}
+
+void AppController::setWave3Notice(const QString &text) {
+    if (m_wave3Notice == text) {
+        return;
+    }
+    m_wave3Notice = text;
+    Q_EMIT wave3NoticeChanged();
+}
+
+void AppController::requestDriverSwitch(const QString &driverId) {
+    const QVariantMap thread = activeThreadMap();
+    if (thread.isEmpty()) {
+        return;
+    }
+    QString driver = driverId.trimmed();
+    if (driver.isEmpty()) {
+        driver = QStringLiteral("claude");
+    }
+    const QString current = thread.value(QStringLiteral("driver_id")).toString();
+    if (driver == (current.isEmpty() ? QStringLiteral("claude") : current)) {
+        return;
+    }
+    m_pendingDriverSwitch.clear();
+    m_pendingDriverSwitch.insert(QStringLiteral("thread_id"), m_activeThreadId);
+    m_pendingDriverSwitch.insert(QStringLiteral("from_driver_id"),
+                                 current.isEmpty() ? QStringLiteral("claude") : current);
+    m_pendingDriverSwitch.insert(QStringLiteral("to_driver_id"), driver);
+    Q_EMIT driverSwitchChanged();
+}
+
+void AppController::cancelDriverSwitch() {
+    if (m_pendingDriverSwitch.isEmpty()) {
+        return;
+    }
+    m_pendingDriverSwitch.clear();
+    Q_EMIT driverSwitchChanged();
+    Q_EMIT threadConfigChanged();
+}
+
+void AppController::confirmDriverSwitch() {
+    if (m_pendingDriverSwitch.isEmpty()) {
+        return;
+    }
+    const QVariantMap pending = m_pendingDriverSwitch;
+    m_pendingDriverSwitch.clear();
+    Q_EMIT driverSwitchChanged();
+    const QString threadId = pending.value(QStringLiteral("thread_id")).toString();
+    const QString toDriver = pending.value(QStringLiteral("to_driver_id")).toString();
+    if (threadId.isEmpty() || toDriver.isEmpty()) {
+        return;
+    }
+    performHandoff(threadId, toDriver, lastUserPrompt(threadId));
+}
+
+void AppController::performHandoff(const QString &threadId,
+                                   const QString &toDriverId,
+                                   const QString &breakpoint) {
+    if (!m_connected || threadId.isEmpty() || toDriverId.isEmpty()) {
+        return;
+    }
+    if (!m_handoffInFlightThreadId.isEmpty()) {
+        return;
+    }
+    m_handoffInFlightThreadId = threadId;
+    QJsonObject params;
+    params.insert(QStringLiteral("thread_id"), threadId);
+    params.insert(QStringLiteral("to_driver_id"), toDriverId);
+    if (!breakpoint.isEmpty()) {
+        params.insert(QStringLiteral("breakpoint"), breakpoint);
+    }
+    m_client->call(
+        QStringLiteral("thread.handoff"), params,
+        [this, threadId, toDriverId](const QJsonValue &result, const IpcError &error) {
+            m_handoffInFlightThreadId.clear();
+            if (!error.ok()) {
+                setError(error);
+                return;
+            }
+            const QJsonObject obj = result.toObject();
+            applyHandoffPayload(obj, threadId);
+            const QString fromDriver = obj.value(QStringLiteral("from_driver_id")).toString();
+            const QString toDriver = obj.value(QStringLiteral("to_driver_id")).toString(toDriverId);
+            persistThreadConfig(threadId, QString(), QString(), QString());
+            setWave3Notice(tr("Handed off from %1 to %2. The next turn starts with the handoff capsule.")
+                               .arg(driverDisplayName(fromDriver))
+                               .arg(driverDisplayName(toDriver)));
+            refreshCapabilities();
+            refreshThreads();
+            Q_EMIT threadConfigChanged();
+        });
+}
+
+void AppController::relayAfterQuota(const QString &driverId) {
+    const QVariantMap quota = quotaHandoff();
+    if (quota.isEmpty() || driverId.isEmpty()) {
+        return;
+    }
+    QString threadId = quota.value(QStringLiteral("thread_id")).toString();
+    if (threadId.isEmpty()) {
+        threadId = m_activeThreadId;
+    }
+    performHandoff(threadId, driverId, lastUserPrompt(threadId));
+}
+
+void AppController::dismissQuotaHandoff() {
+    if (m_activeThreadId.isEmpty() || !m_quotaByThread.contains(m_activeThreadId)) {
+        return;
+    }
+    m_quotaByThread.remove(m_activeThreadId);
+    Q_EMIT quotaHandoffChanged();
+}
+
+void AppController::dismissWave3Notice() {
+    if (m_wave3Notice.isEmpty()) {
+        return;
+    }
+    m_wave3Notice.clear();
+    Q_EMIT wave3NoticeChanged();
+}
+
+void AppController::cancelSubagent(const QString &parentThreadId,
+                                   const QString &subagentThreadId) {
+    if (!m_connected || parentThreadId.isEmpty() || subagentThreadId.isEmpty()) {
+        return;
+    }
+    QJsonObject params;
+    params.insert(QStringLiteral("parent_thread_id"), parentThreadId);
+    params.insert(QStringLiteral("subagent_thread_id"), subagentThreadId);
+    m_client->call(
+        QStringLiteral("subagent.cancel"), params,
+        [this, parentThreadId](const QJsonValue &result, const IpcError &error) {
+            if (!error.ok()) {
+                setError(error);
+                return;
+            }
+            const QVariantMap info =
+                result.toObject().value(QStringLiteral("subagent")).toObject().toVariantMap();
+            if (!info.isEmpty()) {
+                upsertSubagent(info, parentThreadId);
+            }
+            refreshSubagents(parentThreadId);
+            refreshThreads();
+        });
+}
+
+void AppController::collectSubagent(const QString &parentThreadId,
+                                    const QString &subagentThreadId) {
+    if (!m_connected || parentThreadId.isEmpty() || subagentThreadId.isEmpty()) {
+        return;
+    }
+    QJsonObject params;
+    params.insert(QStringLiteral("parent_thread_id"), parentThreadId);
+    params.insert(QStringLiteral("subagent_thread_id"), subagentThreadId);
+    m_client->call(
+        QStringLiteral("subagent.collect"), params,
+        [this, parentThreadId](const QJsonValue &result, const IpcError &error) {
+            if (!error.ok()) {
+                setError(error);
+                return;
+            }
+            const QJsonObject obj = result.toObject();
+            const QVariantMap info =
+                obj.value(QStringLiteral("subagent")).toObject().toVariantMap();
+            if (!info.isEmpty()) {
+                upsertSubagent(info, parentThreadId);
+            }
+            const QString output =
+                obj.value(QStringLiteral("output")).toString().trimmed();
+            const QString title =
+                info.value(QStringLiteral("title")).toString();
+            QVariantMap msg;
+            msg.insert(QStringLiteral("id"),
+                       QStringLiteral("subagent_collect_%1_%2")
+                           .arg(subagentThreadId)
+                           .arg(QDateTime::currentMSecsSinceEpoch()));
+            msg.insert(QStringLiteral("kind"), QStringLiteral("system"));
+            msg.insert(QStringLiteral("text"),
+                       tr("%1: %2")
+                           .arg(title)
+                           .arg(output.isEmpty() ? tr("No output yet.") : output));
+            msg.insert(QStringLiteral("time"), displayTimeNow());
+            m_timelineByThread[parentThreadId].append(msg);
+            if (parentThreadId == m_activeThreadId) {
+                Q_EMIT timelineChanged();
+            }
+        });
+}
+
+QVariantMap AppController::checkpointForTurn(const QString &threadId,
+                                             const QString &turnId) const {
+    const QVariantList list = m_checkpointsByThread.value(threadId);
+    for (const QVariant &value : list) {
+        const QVariantMap cp = value.toMap();
+        if (cp.value(QStringLiteral("turn_id")).toString() == turnId) {
+            return cp;
+        }
+    }
+    return QVariantMap();
+}
+
+void AppController::showCheckpointDiff(const QString &threadId, const QString &turnId) {
+    if (!m_connected || threadId.isEmpty() || turnId.isEmpty()) {
+        return;
+    }
+    const QVariantMap cp = checkpointForTurn(threadId, turnId);
+    const QString checkpointId = cp.value(QStringLiteral("id")).toString();
+    const QString label = cp.value(QStringLiteral("label")).toString();
+    QJsonObject params;
+    params.insert(QStringLiteral("thread_id"), threadId);
+    params.insert(QStringLiteral("checkpoint_id"), checkpointId);
+    params.insert(QStringLiteral("turn_id"), checkpointId.isEmpty() ? turnId : QString());
+    m_client->call(
+        QStringLiteral("checkpoint.diff"), params,
+        [this, threadId, turnId, checkpointId, label](const QJsonValue &result,
+                                                       const IpcError &error) {
+            if (!error.ok()) {
+                setError(error);
+                return;
+            }
+            const QString raw = result.toObject().value(QStringLiteral("diff")).toString();
+            QVariantMap state;
+            state.insert(QStringLiteral("thread_id"), threadId);
+            state.insert(QStringLiteral("turn_id"), turnId);
+            state.insert(QStringLiteral("checkpoint_id"), checkpointId);
+            state.insert(QStringLiteral("title"),
+                         label.isEmpty() ? turnId : label);
+            state.insert(QStringLiteral("diff"),
+                         raw.isEmpty() ? tr("(no differences)") : raw);
+            m_checkpointDiff = state;
+            Q_EMIT checkpointDiffChanged();
+        });
+}
+
+void AppController::dismissCheckpointDiff() {
+    if (m_checkpointDiff.isEmpty()) {
+        return;
+    }
+    m_checkpointDiff.clear();
+    Q_EMIT checkpointDiffChanged();
+}
+
+void AppController::requestRestoreCheckpoint(const QString &threadId, const QString &turnId) {
+    if (threadId.isEmpty() || turnId.isEmpty()) {
+        return;
+    }
+    const QVariantMap cp = checkpointForTurn(threadId, turnId);
+    if (!cp.isEmpty()) {
+        m_pendingRestoreCheckpoint = cp;
+        m_pendingRestoreCheckpoint.insert(QStringLiteral("thread_id"), threadId);
+        Q_EMIT restoreCheckpointChanged();
+        return;
+    }
+    if (!m_connected) {
+        return;
+    }
+    QJsonObject params;
+    params.insert(QStringLiteral("thread_id"), threadId);
+    m_client->call(
+        QStringLiteral("checkpoint.list"), params,
+        [this, threadId, turnId](const QJsonValue &result, const IpcError &error) {
+            if (!error.ok()) {
+                setError(error);
+                return;
+            }
+            const QVariantList list =
+                jsonArrayToList(result.toObject().value(QStringLiteral("checkpoints")));
+            m_checkpointsByThread.insert(threadId, list);
+            if (threadId == m_activeThreadId) {
+                Q_EMIT checkpointsChanged();
+            }
+            QVariantMap pending;
+            for (const QVariant &value : list) {
+                const QVariantMap cp = value.toMap();
+                if (cp.value(QStringLiteral("turn_id")).toString() == turnId) {
+                    pending = cp;
+                    break;
+                }
+            }
+            if (pending.isEmpty()) {
+                pending.insert(QStringLiteral("thread_id"), threadId);
+                pending.insert(QStringLiteral("turn_id"), turnId);
+                pending.insert(QStringLiteral("checkpoint_id"), QString());
+                pending.insert(QStringLiteral("label"), turnId);
+            } else {
+                pending.insert(QStringLiteral("thread_id"), threadId);
+            }
+            m_pendingRestoreCheckpoint = pending;
+            Q_EMIT restoreCheckpointChanged();
+        });
+}
+
+void AppController::cancelRestoreCheckpoint() {
+    if (m_pendingRestoreCheckpoint.isEmpty()) {
+        return;
+    }
+    m_pendingRestoreCheckpoint.clear();
+    Q_EMIT restoreCheckpointChanged();
+}
+
+void AppController::confirmRestoreCheckpoint() {
+    if (m_pendingRestoreCheckpoint.isEmpty() || !m_connected) {
+        return;
+    }
+    const QVariantMap cp = m_pendingRestoreCheckpoint;
+    m_pendingRestoreCheckpoint.clear();
+    Q_EMIT restoreCheckpointChanged();
+    QString threadId = cp.value(QStringLiteral("thread_id")).toString();
+    if (threadId.isEmpty()) {
+        threadId = m_activeThreadId;
+    }
+    QString checkpointId = cp.value(QStringLiteral("id")).toString();
+    if (checkpointId.isEmpty()) {
+        checkpointId = cp.value(QStringLiteral("checkpoint_id")).toString();
+    }
+    const QString turnId = cp.value(QStringLiteral("turn_id")).toString();
+    if (threadId.isEmpty()) {
+        return;
+    }
+    QJsonObject params;
+    params.insert(QStringLiteral("thread_id"), threadId);
+    params.insert(QStringLiteral("checkpoint_id"), checkpointId);
+    params.insert(QStringLiteral("turn_id"), checkpointId.isEmpty() ? turnId : QString());
+    m_client->call(
+        QStringLiteral("checkpoint.restore"), params,
+        [this, threadId](const QJsonValue &, const IpcError &error) {
+            if (!error.ok()) {
+                setError(error);
+                return;
+            }
+            setWave3Notice(tr("Worktree restored to the selected turn checkpoint (a safety snapshot was saved first)."));
+            refreshDiff();
+            refreshCheckpoints(threadId);
+            refreshThreads();
+        });
+}
+
 void AppController::onEventReceived(const QJsonObject &event) {
     const QString eventName = event.value(QStringLiteral("event")).toString();
     const QString threadId = event.value(QStringLiteral("thread_id")).toString();
@@ -2483,6 +3005,12 @@ void AppController::onEventReceived(const QJsonObject &event) {
         const QString turnId = data.value(QStringLiteral("turn_id")).toString();
         if (!tid.isEmpty() && !turnId.isEmpty()) {
             m_activeTurns.insert(tid, turnId);
+        }
+        if (!tid.isEmpty() && m_quotaByThread.contains(tid)) {
+            m_quotaByThread.remove(tid);
+            if (tid == m_activeThreadId) {
+                Q_EMIT quotaHandoffChanged();
+            }
         }
         updateThreadStatus(tid, QStringLiteral("running"));
     } else if (eventName == QLatin1String("turn.delta")) {
@@ -2556,6 +3084,17 @@ void AppController::onEventReceived(const QJsonObject &event) {
         const QString state = data.value(QStringLiteral("state")).toString();
         const QString errorCode = data.value(QStringLiteral("error_code")).toString();
         const QString errorMessage = data.value(QStringLiteral("error")).toString();
+        QVariantList suggestedDrivers;
+        for (const QJsonValue &drv : data.value(QStringLiteral("suggested_handoff_drivers")).toArray()) {
+            const QString id = drv.toString();
+            if (!id.isEmpty()) {
+                suggestedDrivers.append(id);
+            }
+        }
+        const bool isLimitFailure =
+            state == QLatin1String("failed_limit_exceeded")
+            || errorCode == QLatin1String("ERR_DRIVER_QUOTA_EXHAUSTED")
+            || errorCode == QLatin1String("ERR_DRIVER_RATE_LIMITED");
         if (!tid.isEmpty()) {
             m_activeTurns.remove(tid);
             QVariantList &list = m_timelineByThread[tid];
@@ -2573,8 +3112,32 @@ void AppController::onEventReceived(const QJsonObject &event) {
                 Q_EMIT timelineChanged();
             }
             updateThreadStatus(tid, QStringLiteral("idle"));
+            if (isLimitFailure) {
+                QVariantMap quota;
+                quota.insert(QStringLiteral("thread_id"), tid);
+                quota.insert(QStringLiteral("error_code"),
+                             errorCode.isEmpty() ? QStringLiteral("ERR_DRIVER_QUOTA_EXHAUSTED")
+                                                 : errorCode);
+                quota.insert(QStringLiteral("message"),
+                             !errorMessage.isEmpty() ? errorMessage
+                                                     : (state.isEmpty() ? errorCode : state));
+                quota.insert(QStringLiteral("suggested_drivers"), suggestedDrivers);
+                m_quotaByThread.insert(tid, quota);
+                if (tid == m_activeThreadId) {
+                    Q_EMIT quotaHandoffChanged();
+                }
+            } else if (state == QLatin1String("completed") && m_quotaByThread.contains(tid)) {
+                m_quotaByThread.remove(tid);
+                if (tid == m_activeThreadId) {
+                    Q_EMIT quotaHandoffChanged();
+                }
+            }
         }
-        if (!errorCode.isEmpty() && state != QLatin1String("completed") &&
+        if (isLimitFailure) {
+            if (!m_errorBanner.isEmpty()) {
+                setErrorText(QString());
+            }
+        } else if (!errorCode.isEmpty() && state != QLatin1String("completed") &&
             state != QLatin1String("cancelled_by_user")) {
             setErrorText(errorMessage.isEmpty()
                              ? errorCode
@@ -2583,6 +3146,42 @@ void AppController::onEventReceived(const QJsonObject &event) {
         refreshApprovals();
         if (tid.isEmpty() || tid == m_activeThreadId) {
             refreshDiff();
+        }
+        if (!tid.isEmpty()) {
+            refreshCheckpoints(tid);
+            QString parentId;
+            for (int i = 0; i < m_threads.size(); ++i) {
+                const QVariantMap thread = m_threads.at(i).toMap();
+                if (thread.value(QStringLiteral("id")).toString() == tid) {
+                    parentId = thread.value(QStringLiteral("parent_thread_id")).toString();
+                    break;
+                }
+            }
+            refreshSubagents(parentId.isEmpty() ? tid : parentId);
+        }
+    } else if (eventName == QLatin1String("driver.handoff")) {
+        const QString tid = data.value(QStringLiteral("thread_id")).toString(threadId);
+        if (!tid.isEmpty()) {
+            applyHandoffPayload(data, tid);
+        }
+    } else if (eventName == QLatin1String("subagent.spawned")) {
+        const QString pid = data.value(QStringLiteral("parent_thread_id")).toString(threadId);
+        const QVariantMap info = data.value(QStringLiteral("subagent")).toObject().toVariantMap();
+        if (!pid.isEmpty() && !info.isEmpty()) {
+            upsertSubagent(info, pid);
+        }
+        if (!pid.isEmpty()) {
+            refreshSubagents(pid);
+        }
+        refreshThreads();
+    } else if (eventName == QLatin1String("checkpoint.updated")) {
+        const QString tid = data.value(QStringLiteral("thread_id")).toString(threadId);
+        if (!tid.isEmpty()) {
+            refreshCheckpoints(tid);
+            if (tid == m_activeThreadId
+                    && data.value(QStringLiteral("action")).toString() == QLatin1String("restored")) {
+                refreshDiff();
+            }
         }
     } else if (eventName == QLatin1String("thread.updated")) {
         refreshThreads();

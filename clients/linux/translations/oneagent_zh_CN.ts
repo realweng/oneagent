@@ -159,6 +159,26 @@
             <source>YOLO</source>
             <translation>YOLO</translation>
         </message>
+        <message>
+            <source>%1: %2</source>
+            <translation>%1: %2</translation>
+        </message>
+        <message>
+            <source>(no differences)</source>
+            <translation>（无差异）</translation>
+        </message>
+        <message>
+            <source>Handed off from %1 to %2. The next turn starts with the handoff capsule.</source>
+            <translation>已从 %1 交接至 %2。下一轮将携带交接胶囊启动。</translation>
+        </message>
+        <message>
+            <source>No output yet.</source>
+            <translation>暂无输出。</translation>
+        </message>
+        <message>
+            <source>Worktree restored to the selected turn checkpoint (a safety snapshot was saved first).</source>
+            <translation>工作树已恢复到所选轮次检查点（已预先保存安全快照）。</translation>
+        </message>
 </context>
     <context>
         <name>ApprovalCard</name>
@@ -451,6 +471,106 @@
             <source>native CLI /compact</source>
             <translation>原生 CLI /compact</translation>
         </message>
+        <message>
+            <source>%1 B capsule</source>
+            <translation>胶囊 %1 B</translation>
+        </message>
+        <message>
+            <source>Awaiting approval</source>
+            <translation>等待审批</translation>
+        </message>
+        <message>
+            <source>Breakpoint request</source>
+            <translation>断点请求</translation>
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation>取消</translation>
+        </message>
+        <message>
+            <source>Capsule details</source>
+            <translation>胶囊详情</translation>
+        </message>
+        <message>
+            <source>Collect</source>
+            <translation>收集结果</translation>
+        </message>
+        <message>
+            <source>Dismiss</source>
+            <translation>忽略</translation>
+        </message>
+        <message>
+            <source>Driver quota or rate limit reached</source>
+            <translation>驱动配额或速率限制已用尽</translation>
+        </message>
+        <message>
+            <source>Handoff %1 → %2</source>
+            <translation>交接 %1 → %2</translation>
+        </message>
+        <message>
+            <source>Hide details</source>
+            <translation>收起详情</translation>
+        </message>
+        <message>
+            <source>Interrupted</source>
+            <translation>已中断</translation>
+        </message>
+        <message>
+            <source>None</source>
+            <translation>无</translation>
+        </message>
+        <message>
+            <source>Open</source>
+            <translation>打开</translation>
+        </message>
+        <message>
+            <source>Original goal</source>
+            <translation>原始目标</translation>
+        </message>
+        <message>
+            <source>Parallel subagents · %1 (%2 active)</source>
+            <translation>并行子代理 · %1（%2 个进行中）</translation>
+        </message>
+        <message>
+            <source>Recent decisions</source>
+            <translation>近期决策</translation>
+        </message>
+        <message>
+            <source>Relay to %1</source>
+            <translation>转交给 %1</translation>
+        </message>
+        <message>
+            <source>Restore to this turn</source>
+            <translation>恢复到此轮</translation>
+        </message>
+        <message>
+            <source>Unresolved review comments</source>
+            <translation>未解决的评审意见</translation>
+        </message>
+        <message>
+            <source>View snapshot diff</source>
+            <translation>查看快照差异</translation>
+        </message>
+        <message>
+            <source>Worktree state</source>
+            <translation>工作树状态</translation>
+        </message>
+        <message>
+            <source>clean working tree</source>
+            <translation>工作树干净</translation>
+        </message>
+        <message>
+            <source>read-only</source>
+            <translation>只读</translation>
+        </message>
+        <message>
+            <source>restored</source>
+            <translation>已恢复</translation>
+        </message>
+        <message>
+            <source>worktree</source>
+            <translation>工作树</translation>
+        </message>
 </context>
     <context>
         <name>DaemonLauncher</name>
@@ -663,6 +783,34 @@
         <message>
             <source>Dismiss</source>
             <translation>忽略</translation>
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation>取消</translation>
+        </message>
+        <message>
+            <source>Hand Off &amp; Switch</source>
+            <translation>交接并切换</translation>
+        </message>
+        <message>
+            <source>Restore the worktree to snapshot %1? A safety snapshot is created first so the restore can be reversed.</source>
+            <translation>将工作树恢复到快照 %1？恢复前会先保存安全快照，因此该操作可以撤销。</translation>
+        </message>
+        <message>
+            <source>Restore worktree to this checkpoint?</source>
+            <translation>将工作树恢复到此检查点？</translation>
+        </message>
+        <message>
+            <source>Snapshot diff · %1</source>
+            <translation>快照差异 · %1</translation>
+        </message>
+        <message>
+            <source>Switch driver and hand off?</source>
+            <translation>切换驱动并交接？</translation>
+        </message>
+        <message>
+            <source>Switching to %1 ends the current driver session and hands off a context capsule (max 10 KiB) containing the goal, recent decisions, worktree status, and unresolved comments.</source>
+            <translation>切换到 %1 会结束当前驱动会话，并交接一个上下文胶囊（最大 10 KiB），其中包含目标、近期决策、工作树状态和未解决的评论。</translation>
         </message>
     </context>
     <context>
@@ -1231,6 +1379,10 @@
         <message>
             <source>Daemon Online</source>
             <translation>守护进程在线</translation>
+        </message>
+        <message>
+            <source>%1 subagents</source>
+            <translation>%1 个子代理</translation>
         </message>
     </context>
     <context>

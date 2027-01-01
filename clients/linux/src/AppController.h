@@ -67,6 +67,13 @@ class AppController : public QObject {
     Q_PROPERTY(QVariantMap threadConfig READ threadConfig NOTIFY threadConfigChanged)
     Q_PROPERTY(QVariantMap capabilities READ capabilities NOTIFY capabilitiesChanged)
     Q_PROPERTY(QVariantMap contextState READ contextState NOTIFY contextChanged)
+    Q_PROPERTY(QVariantList subagents READ subagents NOTIFY subagentsChanged)
+    Q_PROPERTY(QVariantMap quotaHandoff READ quotaHandoff NOTIFY quotaHandoffChanged)
+    Q_PROPERTY(QVariantMap pendingDriverSwitch READ pendingDriverSwitch NOTIFY driverSwitchChanged)
+    Q_PROPERTY(QVariantMap pendingRestoreCheckpoint READ pendingRestoreCheckpoint NOTIFY restoreCheckpointChanged)
+    Q_PROPERTY(QVariantList checkpoints READ checkpoints NOTIFY checkpointsChanged)
+    Q_PROPERTY(QVariantMap checkpointDiff READ checkpointDiff NOTIFY checkpointDiffChanged)
+    Q_PROPERTY(QString wave3Notice READ wave3Notice NOTIFY wave3NoticeChanged)
 
 public:
     explicit AppController(QObject *parent = nullptr);
@@ -121,6 +128,13 @@ public:
     QVariantMap threadConfig() const;
     QVariantMap capabilities() const;
     QVariantMap contextState() const;
+    QVariantList subagents() const { return m_subagentsByParent.value(m_activeThreadId); }
+    QVariantMap quotaHandoff() const { return m_quotaByThread.value(m_activeThreadId); }
+    QVariantMap pendingDriverSwitch() const { return m_pendingDriverSwitch; }
+    QVariantMap pendingRestoreCheckpoint() const { return m_pendingRestoreCheckpoint; }
+    QVariantList checkpoints() const { return m_checkpointsByThread.value(m_activeThreadId); }
+    QVariantMap checkpointDiff() const { return m_checkpointDiff; }
+    QString wave3Notice() const { return m_wave3Notice; }
 
     Q_INVOKABLE void connectDaemon();
     Q_INVOKABLE void refreshAll();
@@ -142,6 +156,19 @@ public:
     Q_INVOKABLE void revokeLease(const QString &leaseId);
     Q_INVOKABLE void sendPrompt(const QString &prompt);
     Q_INVOKABLE void selectThreadDriver(const QString &driverId);
+    Q_INVOKABLE void requestDriverSwitch(const QString &driverId);
+    Q_INVOKABLE void confirmDriverSwitch();
+    Q_INVOKABLE void cancelDriverSwitch();
+    Q_INVOKABLE void relayAfterQuota(const QString &driverId);
+    Q_INVOKABLE void dismissQuotaHandoff();
+    Q_INVOKABLE void dismissWave3Notice();
+    Q_INVOKABLE void cancelSubagent(const QString &parentThreadId, const QString &subagentThreadId);
+    Q_INVOKABLE void collectSubagent(const QString &parentThreadId, const QString &subagentThreadId);
+    Q_INVOKABLE void showCheckpointDiff(const QString &threadId, const QString &turnId);
+    Q_INVOKABLE void dismissCheckpointDiff();
+    Q_INVOKABLE void requestRestoreCheckpoint(const QString &threadId, const QString &turnId);
+    Q_INVOKABLE void cancelRestoreCheckpoint();
+    Q_INVOKABLE void confirmRestoreCheckpoint();
     Q_INVOKABLE void selectThreadModel(const QString &modelId);
     Q_INVOKABLE void selectThreadEffort(const QString &effort);
     Q_INVOKABLE void selectThreadPermissionMode(const QString &mode);
@@ -203,6 +230,13 @@ Q_SIGNALS:
     void threadConfigChanged();
     void capabilitiesChanged();
     void contextChanged();
+    void subagentsChanged();
+    void quotaHandoffChanged();
+    void driverSwitchChanged();
+    void restoreCheckpointChanged();
+    void checkpointsChanged();
+    void checkpointDiffChanged();
+    void wave3NoticeChanged();
     void terminalVisibilityRequested(bool visible);
     void windowMaximizedChanged();
     void windowMinimizeRequested();
@@ -241,6 +275,14 @@ private:
                             const QJsonObject &data,
                             bool approx);
     void attachCompaction(const QString &threadId, const QJsonObject &data, QVariantList *replayList = nullptr);
+    void refreshSubagents(const QString &parentThreadId);
+    void refreshCheckpoints(const QString &threadId);
+    void applyHandoffPayload(const QJsonObject &payload, const QString &threadId);
+    void upsertSubagent(const QVariantMap &info, const QString &parentThreadId);
+    void performHandoff(const QString &threadId, const QString &toDriverId, const QString &breakpoint);
+    QVariantMap checkpointForTurn(const QString &threadId, const QString &turnId) const;
+    QString lastUserPrompt(const QString &threadId) const;
+    void setWave3Notice(const QString &text);
     void applyUpdateStatus(const QJsonObject &status, bool clearActionError = true);
     void fetchUpdateStatus(bool clearActionError);
     void updateUpdatePollTimer();
@@ -299,6 +341,14 @@ private:
     QHash<QString, QString> m_activeTurns;
     QHash<QString, QVariantMap> m_capabilitiesByDriver;
     QHash<QString, QVariantMap> m_contextByThread;
+    QHash<QString, QVariantList> m_subagentsByParent;
+    QHash<QString, QVariantList> m_checkpointsByThread;
+    QHash<QString, QVariantMap> m_quotaByThread;
+    QVariantMap m_pendingDriverSwitch;
+    QVariantMap m_pendingRestoreCheckpoint;
+    QVariantMap m_checkpointDiff;
+    QString m_wave3Notice;
+    QString m_handoffInFlightThreadId;
     QHash<QString, int> m_configSeq;
     QSet<qint64> m_compactedCardKeys;
     QString m_compactingThreadId;

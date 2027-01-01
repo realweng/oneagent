@@ -326,3 +326,51 @@
 "chat.compacted_focus" = "Focus: %@";
 "chat.compacted_expand" = "Show summary";
 "chat.compacted_collapse" = "Hide summary";
+
+"common.cancel" = "Cancel";
+"common.close" = "Close";
+
+"handoff.confirm_title" = "Switch driver and hand off?";
+"handoff.confirm_message" = "Switching to %@ ends the current driver session and hands off a context capsule (max 10 KiB) containing the goal, recent decisions, worktree status, and unresolved comments.";
+"handoff.confirm_action" = "Hand Off & Switch";
+"handoff.done_notice" = "Handed off from %@ to %@. The next turn starts with the handoff capsule.";
+"handoff.card_title" = "Handoff %@ → %@";
+"handoff.card_bytes" = "%d B capsule";
+"handoff.goal" = "Original goal";
+"handoff.breakpoint" = "Breakpoint request";
+"handoff.decisions" = "Recent decisions";
+"handoff.worktree_status" = "Worktree state";
+"handoff.clean_status" = "clean working tree";
+"handoff.comments" = "Unresolved review comments";
+"handoff.no_comments" = "None";
+
+"quota.banner_title" = "Driver quota or rate limit reached";
+"quota.relay_action" = "Relay to %@";
+"quota.dismiss" = "Dismiss";
+
+"subagent.tree_count" = "%d subagents";
+"subagent.tree_active" = "%d active";
+"subagent.parallel_title" = "Parallel subagents · %d (%d active)";
+"subagent.status.running" = "Running";
+"subagent.status.approval_pending" = "Awaiting approval";
+"subagent.status.completed" = "Completed";
+"subagent.status.failed" = "Failed";
+"subagent.status.interrupted" = "Interrupted";
+"subagent.status.idle" = "Idle";
+"subagent.isolation.readonly" = "read-only";
+"subagent.isolation.worktree" = "worktree";
+"subagent.cancel" = "Cancel";
+"subagent.collect" = "Collect";
+"subagent.open" = "Open";
+"subagent.no_output" = "(no output yet)";
+
+"checkpoint.view_diff" = "View snapshot diff";
+"checkpoint.restore" = "Restore to this turn";
+"checkpoint.restore_confirm_title" = "Restore worktree to this checkpoint?";
+"checkpoint.restore_confirm_message" = "Restore the worktree to snapshot \"%@\"? A safety snapshot is created first so the restore can be reversed.";
+"checkpoint.restore_action" = "Restore";
+"checkpoint.diff_sheet_title" = "Snapshot diff · %@";
+"checkpoint.diff_empty" = "(no differences)";
+"checkpoint.restored_notice" = "Worktree restored to the selected turn checkpoint (a safety snapshot was saved first).";
+"checkpoint.restored_badge" = "restored";
+"checkpoint.before_turn" = "Before turn";

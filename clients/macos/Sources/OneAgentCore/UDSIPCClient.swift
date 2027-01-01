@@ -131,6 +131,9 @@ public struct ThreadInfo: Codable, Equatable, Sendable, Identifiable {
     public let createdAtMs: Int64?
     public let updatedAtMs: Int64?
     public let status: String
+    public let parentThreadID: String?
+    public let role: String?
+    public let isolationMode: String?
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -150,6 +153,362 @@ public struct ThreadInfo: Codable, Equatable, Sendable, Identifiable {
         case createdAtMs = "created_at_ms"
         case updatedAtMs = "updated_at_ms"
         case status
+        case parentThreadID = "parent_thread_id"
+        case role
+        case isolationMode = "isolation_mode"
+    }
+}
+
+// MARK: - Wave 3: Cross-driver handoff, subagents, and turn checkpoints
+
+public struct HandoffWorktreeInfo: Codable, Equatable, Sendable {
+    public let path: String
+    public let branch: String?
+    public let baseCommit: String?
+    public let gitStatus: [String]
+    public let gitDiffStat: String
+
+    enum CodingKeys: String, CodingKey {
+        case path
+        case branch
+        case baseCommit = "base_commit"
+        case gitStatus = "git_status"
+        case gitDiffStat = "git_diff_stat"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.path = try c.decodeIfPresent(String.self, forKey: .path) ?? ""
+        self.branch = try c.decodeIfPresent(String.self, forKey: .branch)
+        self.baseCommit = try c.decodeIfPresent(String.self, forKey: .baseCommit)
+        self.gitStatus = try c.decodeIfPresent([String].self, forKey: .gitStatus) ?? []
+        self.gitDiffStat = try c.decodeIfPresent(String.self, forKey: .gitDiffStat) ?? ""
+    }
+}
+
+public struct HandoffCommentRef: Codable, Equatable, Sendable {
+    public let filePath: String
+    public let lineNumber: Int
+    public let author: String
+    public let body: String
+
+    enum CodingKeys: String, CodingKey {
+        case filePath = "file_path"
+        case lineNumber = "line_number"
+        case author
+        case body
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.filePath = try c.decodeIfPresent(String.self, forKey: .filePath) ?? ""
+        self.lineNumber = try c.decodeIfPresent(Int.self, forKey: .lineNumber) ?? 0
+        self.author = try c.decodeIfPresent(String.self, forKey: .author) ?? ""
+        self.body = try c.decodeIfPresent(String.self, forKey: .body) ?? ""
+    }
+}
+
+public struct HandoffCapsuleInfo: Codable, Equatable, Sendable {
+    public let version: Int
+    public let threadID: String
+    public let fromDriverID: String
+    public let toDriverID: String
+    public let originalGoal: String
+    public let recentDecisions: [String]
+    public let worktree: HandoffWorktreeInfo
+    public let unresolvedComments: [HandoffCommentRef]
+    public let breakpointRequest: String
+    public let generatedAtMs: Int64
+
+    enum CodingKeys: String, CodingKey {
+        case version
+        case threadID = "thread_id"
+        case fromDriverID = "from_driver_id"
+        case toDriverID = "to_driver_id"
+        case originalGoal = "original_goal"
+        case recentDecisions = "recent_decisions"
+        case worktree
+        case unresolvedComments = "unresolved_comments"
+        case breakpointRequest = "breakpoint_request"
+        case generatedAtMs = "generated_at_ms"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.version = try c.decodeIfPresent(Int.self, forKey: .version) ?? 1
+        self.threadID = try c.decodeIfPresent(String.self, forKey: .threadID) ?? ""
+        self.fromDriverID = try c.decodeIfPresent(String.self, forKey: .fromDriverID) ?? ""
+        self.toDriverID = try c.decodeIfPresent(String.self, forKey: .toDriverID) ?? ""
+        self.originalGoal = try c.decodeIfPresent(String.self, forKey: .originalGoal) ?? ""
+        self.recentDecisions = try c.decodeIfPresent([String].self, forKey: .recentDecisions) ?? []
+        self.worktree = try c.decodeIfPresent(HandoffWorktreeInfo.self, forKey: .worktree) ?? HandoffWorktreeInfo.empty
+        self.unresolvedComments = try c.decodeIfPresent([HandoffCommentRef].self, forKey: .unresolvedComments) ?? []
+        self.breakpointRequest = try c.decodeIfPresent(String.self, forKey: .breakpointRequest) ?? ""
+        self.generatedAtMs = try c.decodeIfPresent(Int64.self, forKey: .generatedAtMs) ?? 0
+    }
+}
+
+public extension HandoffWorktreeInfo {
+    static let empty = try! JSONDecoder().decode(HandoffWorktreeInfo.self, from: Data("{}".utf8))
+}
+
+public struct ThreadHandoffResult: Codable, Equatable, Sendable {
+    public let threadID: String
+    public let fromDriverID: String
+    public let toDriverID: String
+    public let segmentID: String
+    public let capsule: HandoffCapsuleInfo
+    public let capsuleJSON: String?
+    public let capsuleBytes: Int
+    public let prompt: String?
+    public let createdAtMs: Int64
+
+    enum CodingKeys: String, CodingKey {
+        case threadID = "thread_id"
+        case fromDriverID = "from_driver_id"
+        case toDriverID = "to_driver_id"
+        case segmentID = "segment_id"
+        case capsule
+        case capsuleJSON = "capsule_json"
+        case capsuleBytes = "capsule_bytes"
+        case prompt
+        case createdAtMs = "created_at_ms"
+    }
+}
+
+public struct SubagentInfo: Codable, Equatable, Sendable, Identifiable {
+    public let threadID: String
+    public let parentThreadID: String
+    public let title: String
+    public let driverID: String
+    public let isolationMode: String
+    public let status: String
+    public let lastTurnState: String?
+    public let activeTurnID: String?
+    public let worktreePath: String?
+    public let worktreeBranch: String?
+    public let lastAssistantText: String?
+    public let createdAtMs: Int64
+    public let updatedAtMs: Int64
+
+    public var id: String { threadID }
+
+    public init(
+        threadID: String,
+        parentThreadID: String,
+        title: String,
+        driverID: String,
+        isolationMode: String,
+        status: String,
+        lastTurnState: String? = nil,
+        activeTurnID: String? = nil,
+        worktreePath: String? = nil,
+        worktreeBranch: String? = nil,
+        lastAssistantText: String? = nil,
+        createdAtMs: Int64 = 0,
+        updatedAtMs: Int64 = 0
+    ) {
+        self.threadID = threadID
+        self.parentThreadID = parentThreadID
+        self.title = title
+        self.driverID = driverID
+        self.isolationMode = isolationMode
+        self.status = status
+        self.lastTurnState = lastTurnState
+        self.activeTurnID = activeTurnID
+        self.worktreePath = worktreePath
+        self.worktreeBranch = worktreeBranch
+        self.lastAssistantText = lastAssistantText
+        self.createdAtMs = createdAtMs
+        self.updatedAtMs = updatedAtMs
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case threadID = "thread_id"
+        case parentThreadID = "parent_thread_id"
+        case title
+        case driverID = "driver_id"
+        case isolationMode = "isolation_mode"
+        case status
+        case lastTurnState = "last_turn_state"
+        case activeTurnID = "active_turn_id"
+        case worktreePath = "worktree_path"
+        case worktreeBranch = "worktree_branch"
+        case lastAssistantText = "last_assistant_text"
+        case createdAtMs = "created_at_ms"
+        case updatedAtMs = "updated_at_ms"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.threadID = try c.decodeIfPresent(String.self, forKey: .threadID) ?? ""
+        self.parentThreadID = try c.decodeIfPresent(String.self, forKey: .parentThreadID) ?? ""
+        self.title = try c.decodeIfPresent(String.self, forKey: .title) ?? ""
+        self.driverID = try c.decodeIfPresent(String.self, forKey: .driverID) ?? ""
+        self.isolationMode = try c.decodeIfPresent(String.self, forKey: .isolationMode) ?? ""
+        self.status = try c.decodeIfPresent(String.self, forKey: .status) ?? "idle"
+        self.lastTurnState = try c.decodeIfPresent(String.self, forKey: .lastTurnState)
+        self.activeTurnID = try c.decodeIfPresent(String.self, forKey: .activeTurnID)
+        self.worktreePath = try c.decodeIfPresent(String.self, forKey: .worktreePath)
+        self.worktreeBranch = try c.decodeIfPresent(String.self, forKey: .worktreeBranch)
+        self.lastAssistantText = try c.decodeIfPresent(String.self, forKey: .lastAssistantText)
+        self.createdAtMs = try c.decodeIfPresent(Int64.self, forKey: .createdAtMs) ?? 0
+        self.updatedAtMs = try c.decodeIfPresent(Int64.self, forKey: .updatedAtMs) ?? 0
+    }
+}
+
+public struct SubagentListResult: Codable, Equatable, Sendable {
+    public let parentThreadID: String
+    public let subagents: [SubagentInfo]
+
+    enum CodingKeys: String, CodingKey {
+        case parentThreadID = "parent_thread_id"
+        case subagents
+    }
+}
+
+public struct SpawnSubagentResult: Codable, Equatable, Sendable {
+    public let subagent: SubagentInfo
+    public let threadID: String
+    public let turnID: String
+    public let traceID: String
+
+    enum CodingKeys: String, CodingKey {
+        case subagent
+        case threadID = "thread_id"
+        case turnID = "turn_id"
+        case traceID = "trace_id"
+    }
+}
+
+public struct CancelSubagentResult: Codable, Equatable, Sendable {
+    public let subagent: SubagentInfo
+    public let cancelled: Bool
+    public let turnID: String?
+
+    enum CodingKeys: String, CodingKey {
+        case subagent
+        case cancelled
+        case turnID = "turn_id"
+    }
+}
+
+public struct CollectSubagentResult: Codable, Equatable, Sendable {
+    public let subagent: SubagentInfo
+    public let threadID: String
+    public let output: String
+    public let turnID: String?
+
+    enum CodingKeys: String, CodingKey {
+        case subagent
+        case threadID = "thread_id"
+        case output
+        case turnID = "turn_id"
+    }
+}
+
+public struct TurnCheckpointInfo: Codable, Equatable, Sendable, Identifiable {
+    public let id: String
+    public let threadID: String
+    public let turnID: String
+    public let ref: String
+    public let commitSHA: String
+    public let treeSHA: String?
+    public let parentSHA: String?
+    public let label: String
+    public let diffStat: String?
+    public let createdAtMs: Int64
+    public let restoredAtMs: Int64?
+
+    public init(
+        id: String,
+        threadID: String,
+        turnID: String,
+        ref: String,
+        commitSHA: String,
+        treeSHA: String? = nil,
+        parentSHA: String? = nil,
+        label: String,
+        diffStat: String? = nil,
+        createdAtMs: Int64 = 0,
+        restoredAtMs: Int64? = nil
+    ) {
+        self.id = id
+        self.threadID = threadID
+        self.turnID = turnID
+        self.ref = ref
+        self.commitSHA = commitSHA
+        self.treeSHA = treeSHA
+        self.parentSHA = parentSHA
+        self.label = label
+        self.diffStat = diffStat
+        self.createdAtMs = createdAtMs
+        self.restoredAtMs = restoredAtMs
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case threadID = "thread_id"
+        case turnID = "turn_id"
+        case ref
+        case commitSHA = "commit_sha"
+        case treeSHA = "tree_sha"
+        case parentSHA = "parent_sha"
+        case label
+        case diffStat = "diff_stat"
+        case createdAtMs = "created_at_ms"
+        case restoredAtMs = "restored_at_ms"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try c.decodeIfPresent(String.self, forKey: .id) ?? ""
+        self.threadID = try c.decodeIfPresent(String.self, forKey: .threadID) ?? ""
+        self.turnID = try c.decodeIfPresent(String.self, forKey: .turnID) ?? ""
+        self.ref = try c.decodeIfPresent(String.self, forKey: .ref) ?? ""
+        self.commitSHA = try c.decodeIfPresent(String.self, forKey: .commitSHA) ?? ""
+        self.treeSHA = try c.decodeIfPresent(String.self, forKey: .treeSHA)
+        self.parentSHA = try c.decodeIfPresent(String.self, forKey: .parentSHA)
+        self.label = try c.decodeIfPresent(String.self, forKey: .label) ?? ""
+        self.diffStat = try c.decodeIfPresent(String.self, forKey: .diffStat)
+        self.createdAtMs = try c.decodeIfPresent(Int64.self, forKey: .createdAtMs) ?? 0
+        self.restoredAtMs = try c.decodeIfPresent(Int64.self, forKey: .restoredAtMs)
+    }
+}
+
+public struct CheckpointListResponse: Codable, Equatable, Sendable {
+    public let threadID: String
+    public let checkpoints: [TurnCheckpointInfo]
+
+    enum CodingKeys: String, CodingKey {
+        case threadID = "thread_id"
+        case checkpoints
+    }
+}
+
+public struct CheckpointDiffResponse: Codable, Equatable, Sendable {
+    public let threadID: String
+    public let checkpointID: String?
+    public let turnID: String?
+    public let diff: String
+
+    enum CodingKeys: String, CodingKey {
+        case threadID = "thread_id"
+        case checkpointID = "checkpoint_id"
+        case turnID = "turn_id"
+        case diff
+    }
+}
+
+public struct CheckpointRestoreResponse: Codable, Equatable, Sendable {
+    public let threadID: String
+    public let checkpoint: TurnCheckpointInfo
+    public let restored: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case threadID = "thread_id"
+        case checkpoint
+        case restored
     }
 }
 
@@ -1259,6 +1618,144 @@ public final class UDSIPCClient: @unchecked Sendable {
                 automatic: automatic
             ),
             as: CompactThreadResult.self
+        )
+    }
+
+    public func handoffThread(
+        threadID: String,
+        toDriverID: String,
+        breakpoint: String = ""
+    ) async throws -> ThreadHandoffResult {
+        struct Params: Encodable {
+            let thread_id: String
+            let to_driver_id: String
+            let breakpoint: String?
+        }
+        return try await call(
+            method: "thread.handoff",
+            params: Params(
+                thread_id: threadID,
+                to_driver_id: toDriverID,
+                breakpoint: breakpoint.isEmpty ? nil : breakpoint
+            ),
+            as: ThreadHandoffResult.self
+        )
+    }
+
+    public func spawnSubagent(
+        parentThreadID: String,
+        prompt: String,
+        isolationMode: String = "readonly",
+        driverID: String = "",
+        title: String = ""
+    ) async throws -> SpawnSubagentResult {
+        struct Params: Encodable {
+            let parent_thread_id: String
+            let prompt: String
+            let isolation_mode: String
+            let driver_id: String?
+            let title: String?
+        }
+        return try await call(
+            method: "subagent.spawn",
+            params: Params(
+                parent_thread_id: parentThreadID,
+                prompt: prompt,
+                isolation_mode: isolationMode,
+                driver_id: driverID.isEmpty ? nil : driverID,
+                title: title.isEmpty ? nil : title
+            ),
+            as: SpawnSubagentResult.self
+        )
+    }
+
+    public func listSubagents(parentThreadID: String) async throws -> [SubagentInfo] {
+        struct Params: Encodable {
+            let parent_thread_id: String
+        }
+        let resp = try await call(
+            method: "subagent.list",
+            params: Params(parent_thread_id: parentThreadID),
+            as: SubagentListResult.self
+        )
+        return resp.subagents
+    }
+
+    public func cancelSubagent(parentThreadID: String, subagentThreadID: String) async throws -> CancelSubagentResult {
+        struct Params: Encodable {
+            let parent_thread_id: String
+            let subagent_thread_id: String
+        }
+        return try await call(
+            method: "subagent.cancel",
+            params: Params(parent_thread_id: parentThreadID, subagent_thread_id: subagentThreadID),
+            as: CancelSubagentResult.self
+        )
+    }
+
+    public func collectSubagent(parentThreadID: String, subagentThreadID: String) async throws -> CollectSubagentResult {
+        struct Params: Encodable {
+            let parent_thread_id: String
+            let subagent_thread_id: String
+        }
+        return try await call(
+            method: "subagent.collect",
+            params: Params(parent_thread_id: parentThreadID, subagent_thread_id: subagentThreadID),
+            as: CollectSubagentResult.self
+        )
+    }
+
+    public func listCheckpoints(threadID: String) async throws -> [TurnCheckpointInfo] {
+        struct Params: Encodable {
+            let thread_id: String
+        }
+        let resp = try await call(
+            method: "checkpoint.list",
+            params: Params(thread_id: threadID),
+            as: CheckpointListResponse.self
+        )
+        return resp.checkpoints
+    }
+
+    public func checkpointDiff(
+        threadID: String,
+        checkpointID: String = "",
+        turnID: String = ""
+    ) async throws -> CheckpointDiffResponse {
+        struct Params: Encodable {
+            let thread_id: String
+            let checkpoint_id: String?
+            let turn_id: String?
+        }
+        return try await call(
+            method: "checkpoint.diff",
+            params: Params(
+                thread_id: threadID,
+                checkpoint_id: checkpointID.isEmpty ? nil : checkpointID,
+                turn_id: turnID.isEmpty ? nil : turnID
+            ),
+            as: CheckpointDiffResponse.self
+        )
+    }
+
+    public func restoreCheckpoint(
+        threadID: String,
+        checkpointID: String = "",
+        turnID: String = ""
+    ) async throws -> CheckpointRestoreResponse {
+        struct Params: Encodable {
+            let thread_id: String
+            let checkpoint_id: String?
+            let turn_id: String?
+        }
+        return try await call(
+            method: "checkpoint.restore",
+            params: Params(
+                thread_id: threadID,
+                checkpoint_id: checkpointID.isEmpty ? nil : checkpointID,
+                turn_id: turnID.isEmpty ? nil : turnID
+            ),
+            as: CheckpointRestoreResponse.self
         )
     }
 

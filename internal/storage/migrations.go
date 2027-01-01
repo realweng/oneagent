@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 )
 
-const CurrentSchemaVersion = 4
+const CurrentSchemaVersion = 5
 
 const schemaV1DDL = `
 CREATE TABLE IF NOT EXISTS projects (
@@ -170,6 +170,43 @@ ALTER TABLE threads ADD COLUMN permission_mode TEXT;
 ALTER TABLE threads ADD COLUMN context_summary TEXT;
 `
 
+// schemaV5DDL adds cross-driver handoff segments, subagent tree metadata on threads,
+// and turn-level git checkpoint metadata.
+const schemaV5DDL = `
+ALTER TABLE threads ADD COLUMN parent_thread_id TEXT;
+ALTER TABLE threads ADD COLUMN role TEXT NOT NULL DEFAULT 'primary';
+ALTER TABLE threads ADD COLUMN isolation_mode TEXT;
+CREATE INDEX IF NOT EXISTS idx_threads_parent ON threads(parent_thread_id, created_at_ms);
+
+CREATE TABLE IF NOT EXISTS thread_driver_segments (
+    id TEXT PRIMARY KEY,
+    thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+    from_driver_id TEXT NOT NULL,
+    to_driver_id TEXT NOT NULL,
+    capsule_json TEXT NOT NULL,
+    capsule_bytes INTEGER NOT NULL,
+    breakpoint TEXT,
+    created_at_ms INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_driver_segments_thread ON thread_driver_segments(thread_id, created_at_ms);
+
+CREATE TABLE IF NOT EXISTS turn_checkpoints (
+    id TEXT PRIMARY KEY,
+    thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+    turn_id TEXT NOT NULL,
+    ref TEXT NOT NULL,
+    commit_sha TEXT NOT NULL,
+    tree_sha TEXT,
+    parent_sha TEXT,
+    label TEXT NOT NULL DEFAULT '',
+    diff_stat TEXT NOT NULL DEFAULT '',
+    created_at_ms INTEGER NOT NULL,
+    restored_at_ms INTEGER
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_turn_checkpoints_thread_turn ON turn_checkpoints(thread_id, turn_id);
+CREATE INDEX IF NOT EXISTS idx_turn_checkpoints_thread_created ON turn_checkpoints(thread_id, created_at_ms);
+`
+
 func migrate(ctx context.Context, db *sql.DB, dbPath string) error {
 	var ver int
 	if err := db.QueryRowContext(ctx, `PRAGMA user_version;`).Scan(&ver); err != nil {
@@ -232,6 +269,13 @@ func migrate(ctx context.Context, db *sql.DB, dbPath string) error {
 			return fmt.Errorf("apply v4 schema: %w", err)
 		}
 		ver = 4
+	}
+	if ver < 5 {
+		if _, err := tx.ExecContext(ctx, schemaV5DDL); err != nil {
+			rollback()
+			return fmt.Errorf("apply v5 schema: %w", err)
+		}
+		ver = 5
 	}
 	if _, err := tx.ExecContext(ctx, fmt.Sprintf(`PRAGMA user_version = %d;`, CurrentSchemaVersion)); err != nil {
 		rollback()

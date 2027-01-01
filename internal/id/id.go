@@ -8,15 +8,17 @@ import (
 )
 
 const (
-	PrefixProject  = "prj_"
-	PrefixThread   = "thr_"
-	PrefixTurn     = "trn_"
-	PrefixApproval = "apr_"
-	PrefixLease    = "lse_"
-	PrefixMcp      = "mcp_"
-	PrefixToken    = "tok_"
-	PrefixRun      = "run_"
-	PrefixComment  = "cmt_"
+	PrefixProject    = "prj_"
+	PrefixThread     = "thr_"
+	PrefixTurn       = "trn_"
+	PrefixApproval   = "apr_"
+	PrefixLease      = "lse_"
+	PrefixMcp        = "mcp_"
+	PrefixToken      = "tok_"
+	PrefixRun        = "run_"
+	PrefixComment    = "cmt_"
+	PrefixSegment    = "seg_"
+	PrefixCheckpoint = "chk_"
 )
 
 // New generates a time-ordered RFC 9562 UUIDv7 with the given entity prefix.

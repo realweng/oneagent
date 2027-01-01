@@ -126,6 +126,21 @@ func TestFakeACPHelperProcess(t *testing.T) {
 				})
 				continue
 			}
+			if strings.Contains(text, "quota-error") {
+				write(map[string]any{
+					"jsonrpc": "2.0",
+					"id":      req.ID,
+					"error": map[string]any{
+						"code":    -32000,
+						"message": "quota exceeded: usage limit reached",
+						"data": map[string]any{
+							"error_code":                "ERR_DRIVER_QUOTA_EXHAUSTED",
+							"suggested_handoff_drivers": []string{"codex", "kimi"},
+						},
+					},
+				})
+				continue
+			}
 			if strings.Contains(text, "slow") {
 				time.Sleep(30 * time.Second)
 				continue

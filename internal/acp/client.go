@@ -27,8 +27,15 @@ type RPCMessage struct {
 }
 
 type RPCError struct {
-	Code    int    `json:"code"`
-	Message string `json:"message"`
+	Code    int             `json:"code"`
+	Message string          `json:"message"`
+	Data    json.RawMessage `json:"data,omitempty"`
+}
+
+// HandoffErrorData captures structured driver handoff metadata carried in RPCError.Data.
+type HandoffErrorData struct {
+	ErrorCode               string   `json:"error_code"`
+	SuggestedHandoffDrivers []string `json:"suggested_handoff_drivers"`
 }
 
 func (e *RPCError) Error() string {

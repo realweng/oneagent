@@ -186,7 +186,7 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 			"pending_approvals":  len(approvals.ListPending()),
 			"active_turns":       activeTurns,
 			"debug":              diag.Enabled(),
-			"capabilities":       []string{"events.push", "events.replay", "sessions", "git.diff", "worktree.list", "worktree.merge", "worktree.remove", "comment.add", "comment.list", "comment.delete", "comment.assemble_prompt", "skill.status", "skill.lock", "skill.verify", "ssh.call", "driver.list", "driver.capabilities", "thread.update_config", "thread.compact", "context.usage", "update"},
+			"capabilities":       []string{"events.push", "events.replay", "sessions", "git.diff", "worktree.list", "worktree.merge", "worktree.remove", "comment.add", "comment.list", "comment.delete", "comment.assemble_prompt", "skill.status", "skill.lock", "skill.verify", "ssh.call", "driver.list", "driver.capabilities", "thread.update_config", "thread.compact", "thread.handoff", "subagent.spawn", "subagent.list", "subagent.cancel", "subagent.collect", "checkpoint.list", "checkpoint.diff", "checkpoint.restore", "context.usage", "driver.quota_errors", "update"},
 		}, nil
 	})
 
@@ -424,6 +424,115 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 			return nil, mapSessionError(err)
 		}
 		return res, nil
+	})
+
+	srv.Handle("thread.handoff", func(ctx context.Context, params json.RawMessage) (any, *transport.RPCErrorObj) {
+		var p orchestrator.ThreadHandoffRequest
+		if err := json.Unmarshal(params, &p); err != nil {
+			return nil, invalidParams(err.Error())
+		}
+		res, err := sessions.HandoffThread(ctx, p)
+		if err != nil {
+			return nil, mapSessionError(err)
+		}
+		return res, nil
+	})
+
+	srv.Handle("subagent.spawn", func(ctx context.Context, params json.RawMessage) (any, *transport.RPCErrorObj) {
+		var p orchestrator.SpawnSubagentRequest
+		if err := json.Unmarshal(params, &p); err != nil {
+			return nil, invalidParams(err.Error())
+		}
+		res, err := sessions.SpawnSubagent(ctx, p)
+		if err != nil {
+			return nil, mapSessionError(err)
+		}
+		return res, nil
+	})
+
+	srv.Handle("subagent.list", func(ctx context.Context, params json.RawMessage) (any, *transport.RPCErrorObj) {
+		var p orchestrator.ListSubagentsRequest
+		if err := json.Unmarshal(params, &p); err != nil {
+			return nil, invalidParams(err.Error())
+		}
+		res, err := sessions.ListSubagents(ctx, p)
+		if err != nil {
+			return nil, mapSessionError(err)
+		}
+		return res, nil
+	})
+
+	srv.Handle("subagent.cancel", func(ctx context.Context, params json.RawMessage) (any, *transport.RPCErrorObj) {
+		var p orchestrator.SubagentRequest
+		if err := json.Unmarshal(params, &p); err != nil {
+			return nil, invalidParams(err.Error())
+		}
+		res, err := sessions.CancelSubagent(ctx, p)
+		if err != nil {
+			return nil, mapSessionError(err)
+		}
+		return res, nil
+	})
+
+	srv.Handle("subagent.collect", func(ctx context.Context, params json.RawMessage) (any, *transport.RPCErrorObj) {
+		var p orchestrator.SubagentRequest
+		if err := json.Unmarshal(params, &p); err != nil {
+			return nil, invalidParams(err.Error())
+		}
+		res, err := sessions.CollectSubagent(ctx, p)
+		if err != nil {
+			return nil, mapSessionError(err)
+		}
+		return res, nil
+	})
+
+	srv.Handle("checkpoint.list", func(ctx context.Context, params json.RawMessage) (any, *transport.RPCErrorObj) {
+		var p struct {
+			ThreadID string `json:"thread_id"`
+		}
+		if err := json.Unmarshal(params, &p); err != nil || strings.TrimSpace(p.ThreadID) == "" {
+			return nil, invalidParams("thread_id is required")
+		}
+		list, err := sessions.ListTurnCheckpoints(ctx, p.ThreadID)
+		if err != nil {
+			return nil, mapSessionError(err)
+		}
+		if list == nil {
+			list = []orchestrator.TurnCheckpoint{}
+		}
+		return map[string]any{"thread_id": p.ThreadID, "checkpoints": list}, nil
+	})
+
+	srv.Handle("checkpoint.diff", func(ctx context.Context, params json.RawMessage) (any, *transport.RPCErrorObj) {
+		var p struct {
+			ThreadID     string `json:"thread_id"`
+			CheckpointID string `json:"checkpoint_id"`
+			TurnID       string `json:"turn_id"`
+		}
+		if err := json.Unmarshal(params, &p); err != nil || strings.TrimSpace(p.ThreadID) == "" {
+			return nil, invalidParams("thread_id is required")
+		}
+		diff, err := sessions.TurnCheckpointDiff(ctx, p.ThreadID, p.CheckpointID, p.TurnID)
+		if err != nil {
+			return nil, mapSessionError(err)
+		}
+		return map[string]any{"thread_id": p.ThreadID, "checkpoint_id": p.CheckpointID, "turn_id": p.TurnID, "diff": diff}, nil
+	})
+
+	srv.Handle("checkpoint.restore", func(ctx context.Context, params json.RawMessage) (any, *transport.RPCErrorObj) {
+		var p struct {
+			ThreadID     string `json:"thread_id"`
+			CheckpointID string `json:"checkpoint_id"`
+			TurnID       string `json:"turn_id"`
+		}
+		if err := json.Unmarshal(params, &p); err != nil || strings.TrimSpace(p.ThreadID) == "" {
+			return nil, invalidParams("thread_id is required")
+		}
+		cp, err := sessions.RestoreTurnCheckpoint(ctx, p.ThreadID, p.CheckpointID, p.TurnID)
+		if err != nil {
+			return nil, mapSessionError(err)
+		}
+		return map[string]any{"thread_id": p.ThreadID, "checkpoint": cp, "restored": true}, nil
 	})
 
 	srv.Handle("turn.start", func(ctx context.Context, params json.RawMessage) (any, *transport.RPCErrorObj) {
@@ -793,12 +902,144 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 		if err != nil {
 			return nil, mapLeaseRPCError(err)
 		}
-		return map[string]any{
+		base := map[string]any{
 			"ok":        true,
 			"thread_id": lease.ThreadID,
 			"scope":     lease.Scope,
 			"method":    p.Method,
-		}, nil
+		}
+		requireWrite := func() *transport.RPCErrorObj {
+			if lease.Scope == "write" || lease.Scope == "admin" || lease.Scope == "full" {
+				return nil
+			}
+			return &transport.RPCErrorObj{Code: transport.CodeInvalidRequest, ErrorCode: transport.ErrCodeMCPScopeDenied, Message: "lease scope does not allow mutating tools"}
+		}
+		merge := func(extra map[string]any) map[string]any {
+			for k, v := range extra {
+				base[k] = v
+			}
+			return base
+		}
+		switch p.Method {
+		case "tools/list", "oneagent.tools_list":
+			base["tools"] = orchestrator.MCPToolDefinitions()
+			return base, nil
+		case "oneagent.subagent_spawn", "subagent_spawn", "oneagent.spawn_subagent":
+			if rpcErr := requireWrite(); rpcErr != nil {
+				return nil, rpcErr
+			}
+			var sp orchestrator.SpawnSubagentRequest
+			if len(p.Params) > 0 {
+				if err := json.Unmarshal(p.Params, &sp); err != nil {
+					return nil, invalidParams(err.Error())
+				}
+			}
+			sp.ParentThreadID = lease.ThreadID
+			res, err := sessions.SpawnSubagent(ctx, sp)
+			if err != nil {
+				return nil, mapSessionError(err)
+			}
+			return merge(map[string]any{"result": res, "subagent": res.Subagent, "subagent_thread_id": res.ThreadID, "turn_id": res.TurnID}), nil
+		case "oneagent.subagent_list", "subagent_list", "oneagent.list_subagents":
+			res, err := sessions.ListSubagents(ctx, orchestrator.ListSubagentsRequest{ParentThreadID: lease.ThreadID})
+			if err != nil {
+				return nil, mapSessionError(err)
+			}
+			return merge(map[string]any{"result": res, "subagents": res.Subagents}), nil
+		case "oneagent.subagent_cancel", "subagent_cancel", "oneagent.cancel_subagent":
+			if rpcErr := requireWrite(); rpcErr != nil {
+				return nil, rpcErr
+			}
+			var sp orchestrator.SubagentRequest
+			if len(p.Params) > 0 {
+				if err := json.Unmarshal(p.Params, &sp); err != nil {
+					return nil, invalidParams(err.Error())
+				}
+			}
+			sp.ParentThreadID = lease.ThreadID
+			res, err := sessions.CancelSubagent(ctx, sp)
+			if err != nil {
+				return nil, mapSessionError(err)
+			}
+			return merge(map[string]any{"result": res, "subagent": res.Subagent, "cancelled": res.Cancelled}), nil
+		case "oneagent.subagent_collect", "subagent_collect", "oneagent.collect_subagent":
+			var sp orchestrator.SubagentRequest
+			if len(p.Params) > 0 {
+				if err := json.Unmarshal(p.Params, &sp); err != nil {
+					return nil, invalidParams(err.Error())
+				}
+			}
+			sp.ParentThreadID = lease.ThreadID
+			res, err := sessions.CollectSubagent(ctx, sp)
+			if err != nil {
+				return nil, mapSessionError(err)
+			}
+			return merge(map[string]any{"result": res, "subagent": res.Subagent, "output": res.Output}), nil
+		case "oneagent.handoff", "handoff":
+			if rpcErr := requireWrite(); rpcErr != nil {
+				return nil, rpcErr
+			}
+			var hp struct {
+				ToDriverID string `json:"to_driver_id"`
+				Breakpoint string `json:"breakpoint"`
+			}
+			if len(p.Params) > 0 {
+				if err := json.Unmarshal(p.Params, &hp); err != nil {
+					return nil, invalidParams(err.Error())
+				}
+			}
+			res, err := sessions.HandoffThread(ctx, orchestrator.ThreadHandoffRequest{
+				ThreadID: lease.ThreadID, ToDriverID: hp.ToDriverID, Breakpoint: hp.Breakpoint,
+			})
+			if err != nil {
+				return nil, mapSessionError(err)
+			}
+			return merge(map[string]any{"result": res, "handoff": res, "turn_id": ""}), nil
+		case "oneagent.checkpoint_list", "checkpoint_list":
+			list, err := sessions.ListTurnCheckpoints(ctx, lease.ThreadID)
+			if err != nil {
+				return nil, mapSessionError(err)
+			}
+			if list == nil {
+				list = []orchestrator.TurnCheckpoint{}
+			}
+			return merge(map[string]any{"checkpoints": list}), nil
+		case "oneagent.checkpoint_diff", "checkpoint_diff":
+			var cp struct {
+				CheckpointID string `json:"checkpoint_id"`
+				TurnID       string `json:"turn_id"`
+			}
+			if len(p.Params) > 0 {
+				if err := json.Unmarshal(p.Params, &cp); err != nil {
+					return nil, invalidParams(err.Error())
+				}
+			}
+			diff, err := sessions.TurnCheckpointDiff(ctx, lease.ThreadID, cp.CheckpointID, cp.TurnID)
+			if err != nil {
+				return nil, mapSessionError(err)
+			}
+			return merge(map[string]any{"diff": diff, "checkpoint_id": cp.CheckpointID, "turn_id": cp.TurnID}), nil
+		case "oneagent.checkpoint_restore", "checkpoint_restore":
+			if rpcErr := requireWrite(); rpcErr != nil {
+				return nil, rpcErr
+			}
+			var cp struct {
+				CheckpointID string `json:"checkpoint_id"`
+				TurnID       string `json:"turn_id"`
+			}
+			if len(p.Params) > 0 {
+				if err := json.Unmarshal(p.Params, &cp); err != nil {
+					return nil, invalidParams(err.Error())
+				}
+			}
+			restored, err := sessions.RestoreTurnCheckpoint(ctx, lease.ThreadID, cp.CheckpointID, cp.TurnID)
+			if err != nil {
+				return nil, mapSessionError(err)
+			}
+			return merge(map[string]any{"checkpoint": restored, "restored": true}), nil
+		default:
+			return base, nil
+		}
 	})
 
 	// ---- Path / settings / lifecycle ----
@@ -964,6 +1205,14 @@ func mapUpdateError(err error) *transport.RPCErrorObj {
 
 func mapSessionError(err error) *transport.RPCErrorObj {
 	switch {
+	case errors.Is(err, orchestrator.ErrCheckpointNotFound):
+		return &transport.RPCErrorObj{Code: transport.CodeInvalidRequest, ErrorCode: transport.ErrCodeCheckpointNotFound, Message: err.Error()}
+	case errors.Is(err, orchestrator.ErrCheckpointUnavailable):
+		return &transport.RPCErrorObj{Code: transport.CodeInvalidRequest, ErrorCode: transport.ErrCodeCheckpointUnavailable, Message: err.Error()}
+	case errors.Is(err, orchestrator.ErrSubagentNotFound):
+		return &transport.RPCErrorObj{Code: transport.CodeInvalidRequest, ErrorCode: transport.ErrCodeSubagentNotFound, Message: err.Error()}
+	case errors.Is(err, orchestrator.ErrSubagentNotAllowed):
+		return &transport.RPCErrorObj{Code: transport.CodeInvalidRequest, ErrorCode: transport.ErrCodeSubagentNotAllowed, Message: err.Error()}
 	case errors.Is(err, orchestrator.ErrThreadNotFound), errors.Is(err, orchestrator.ErrWorkspaceNotFound), errors.Is(err, orchestrator.ErrTurnNotFound), errors.Is(err, orchestrator.ErrDiffCommentNotFound):
 		return &transport.RPCErrorObj{Code: transport.CodeInvalidRequest, ErrorCode: transport.ErrCodeNotFound, Message: err.Error()}
 	case errors.Is(err, orchestrator.ErrTurnRunning):

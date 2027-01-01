@@ -18,6 +18,7 @@ import (
 
 	"oneagent/internal/adapters/tailbuf"
 	"oneagent/internal/diag"
+	"oneagent/internal/drivererr"
 	"oneagent/internal/orchestrator"
 )
 
@@ -219,11 +220,7 @@ func (a *Adapter) Run(ctx context.Context) error {
 			go func() {
 				defer a.turns.Done()
 				if err := a.runTurn(runCtx, reqID, text); err != nil {
-					_ = a.writeACP(map[string]any{
-						"jsonrpc": "2.0",
-						"id":      reqID,
-						"error":   map[string]any{"code": -32000, "message": err.Error()},
-					})
+					a.writeACPError(reqID, "codex", err.Error())
 				}
 			}()
 		case "session/set_config_option":
@@ -457,10 +454,17 @@ func (a *Adapter) runTurn(parentCtx context.Context, acpReqID json.RawMessage, p
 
 	bytesOut := 0
 	if outcome.errMsg != "" {
+		errObj := map[string]any{"code": -32000, "message": outcome.errMsg}
+		if code, ok := drivererr.Classify(outcome.errMsg); ok {
+			errObj["data"] = map[string]any{
+				"error_code":                code,
+				"suggested_handoff_drivers": drivererr.SuggestedHandoffDrivers("codex"),
+			}
+		}
 		n, _ := a.writeACPBytes(map[string]any{
 			"jsonrpc": "2.0",
 			"id":      acpReqID,
-			"error":   map[string]any{"code": -32000, "message": outcome.errMsg},
+			"error":   errObj,
 		})
 		bytesOut = n
 		if debugOn {
@@ -1242,6 +1246,21 @@ func (a *Adapter) emitUpdate(sessionID string, update map[string]any) {
 			"sessionId": sessionID,
 			"update":    update,
 		},
+	})
+}
+
+func (a *Adapter) writeACPError(reqID json.RawMessage, driverID, message string) {
+	errObj := map[string]any{"code": -32000, "message": message}
+	if code, ok := drivererr.Classify(message); ok {
+		errObj["data"] = map[string]any{
+			"error_code":                code,
+			"suggested_handoff_drivers": drivererr.SuggestedHandoffDrivers(driverID),
+		}
+	}
+	_ = a.writeACP(map[string]any{
+		"jsonrpc": "2.0",
+		"id":      reqID,
+		"error":   errObj,
 	})
 }
 

@@ -52,6 +52,9 @@ struct AgentThread: Identifiable, Hashable, Sendable {
     var model: String = ""
     var reasoningEffort: String = ""
     var permissionMode: String = ""
+    var parentThreadID: String = ""
+    var role: String = "primary"
+    var isolationMode: String = ""
 
     init(
         id: String,
@@ -66,7 +69,10 @@ struct AgentThread: Identifiable, Hashable, Sendable {
         worktreePath: String? = nil,
         model: String = "",
         reasoningEffort: String = "",
-        permissionMode: String = ""
+        permissionMode: String = "",
+        parentThreadID: String = "",
+        role: String = "primary",
+        isolationMode: String = ""
     ) {
         self.id = id
         self.projectID = projectID
@@ -81,6 +87,9 @@ struct AgentThread: Identifiable, Hashable, Sendable {
         self.model = model
         self.reasoningEffort = reasoningEffort
         self.permissionMode = permissionMode
+        self.parentThreadID = parentThreadID
+        self.role = role
+        self.isolationMode = isolationMode
     }
 
     init(info: ThreadInfo, fallbackProjectID: String = "") {
@@ -100,6 +109,9 @@ struct AgentThread: Identifiable, Hashable, Sendable {
         self.model = (info.model?.isEmpty == false) ? info.model! : ""
         self.reasoningEffort = (info.reasoningEffort?.isEmpty == false) ? info.reasoningEffort! : ""
         self.permissionMode = (info.permissionMode?.isEmpty == false) ? info.permissionMode! : ""
+        self.parentThreadID = info.parentThreadID ?? ""
+        self.role = (info.role?.isEmpty == false) ? info.role! : "primary"
+        self.isolationMode = info.isolationMode ?? ""
     }
 }
 
@@ -156,12 +168,42 @@ struct CompactionCardInfo: Equatable, Sendable {
     var summary: String
 }
 
+struct HandoffCardInfo: Equatable, Sendable {
+    var segmentID: String
+    var fromDriver: String
+    var toDriver: String
+    var originalGoal: String
+    var decisions: [String]
+    var gitStatus: [String]
+    var gitDiffStat: String
+    var comments: [HandoffCommentRef]
+    var breakpoint: String
+    var capsuleBytes: Int
+    var createdAtMs: Int64
+}
+
+struct QuotaHandoffState: Equatable, Sendable {
+    var threadID: String
+    var errorCode: String
+    var message: String
+    var suggestedDrivers: [String]
+}
+
+struct CheckpointDiffState: Identifiable, Equatable, Sendable {
+    let id = UUID()
+    var threadID: String
+    var turnID: String
+    var title: String
+    var diff: String
+}
+
 struct ConversationMessage: Identifiable, Sendable {
     enum Role: Sendable {
         case user
         case assistant
         case system
         case compaction
+        case handoff
     }
 
     let id: String
@@ -174,6 +216,7 @@ struct ConversationMessage: Identifiable, Sendable {
     let timestamp: String
     var metrics: MessageMetrics? = nil
     var compaction: CompactionCardInfo? = nil
+    var handoff: HandoffCardInfo? = nil
 }
 
 struct DiffLineItem: Identifiable, Sendable {
@@ -239,6 +282,20 @@ final class WorkbenchStore {
     var compactingThreadIDs: Set<String> = []
     var configSavingThreadIDs: Set<String> = []
     var pendingConfigTask: Task<Void, Never>?
+
+    // Wave 3: cross-driver handoff, subagent tree, and turn checkpoints.
+    var checkpointsByThread: [String: [TurnCheckpointInfo]] = [:]
+    var subagentsByParent: [String: [SubagentInfo]] = [:]
+    var collapsedSubagentParents: Set<String> = []
+    var quotaHandoff: QuotaHandoffState?
+    var pendingDriverSwitch: CLIDriver?
+    var pendingDriverSwitchThreadID: String = ""
+    var handoffInFlightThreadID: String?
+    var handoffNotice: String?
+    var checkpointDiffState: CheckpointDiffState?
+    var pendingRestoreCheckpoint: TurnCheckpointInfo?
+    var checkpointNotice: String?
+    var restoringCheckpointID: String?
 
     var themeMode: AppThemeMode = .system
     var localeMode: AppLocaleMode = .system
@@ -436,6 +493,56 @@ final class WorkbenchStore {
                 permissionMode: "default"
             ),
         ]
+        self.threads.append(
+            AgentThread(
+                id: "thr_sub_01",
+                projectID: "prj_oneagent",
+                title: "Audit approval path symlink guard",
+                driver: .codex,
+                status: .running,
+                worktreeEnabled: false,
+                worktreeBranch: nil,
+                enforcedByOneAgent: true,
+                model: "gpt-5.4-codex",
+                reasoningEffort: "high",
+                permissionMode: "full-auto",
+                parentThreadID: "thr_01_auth",
+                role: "subagent",
+                isolationMode: "readonly"
+            )
+        )
+        self.subagentsByParent["thr_01_auth"] = [
+            SubagentInfo(
+                threadID: "thr_sub_01",
+                parentThreadID: "thr_01_auth",
+                title: "Audit approval path symlink guard",
+                driverID: "codex",
+                isolationMode: "readonly",
+                status: "running",
+                lastTurnState: "running",
+                activeTurnID: "trn_sub_demo",
+                worktreePath: nil,
+                worktreeBranch: nil,
+                lastAssistantText: nil,
+                createdAtMs: 1_769_000_100_000,
+                updatedAtMs: 1_769_000_200_000
+            )
+        ]
+        self.checkpointsByThread["thr_01_auth"] = [
+            TurnCheckpointInfo(
+                id: "chk_demo_01",
+                threadID: "thr_01_auth",
+                turnID: "trn_demo_01",
+                ref: "refs/oneagent/checkpoints/thr_01_auth/trn_demo_01",
+                commitSHA: "6a7d0d3",
+                treeSHA: "demo-tree",
+                parentSHA: "5a6c9c2",
+                label: "Before turn",
+                diffStat: "internal/orchestrator/approval.go | 8 +++++---",
+                createdAtMs: 1_769_000_000_000,
+                restoredAtMs: nil
+            ),
+        ]
         self.activeThreadID = "thr_01_auth"
         installDemoCapabilities()
         self.contextByThread = [
@@ -478,7 +585,7 @@ final class WorkbenchStore {
                     timestamp: "22:18"
                 ),
                 ConversationMessage(
-                    id: "msg_2",
+                    id: "stream_trn_demo_01",
                     role: .assistant,
                     text: "Validated canonical workspace boundaries and added component-wise os.Lstat symlink guards returning structured ERR_PATH_ESCAPE and ERR_SYMLINK_BLOCKED error codes.",
                     toolSteps: [
@@ -534,7 +641,7 @@ final class WorkbenchStore {
             ],
         ]
 
-        if var list = self.messagesByThread["thr_01_auth"], let idx = list.firstIndex(where: { $0.id == "msg_2" }) {
+        if var list = self.messagesByThread["thr_01_auth"], let idx = list.firstIndex(where: { $0.id == "stream_trn_demo_01" }) {
             list[idx].metrics = MessageMetrics(
                 inputTokens: 18240,
                 outputTokens: 812,
@@ -1088,11 +1195,63 @@ final class WorkbenchStore {
     // MARK: - Computed Selections
 
     var activeThread: AgentThread? {
-        threads.first(where: { $0.id == activeThreadID }) ?? activeProjectThreads.first
+        threads.first(where: { $0.id == activeThreadID }) ?? primaryProjectThreads.first
     }
 
+    /// Primary threads only; subagent children are rendered nested under their parent.
     var activeProjectThreads: [AgentThread] {
-        threads.filter { $0.projectID == activeProjectID }
+        primaryProjectThreads
+    }
+
+    var primaryProjectThreads: [AgentThread] {
+        threads.filter { $0.projectID == activeProjectID && ($0.role != "subagent") && $0.parentThreadID.isEmpty }
+    }
+
+    func subagentThreads(for parentID: String) -> [AgentThread] {
+        threads.filter { $0.parentThreadID == parentID }
+    }
+
+    func subagentInfos(for parentID: String) -> [SubagentInfo] {
+        if let cached = subagentsByParent[parentID], !cached.isEmpty {
+            return cached
+        }
+        return subagentThreads(for: parentID).map { t in
+            let activeID = activeTurnIDs[t.id]
+            let status: String
+            switch t.status {
+            case .running: status = "running"
+            case .approvalPending: status = "approval_pending"
+            case .completed: status = "completed"
+            case .idle: status = activeID != nil ? "running" : "idle"
+            }
+            return SubagentInfo(
+                threadID: t.id,
+                parentThreadID: parentID,
+                title: t.title,
+                driverID: t.driver.rawValue,
+                isolationMode: t.isolationMode,
+                status: status,
+                lastTurnState: status,
+                activeTurnID: activeID,
+                worktreePath: t.worktreePath,
+                worktreeBranch: t.worktreeBranch,
+                lastAssistantText: nil,
+                createdAtMs: 0,
+                updatedAtMs: 0
+            )
+        }
+    }
+
+    func toggleSubagentExpansion(_ parentID: String) {
+        if collapsedSubagentParents.contains(parentID) {
+            collapsedSubagentParents.remove(parentID)
+        } else {
+            collapsedSubagentParents.insert(parentID)
+        }
+    }
+
+    func checkpoint(forTurn turnID: String, threadID: String) -> TurnCheckpointInfo? {
+        checkpointsByThread[threadID]?.first(where: { $0.turnID == turnID })
     }
 
     var activeProject: WorkspaceProject? {
@@ -1231,6 +1390,11 @@ final class WorkbenchStore {
             if let tid = activeThread?.id {
                 await loadThreadHistory(threadID: tid)
                 await refreshDiff(threadID: tid)
+                await loadCheckpoints(threadID: tid)
+                await loadSubagents(parentThreadID: tid)
+                if let parent = threads.first(where: { $0.id == tid })?.parentThreadID, !parent.isEmpty {
+                    await loadSubagents(parentThreadID: parent)
+                }
             }
             // Flush any live events received while initial history replay was in progress.
             let pending = bufferedLiveEvents
@@ -1423,6 +1587,11 @@ final class WorkbenchStore {
                 await loadThreadHistory(threadID: threadID)
             }
             await refreshDiff(threadID: threadID)
+            await loadCheckpoints(threadID: threadID)
+            await loadSubagents(parentThreadID: threadID)
+            if let parent = threads.first(where: { $0.id == threadID })?.parentThreadID, !parent.isEmpty {
+                await loadSubagents(parentThreadID: parent)
+            }
         }
     }
 
@@ -1873,6 +2042,7 @@ final class WorkbenchStore {
         let e2eTPS: Double?
         let totalDurationMs: Int64?
         let approx: Bool?
+        let suggestedHandoffDrivers: [String]?
 
         enum CodingKeys: String, CodingKey {
             case turnID = "turn_id"
@@ -1897,6 +2067,43 @@ final class WorkbenchStore {
             case e2eTPS = "e2e_tps"
             case totalDurationMs = "total_duration_ms"
             case approx
+            case suggestedHandoffDrivers = "suggested_handoff_drivers"
+        }
+    }
+
+    private struct DriverHandoffPayload: Decodable, Sendable {
+        let threadID: String?
+        let segmentID: String?
+        let fromDriverID: String?
+        let toDriverID: String?
+        let capsule: HandoffCapsuleInfo?
+        let capsuleBytes: Int?
+        let breakpoint: String?
+        let createdAtMs: Int64?
+
+        enum CodingKeys: String, CodingKey {
+            case threadID = "thread_id"
+            case segmentID = "segment_id"
+            case fromDriverID = "from_driver_id"
+            case toDriverID = "to_driver_id"
+            case capsule
+            case capsuleBytes = "capsule_bytes"
+            case breakpoint
+            case createdAtMs = "created_at_ms"
+        }
+    }
+
+    private struct SubagentSpawnedPayload: Decodable, Sendable {
+        let parentThreadID: String?
+        let threadID: String?
+        let subagent: SubagentInfo?
+        let turnID: String?
+
+        enum CodingKeys: String, CodingKey {
+            case parentThreadID = "parent_thread_id"
+            case threadID = "thread_id"
+            case subagent
+            case turnID = "turn_id"
         }
     }
 
@@ -2187,13 +2394,58 @@ final class WorkbenchStore {
             if let idx = threads.firstIndex(where: { $0.id == tid }) {
                 threads[idx].status = d.state == "completed" ? .completed : .idle
             }
-            if let state = d.state, state != "completed", state != "cancelled_by_user" {
+            let isLimitFailure = d.state == "failed_limit_exceeded" || d.errorCode == "ERR_DRIVER_QUOTA_EXHAUSTED" || d.errorCode == "ERR_DRIVER_RATE_LIMITED"
+            if isLimitFailure {
+                let code = d.errorCode ?? "ERR_DRIVER_QUOTA_EXHAUSTED"
+                if live {
+                    quotaHandoff = QuotaHandoffState(
+                        threadID: tid,
+                        errorCode: code,
+                        message: d.error ?? d.state ?? "",
+                        suggestedDrivers: d.suggestedHandoffDrivers ?? []
+                    )
+                    errorBanner = nil
+                }
+            } else if let state = d.state, state != "completed", state != "cancelled_by_user" {
                 let code = d.errorCode ?? "ERR_TURN"
                 let msg = d.error ?? state
                 errorBanner = "\(code): \(msg)"
             }
+            if live, let current = quotaHandoff, current.threadID == tid, d.state == "completed" {
+                quotaHandoff = nil
+            }
             Task { await refreshDiff(threadID: tid) }
             Task { await refreshApprovals() }
+            let childParentID = threads.first(where: { $0.id == tid })?.parentThreadID ?? ""
+            Task {
+                if !childParentID.isEmpty {
+                    await self.loadSubagents(parentThreadID: childParentID)
+                } else {
+                    await self.loadSubagents(parentThreadID: tid)
+                }
+                await self.loadCheckpoints(threadID: tid)
+            }
+
+        case "driver.handoff":
+            guard let d = ev.decodeData(DriverHandoffPayload.self) else { return }
+            let tid = d.threadID ?? ev.threadID ?? ""
+            guard !tid.isEmpty else { return }
+            applyHandoffPayload(d, threadID: tid, live: live)
+
+        case "subagent.spawned":
+            guard let d = ev.decodeData(SubagentSpawnedPayload.self) else { return }
+            let pid = d.parentThreadID ?? ev.threadID ?? ""
+            guard !pid.isEmpty else { return }
+            if let info = d.subagent {
+                upsertSubagent(info, parentID: pid)
+            }
+            if live {
+                Task { await reloadThreads() }
+            }
+
+        case "checkpoint.updated":
+            guard live, let tid = ev.threadID, !tid.isEmpty else { return }
+            Task { await loadCheckpoints(threadID: tid) }
 
         case "thread.updated":
             if let info = ev.decodeData(ThreadInfo.self), let idx = threads.firstIndex(where: { $0.id == info.id }) {
@@ -2201,6 +2453,9 @@ final class WorkbenchStore {
                 if let effort = info.reasoningEffort { threads[idx].reasoningEffort = effort }
                 if let mode = info.permissionMode { threads[idx].permissionMode = mode }
                 if let driver = CLIDriver(rawValue: info.driverID) { threads[idx].driver = driver }
+                threads[idx].parentThreadID = info.parentThreadID ?? threads[idx].parentThreadID
+                if let role = info.role, !role.isEmpty { threads[idx].role = role }
+                if let isolation = info.isolationMode { threads[idx].isolationMode = isolation }
             }
             if live {
                 Task { await reloadThreads() }
@@ -2209,6 +2464,65 @@ final class WorkbenchStore {
         default:
             break
         }
+    }
+
+    private func applyHandoffPayload(_ d: DriverHandoffPayload, threadID tid: String, live: Bool) {
+        let segmentID = d.segmentID ?? UUID().uuidString
+        let fromDriver = d.fromDriverID ?? d.capsule?.fromDriverID ?? ""
+        let toDriver = d.toDriverID ?? d.capsule?.toDriverID ?? ""
+        let capsule = d.capsule
+        let info = HandoffCardInfo(
+            segmentID: segmentID,
+            fromDriver: fromDriver,
+            toDriver: toDriver,
+            originalGoal: capsule?.originalGoal ?? "",
+            decisions: capsule?.recentDecisions ?? [],
+            gitStatus: capsule?.worktree.gitStatus ?? [],
+            gitDiffStat: capsule?.worktree.gitDiffStat ?? "",
+            comments: capsule?.unresolvedComments ?? [],
+            breakpoint: d.breakpoint ?? capsule?.breakpointRequest ?? "",
+            capsuleBytes: d.capsuleBytes ?? 0,
+            createdAtMs: d.createdAtMs ?? capsule?.generatedAtMs ?? 0
+        )
+        let msgID = "handoff_\(segmentID)"
+        var list = messagesByThread[tid] ?? []
+        if !list.contains(where: { $0.id == msgID }) {
+            list.append(
+                ConversationMessage(
+                    id: msgID,
+                    role: .handoff,
+                    text: "",
+                    toolSteps: [],
+                    codeFilename: nil,
+                    codeLanguage: nil,
+                    codeBody: nil,
+                    timestamp: currentTimeString(),
+                    handoff: info
+                )
+            )
+            messagesByThread[tid] = list
+        }
+        if let idx = threads.firstIndex(where: { $0.id == tid }) {
+            if let driver = CLIDriver(rawValue: toDriver) { threads[idx].driver = driver }
+            threads[idx].model = ""
+            threads[idx].reasoningEffort = ""
+            threads[idx].permissionMode = ""
+            if live { threads[idx].status = .idle }
+        }
+        if let idx = threads.firstIndex(where: { $0.id == tid }), live {
+            _ = idx
+            Task { await reloadCapabilitiesForActiveWorkspace() }
+        }
+    }
+
+    private func upsertSubagent(_ info: SubagentInfo, parentID: String) {
+        var list = subagentsByParent[parentID] ?? []
+        if let idx = list.firstIndex(where: { $0.threadID == info.threadID }) {
+            list[idx] = info
+        } else {
+            list.append(info)
+        }
+        subagentsByParent[parentID] = list
     }
 
     private func applyContextUsage(_ d: ContextUsagePayload, threadID tid: String) {
@@ -3325,6 +3639,9 @@ final class WorkbenchStore {
         guard !text.isEmpty, let thread = activeThread else { return }
         let tid = thread.id
 
+        if quotaHandoff?.threadID == tid {
+            quotaHandoff = nil
+        }
         if text == "/compact" || text.hasPrefix("/compact ") {
             let focus = String(text.dropFirst("/compact".count)).trimmingCharacters(in: .whitespacesAndNewlines)
             draftPrompt = ""
@@ -3535,6 +3852,318 @@ final class WorkbenchStore {
                 try? await client.setSetting(key: "appearance", value: mode.rawValue)
             }
         }
+    }
+
+    // MARK: - Wave 3: Cross-driver handoff, subagents, and checkpoints
+
+    func loadSubagents(parentThreadID: String) async {
+        guard !isScreenshotMode, let client = daemonClient else { return }
+        do {
+            let list = try await client.listSubagents(parentThreadID: parentThreadID)
+            subagentsByParent[parentThreadID] = list
+        } catch {
+            if Diagnostics.isEnabled {
+                Diagnostics.recordEvent(
+                    layer: "macos.ui",
+                    op: "subagent.list_error",
+                    traceID: nil,
+                    errCode: (error as? IPCError)?.errorCode,
+                    extra: ["parent_thread_id": parentThreadID]
+                )
+            }
+        }
+    }
+
+    func loadCheckpoints(threadID: String) async {
+        guard !isScreenshotMode, let client = daemonClient else { return }
+        do {
+            let list = try await client.listCheckpoints(threadID: threadID)
+            checkpointsByThread[threadID] = list
+        } catch {
+            if Diagnostics.isEnabled {
+                Diagnostics.recordEvent(
+                    layer: "macos.ui",
+                    op: "checkpoint.list_error",
+                    traceID: nil,
+                    errCode: (error as? IPCError)?.errorCode,
+                    extra: ["thread_id": threadID]
+                )
+            }
+        }
+    }
+
+    func toggleSubagentCard(_ parentID: String) {
+        toggleSubagentExpansion(parentID)
+    }
+
+    func cancelSubagent(parentThreadID: String, subagentThreadID: String) {
+        guard let client = daemonClient, !isScreenshotMode else {
+            if var list = subagentsByParent[parentThreadID],
+               let idx = list.firstIndex(where: { $0.threadID == subagentThreadID }) {
+                list[idx] = SubagentInfo(
+                    threadID: list[idx].threadID,
+                    parentThreadID: list[idx].parentThreadID,
+                    title: list[idx].title,
+                    driverID: list[idx].driverID,
+                    isolationMode: list[idx].isolationMode,
+                    status: "failed",
+                    lastTurnState: list[idx].lastTurnState,
+                    activeTurnID: nil,
+                    worktreePath: list[idx].worktreePath,
+                    worktreeBranch: list[idx].worktreeBranch,
+                    lastAssistantText: list[idx].lastAssistantText,
+                    createdAtMs: list[idx].createdAtMs,
+                    updatedAtMs: list[idx].updatedAtMs
+                )
+                subagentsByParent[parentThreadID] = list
+            }
+            return
+        }
+        Task {
+            do {
+                let res = try await client.cancelSubagent(parentThreadID: parentThreadID, subagentThreadID: subagentThreadID)
+                self.upsertSubagent(res.subagent, parentID: parentThreadID)
+                await self.reloadThreads()
+                await self.loadSubagents(parentThreadID: parentThreadID)
+            } catch {
+                self.reportError(error)
+            }
+        }
+    }
+
+    func collectSubagent(parentThreadID: String, subagentThreadID: String) {
+        guard let client = daemonClient, !isScreenshotMode else {
+            if let info = subagentInfos(for: parentThreadID).first(where: { $0.threadID == subagentThreadID }) {
+                let text = info.lastAssistantText ?? ""
+                var list = messagesByThread[parentThreadID] ?? []
+                let msgID = "subagent_collect_\(subagentThreadID)_\(Int(Date().timeIntervalSince1970))"
+                list.append(ConversationMessage(
+                    id: msgID,
+                    role: .system,
+                    text: "\(info.title): \(text.isEmpty ? L("subagent.no_output") : text)",
+                    toolSteps: [],
+                    codeFilename: nil,
+                    codeLanguage: nil,
+                    codeBody: nil,
+                    timestamp: currentTimeString()
+                ))
+                messagesByThread[parentThreadID] = list
+            }
+            return
+        }
+        Task {
+            do {
+                let res = try await client.collectSubagent(parentThreadID: parentThreadID, subagentThreadID: subagentThreadID)
+                self.upsertSubagent(res.subagent, parentID: parentThreadID)
+                var list = self.messagesByThread[parentThreadID] ?? []
+                let msgID = "subagent_collect_\(subagentThreadID)_\(Int(Date().timeIntervalSince1970 * 1000))"
+                let output = res.output.trimmingCharacters(in: .whitespacesAndNewlines)
+                list.append(ConversationMessage(
+                    id: msgID,
+                    role: .system,
+                    text: "\(res.subagent.title): \(output.isEmpty ? self.L("subagent.no_output") : output)",
+                    toolSteps: [],
+                    codeFilename: nil,
+                    codeLanguage: nil,
+                    codeBody: nil,
+                    timestamp: self.currentTimeString()
+                ))
+                self.messagesByThread[parentThreadID] = list
+            } catch {
+                self.reportError(error)
+            }
+        }
+    }
+
+    func requestDriverSwitch(_ driver: CLIDriver) {
+        guard let thread = activeThread else { return }
+        guard driver != thread.driver else { return }
+        pendingDriverSwitchThreadID = thread.id
+        pendingDriverSwitch = driver
+    }
+
+    func cancelDriverSwitch() {
+        pendingDriverSwitch = nil
+        pendingDriverSwitchThreadID = ""
+    }
+
+    func confirmDriverSwitch() {
+        guard let driver = pendingDriverSwitch else { return }
+        let tid = pendingDriverSwitchThreadID.isEmpty ? activeThreadID : pendingDriverSwitchThreadID
+        pendingDriverSwitch = nil
+        pendingDriverSwitchThreadID = ""
+        let lastPrompt = messagesByThread[tid]?.last(where: { $0.role == .user })?.text ?? ""
+        Task {
+            _ = await self.performHandoff(threadID: tid, to: driver, breakpoint: lastPrompt)
+        }
+    }
+
+    private func performHandoff(threadID: String, to driver: CLIDriver, breakpoint: String) async -> Bool {
+        if isScreenshotMode {
+            if let idx = threads.firstIndex(where: { $0.id == threadID }) {
+                threads[idx].driver = driver
+                threads[idx].enforcedByOneAgent = driver.enforcedByOneAgent
+                threads[idx].model = ""
+                threads[idx].reasoningEffort = ""
+                threads[idx].permissionMode = ""
+            }
+            return true
+        }
+        guard let client = daemonClient, handoffInFlightThreadID == nil else { return false }
+        handoffInFlightThreadID = threadID
+        defer { if handoffInFlightThreadID == threadID { handoffInFlightThreadID = nil } }
+        do {
+            let res = try await client.handoffThread(threadID: threadID, toDriverID: driver.rawValue, breakpoint: breakpoint)
+            if let idx = threads.firstIndex(where: { $0.id == threadID }) {
+                threads[idx].driver = driver
+                threads[idx].enforcedByOneAgent = driver.enforcedByOneAgent
+                threads[idx].model = ""
+                threads[idx].reasoningEffort = ""
+                threads[idx].permissionMode = ""
+            }
+            let payload = DriverHandoffPayload(
+                threadID: res.threadID,
+                segmentID: res.segmentID,
+                fromDriverID: res.fromDriverID,
+                toDriverID: res.toDriverID,
+                capsule: res.capsule,
+                capsuleBytes: res.capsuleBytes,
+                breakpoint: res.capsule.breakpointRequest,
+                createdAtMs: res.createdAtMs
+            )
+            applyHandoffPayload(payload, threadID: threadID, live: false)
+            if quotaHandoff?.threadID == threadID {
+                quotaHandoff = nil
+            }
+            handoffNotice = Lf("handoff.done_notice", L("driver.\(res.fromDriverID)"), L("driver.\(res.toDriverID)"))
+            persistConfig(threadID: threadID, model: "", effort: "", mode: "")
+            await loadCapabilities(for: driver)
+            return true
+        } catch {
+            reportError(error)
+            return false
+        }
+    }
+
+    func relayAfterQuota(to driverID: String) {
+        guard let quota = quotaHandoff, let driver = CLIDriver(rawValue: driverID) else { return }
+        let tid = quota.threadID
+        let lastPrompt = messagesByThread[tid]?.last(where: { $0.role == .user })?.text ?? ""
+        Task {
+            if await self.performHandoff(threadID: tid, to: driver, breakpoint: lastPrompt) {
+                self.quotaHandoff = nil
+            }
+        }
+    }
+
+    func dismissHandoffNotice() {
+        handoffNotice = nil
+    }
+
+    func dismissQuotaHandoff() {
+        quotaHandoff = nil
+    }
+
+    func showCheckpointDiff(threadID: String, turnID: String) {
+        if isScreenshotMode {
+            let cp = checkpoint(forTurn: turnID, threadID: threadID)
+            checkpointDiffState = CheckpointDiffState(
+                threadID: threadID,
+                turnID: turnID,
+                title: cp?.label ?? turnID,
+                diff: "diff --git a/internal/orchestrator/approval.go b/internal/orchestrator/approval.go\n+// checkpoint snapshot diff preview"
+            )
+            return
+        }
+        guard let client = daemonClient else { return }
+        let cp = checkpoint(forTurn: turnID, threadID: threadID)
+        Task {
+            do {
+                let res = try await client.checkpointDiff(
+                    threadID: threadID,
+                    checkpointID: cp?.id ?? "",
+                    turnID: cp == nil ? turnID : ""
+                )
+                self.checkpointDiffState = CheckpointDiffState(
+                    threadID: threadID,
+                    turnID: turnID,
+                    title: cp?.label ?? turnID,
+                    diff: res.diff.isEmpty ? self.L("checkpoint.diff_empty") : res.diff
+                )
+            } catch {
+                self.reportError(error)
+            }
+        }
+    }
+
+    func dismissCheckpointDiff() {
+        checkpointDiffState = nil
+    }
+
+    func requestRestoreCheckpoint(threadID: String, turnID: String) {
+        if let cp = checkpoint(forTurn: turnID, threadID: threadID) {
+            pendingRestoreCheckpoint = cp
+            return
+        }
+        guard let client = daemonClient, !isScreenshotMode else {
+            pendingRestoreCheckpoint = TurnCheckpointInfo(
+                id: "chk_demo_\(turnID)",
+                threadID: threadID,
+                turnID: turnID,
+                ref: "",
+                commitSHA: "",
+                treeSHA: nil,
+                parentSHA: nil,
+                label: L("checkpoint.before_turn"),
+                diffStat: nil,
+                createdAtMs: Int64(Date().timeIntervalSince1970 * 1000),
+                restoredAtMs: nil
+            )
+            return
+        }
+        Task {
+            do {
+                let list = try await client.listCheckpoints(threadID: threadID)
+                self.checkpointsByThread[threadID] = list
+                if let cp = list.first(where: { $0.turnID == turnID }) {
+                    self.pendingRestoreCheckpoint = cp
+                }
+            } catch {
+                self.reportError(error)
+            }
+        }
+    }
+
+    func cancelRestoreCheckpoint() {
+        pendingRestoreCheckpoint = nil
+    }
+
+    func confirmRestoreCheckpoint() {
+        guard let cp = pendingRestoreCheckpoint else { return }
+        pendingRestoreCheckpoint = nil
+        let tid = cp.threadID.isEmpty ? activeThreadID : cp.threadID
+        if isScreenshotMode {
+            checkpointNotice = L("checkpoint.restored_notice")
+            return
+        }
+        guard let client = daemonClient else { return }
+        restoringCheckpointID = cp.id
+        Task {
+            defer { if self.restoringCheckpointID == cp.id { self.restoringCheckpointID = nil } }
+            do {
+                _ = try await client.restoreCheckpoint(threadID: tid, checkpointID: cp.id, turnID: cp.turnID)
+                self.checkpointNotice = self.L("checkpoint.restored_notice")
+                await self.refreshDiff(threadID: tid)
+                await self.loadCheckpoints(threadID: tid)
+                await self.reloadThreads()
+            } catch {
+                self.reportError(error)
+            }
+        }
+    }
+
+    func dismissCheckpointNotice() {
+        checkpointNotice = nil
     }
 
     func setActiveThreadDriver(_ driver: CLIDriver) {

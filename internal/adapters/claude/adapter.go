@@ -16,6 +16,7 @@ import (
 
 	"oneagent/internal/adapters/tailbuf"
 	"oneagent/internal/diag"
+	"oneagent/internal/drivererr"
 	"oneagent/internal/orchestrator"
 )
 
@@ -216,11 +217,7 @@ func (a *Adapter) Run(ctx context.Context) error {
 					a.procMu.Unlock()
 				}()
 				if err := a.runTurn(turnCtx, reqID, text, promptSessionID, cancelled); err != nil {
-					_ = a.writeACP(map[string]any{
-						"jsonrpc": "2.0",
-						"id":      reqID,
-						"error":   map[string]any{"code": -32000, "message": err.Error()},
-					})
+					a.writeACPError(reqID, "claude", err.Error())
 				}
 			}()
 		case "session/set_config_option":
@@ -593,6 +590,30 @@ func (a *Adapter) runTurn(turnCtx context.Context, acpReqID json.RawMessage, pro
 				ttfb = time.Since(turnStart)
 				hasTTFB = true
 			}
+			isError, _ := frame["is_error"].(bool)
+			stopReasonStr, _ := frame["stop_reason"].(string)
+			resultText, _ := frame["result"].(string)
+			classifyText := strings.TrimSpace(resultText + " " + stderrBuf.Summary(2048))
+			if isError || strings.EqualFold(stopReasonStr, "error") || strings.HasPrefix(strings.ToLower(strings.TrimSpace(resultText)), "api error") {
+				if code, ok := drivererr.Classify(classifyText); ok {
+					msg := strings.TrimSpace(resultText)
+					if msg == "" {
+						msg = "upstream driver limit reached"
+					}
+					a.writeACPErrorData(acpReqID, "claude", msg, code)
+					if debugOn {
+						end(slog.String("err_code", code))
+					}
+					return nil
+				}
+				if isError {
+					msg := strings.TrimSpace(resultText)
+					if msg == "" {
+						msg = "claude returned an error result"
+					}
+					return fmt.Errorf("%s", msg)
+				}
+			}
 			resultPayload := map[string]any{
 				"sessionId":  activeSID,
 				"stopReason": frame["stop_reason"],
@@ -818,6 +839,29 @@ func normalizeID(raw json.RawMessage) string {
 	s := strings.TrimSpace(string(raw))
 	s = strings.Trim(s, `"`)
 	return s
+}
+
+func (a *Adapter) writeACPError(reqID json.RawMessage, driverID, message string) {
+	code := ""
+	if classified, ok := drivererr.Classify(message); ok {
+		code = classified
+	}
+	a.writeACPErrorData(reqID, driverID, message, code)
+}
+
+func (a *Adapter) writeACPErrorData(reqID json.RawMessage, driverID, message, code string) {
+	errObj := map[string]any{"code": -32000, "message": message}
+	if code != "" {
+		errObj["data"] = map[string]any{
+			"error_code":                code,
+			"suggested_handoff_drivers": drivererr.SuggestedHandoffDrivers(driverID),
+		}
+	}
+	_ = a.writeACP(map[string]any{
+		"jsonrpc": "2.0",
+		"id":      reqID,
+		"error":   errObj,
+	})
 }
 
 func (a *Adapter) writeACP(v any) error {

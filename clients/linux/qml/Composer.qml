@@ -281,7 +281,7 @@ Rectangle {
                     textRole: "label"
                     currentIndex: composer.indexOfId(model, composer.currentDriverId)
                     onActivated: function (index) {
-                        app.selectThreadDriver(model[index].id)
+                        app.requestDriverSwitch(model[index].id)
                     }
                     background: Rectangle {
                         radius: t.radiusControl

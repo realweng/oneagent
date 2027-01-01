@@ -326,3 +326,51 @@
 "chat.compacted_focus" = "聚焦：%@";
 "chat.compacted_expand" = "展开摘要";
 "chat.compacted_collapse" = "收起摘要";
+
+"common.cancel" = "取消";
+"common.close" = "关闭";
+
+"handoff.confirm_title" = "切换驱动并交接？";
+"handoff.confirm_message" = "切换到 %@ 会结束当前驱动会话，并交接一份上下文胶囊（最大 10 KiB），包含目标、近期决策、工作区状态与未解决评论。";
+"handoff.confirm_action" = "交接并切换";
+"handoff.done_notice" = "已从 %@ 交接至 %@，下一轮将携带交接胶囊启动。";
+"handoff.card_title" = "交接 %@ → %@";
+"handoff.card_bytes" = "胶囊 %d B";
+"handoff.goal" = "原始目标";
+"handoff.breakpoint" = "断点请求";
+"handoff.decisions" = "近期决策";
+"handoff.worktree_status" = "工作区状态";
+"handoff.clean_status" = "工作区干净";
+"handoff.comments" = "未解决评论";
+"handoff.no_comments" = "无";
+
+"quota.banner_title" = "驱动配额或限流已耗尽";
+"quota.relay_action" = "接力至 %@";
+"quota.dismiss" = "关闭";
+
+"subagent.tree_count" = "%d 个子代理";
+"subagent.tree_active" = "%d 个运行中";
+"subagent.parallel_title" = "并行子代理 · %d（%d 个运行中）";
+"subagent.status.running" = "运行中";
+"subagent.status.approval_pending" = "等待审批";
+"subagent.status.completed" = "已完成";
+"subagent.status.failed" = "失败";
+"subagent.status.interrupted" = "已中断";
+"subagent.status.idle" = "空闲";
+"subagent.isolation.readonly" = "只读";
+"subagent.isolation.worktree" = "工作树";
+"subagent.cancel" = "取消";
+"subagent.collect" = "收集结果";
+"subagent.open" = "打开";
+"subagent.no_output" = "（暂无输出）";
+
+"checkpoint.view_diff" = "查看快照 Diff";
+"checkpoint.restore" = "回滚至此轮";
+"checkpoint.restore_confirm_title" = "确认回滚工作区到该快照？";
+"checkpoint.restore_confirm_message" = "将工作区恢复到快照“%@”？回滚前会先创建安全快照，可再次恢复。";
+"checkpoint.restore_action" = "回滚";
+"checkpoint.diff_sheet_title" = "快照 Diff · %@";
+"checkpoint.diff_empty" = "（无差异）";
+"checkpoint.restored_notice" = "工作区已回滚到所选轮次快照（已先保存安全快照）。";
+"checkpoint.restored_badge" = "已回滚";
+"checkpoint.before_turn" = "轮次开始前";

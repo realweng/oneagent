@@ -46,6 +46,12 @@ public sealed partial class MainWindow : Window
     private readonly Dictionary<string, DriverCaps> _capsByDriver = new();
     private readonly Dictionary<string, ContextState> _contextByThread = new();
     private readonly HashSet<long> _compactedCardKeys = new();
+    private readonly ObservableCollection<SubagentItem> _subagents = new();
+    private readonly HashSet<string> _collapsedSubagentParents = new();
+    private string _quotaHandoffThreadId = "";
+    private string _quotaHandoffMessage = "";
+    private List<string> _quotaSuggestedDrivers = new();
+    private string _wave3Notice = "";
     private List<SlashCommandOption> _slashSuggestions = new();
     private int _slashIndex;
     private bool _suppressComposerControls;
@@ -143,6 +149,7 @@ public sealed partial class MainWindow : Window
         CapabilitiesItems.ItemsSource = _capabilities;
         LeasesItems.ItemsSource = _visibleLeases;
         TimelineList.ItemsSource = _timeline;
+        SubagentList.ItemsSource = _subagents;
         DriftList.ItemsSource = _driftFiles;
         RegisterXamlLocalizers();
         TerminalDrawer.CloseRequested += TerminalDrawer_CloseRequested;
@@ -278,6 +285,7 @@ public sealed partial class MainWindow : Window
         LocalizeButton(EmptyNewThreadButton, "EmptyNewThreadButton.Content");
         LocalizeTextBox(PromptBox, "ComposerInput.PlaceholderText");
         LocalizeText(ComposerHintText, "ComposerHint.Text");
+        LocalizeText(QuotaBannerTitle, "QuotaBannerTitle.Text");
         LocalizeButton(SendButton, "SendButton.Content");
         LocalizeButton(StopButton, "StopButton.Content");
         LocalizeButton(DiffTabButton, "DiffTabButton.Content");
@@ -531,6 +539,11 @@ public sealed partial class MainWindow : Window
         UpdateSettingsChrome();
         UpdateComposerControls();
         UpdateSlashPopup();
+        foreach (var sub in _subagents)
+        {
+            sub.RefreshLocalization();
+        }
+        UpdateWave3Banners();
         UpdateSettingsSelection();
         UpdateInspectorTabStyles();
         EmptyVisibleStateCheck();
@@ -1130,6 +1143,12 @@ public sealed partial class MainWindow : Window
                 {
                     continue;
                 }
+                var parentId = GetString(obj, "parent_thread_id");
+                var role = GetString(obj, "role");
+                if (string.IsNullOrEmpty(role))
+                {
+                    role = "primary";
+                }
                 items.Add(new ThreadItem
                 {
                     Id = id,
@@ -1143,19 +1162,47 @@ public sealed partial class MainWindow : Window
                     Model = GetString(obj, "model"),
                     ReasoningEffort = GetString(obj, "reasoning_effort"),
                     PermissionMode = GetString(obj, "permission_mode"),
+                    ParentThreadId = parentId,
+                    Role = role,
+                    IsolationMode = GetString(obj, "isolation_mode"),
+                    IsSubagent = string.Equals(role, "subagent", StringComparison.OrdinalIgnoreCase) || !string.IsNullOrEmpty(parentId),
                 });
             }
         }
+        var childCounts = items.Where(t => !string.IsNullOrEmpty(t.ParentThreadId))
+            .GroupBy(t => t.ParentThreadId)
+            .ToDictionary(g => g.Key, g => g.Count());
         _threads.Clear();
         foreach (var item in items)
         {
-            _threads.Add(item);
+            var count = childCounts.TryGetValue(item.Id, out var c) ? c : 0;
+            _threads.Add(new ThreadItem
+            {
+                Id = item.Id,
+                ProjectId = item.ProjectId,
+                Title = item.Title,
+                Status = item.Status,
+                WorkspacePath = item.WorkspacePath,
+                DriverId = item.DriverId,
+                WorktreeBranch = item.WorktreeBranch,
+                WorktreePath = item.WorktreePath,
+                Model = item.Model,
+                ReasoningEffort = item.ReasoningEffort,
+                PermissionMode = item.PermissionMode,
+                ParentThreadId = item.ParentThreadId,
+                Role = item.Role,
+                IsolationMode = item.IsolationMode,
+                IsSubagent = item.IsSubagent,
+                HasSubagents = count > 0,
+                SubagentCount = count,
+                SubagentsExpanded = !_collapsedSubagentParents.Contains(item.Id),
+            });
         }
         var selected = _threads.FirstOrDefault(t => t.Id == _activeThreadId);
         var activeMissing = selected == null;
         if (selected == null && _threads.Count > 0)
         {
-            selected = _threads[0];
+            selected = _threads.FirstOrDefault(t => !t.IsSubagent) ?? _threads[0];
         }
         RebuildVisibleThreads(selected?.Id ?? "");
         if (selected != null && (activeMissing || string.IsNullOrEmpty(_activeThreadId)))
@@ -1186,12 +1233,39 @@ public sealed partial class MainWindow : Window
         var query = _searchQuery.Trim().ToLowerInvariant();
         _suppressSelectionEvents = true;
         _visibleThreads.Clear();
-        foreach (var thread in _threads)
+        var primaries = _threads.Where(t => !t.IsSubagent).ToList();
+        var added = new HashSet<string>();
+        foreach (var primary in primaries)
         {
-            var haystack = (thread.DisplayTitle + " " + thread.DriverLabel + " " + thread.StatusLabel).ToLowerInvariant();
+            var parentHaystack = (primary.DisplayTitle + " " + primary.DriverLabel + " " + primary.StatusLabel).ToLowerInvariant();
+            var parentMatches = query.Length == 0 || parentHaystack.Contains(query);
+            var children = _threads.Where(t => t.ParentThreadId == primary.Id).ToList();
+            primary.SubagentsExpanded = !_collapsedSubagentParents.Contains(primary.Id);
+            if (parentMatches)
+            {
+                _visibleThreads.Add(primary);
+                added.Add(primary.Id);
+            }
+            if (!primary.SubagentsExpanded)
+            {
+                continue;
+            }
+            foreach (var child in children)
+            {
+                var childHaystack = (child.DisplayTitle + " " + child.DriverLabel + " " + child.StatusLabel).ToLowerInvariant();
+                if (parentMatches || childHaystack.Contains(query))
+                {
+                    _visibleThreads.Add(child);
+                    added.Add(child.Id);
+                }
+            }
+        }
+        foreach (var orphan in _threads.Where(t => !added.Contains(t.Id)))
+        {
+            var haystack = (orphan.DisplayTitle + " " + orphan.DriverLabel + " " + orphan.StatusLabel).ToLowerInvariant();
             if (query.Length == 0 || haystack.Contains(query))
             {
-                _visibleThreads.Add(thread);
+                _visibleThreads.Add(orphan);
             }
         }
         var targetId = selectedId ?? _activeThreadId;
@@ -1416,6 +1490,7 @@ public sealed partial class MainWindow : Window
         await RefreshSkillStatusAsync();
         await RefreshDiffAsync();
         await TryRefreshStepAsync(RefreshCapabilitiesForActiveWorkspaceAsync);
+        await TryRefreshStepAsync(() => RefreshSubagentsAsync(threadId));
         UpdateComposerControls();
         UpdateSlashPopup();
         UpdateComposerState();
@@ -1609,6 +1684,11 @@ public sealed partial class MainWindow : Window
                 }
                 break;
             }
+            case "driver.handoff":
+            {
+                ApplyHandoffPayload(data, threadId, list);
+                break;
+            }
             case "approval.resolved":
             {
                 var approvalId = GetString(data, "id");
@@ -1734,6 +1814,13 @@ public sealed partial class MainWindow : Window
                     UpsertTimelineItem(threadId, new TimelineItem { Id = "stream_" + turnId, Kind = "assistant", Streaming = true });
                 }
                 UpdateThreadLocal(threadId, "running");
+                if (_quotaHandoffThreadId == threadId)
+                {
+                    _quotaHandoffThreadId = "";
+                    _quotaHandoffMessage = "";
+                    _quotaSuggestedDrivers = new List<string>();
+                    UpdateWave3Banners();
+                }
                 break;
             }
             case "turn.delta":
@@ -1859,21 +1946,90 @@ public sealed partial class MainWindow : Window
                 var errorText = GetString(data, "error");
                 var errorCode = GetString(data, "error_code");
                 UpdateThreadLocal(threadId, "idle");
+                var isLimitFailure = state == "failed_limit_exceeded" ||
+                    errorCode == "ERR_DRIVER_QUOTA_EXHAUSTED" || errorCode == "ERR_DRIVER_RATE_LIMITED";
+                if (isLimitFailure)
+                {
+                    _quotaHandoffThreadId = threadId;
+                    _quotaHandoffMessage = string.IsNullOrEmpty(errorText) ? state : errorText;
+                    _quotaSuggestedDrivers = new List<string>();
+                    if (data["suggested_handoff_drivers"] is JsonArray suggested)
+                    {
+                        foreach (var node in suggested)
+                        {
+                            if (node is JsonValue value && value.TryGetValue<string>(out var drv) && !string.IsNullOrEmpty(drv))
+                            {
+                                _quotaSuggestedDrivers.Add(DefaultDriver(drv));
+                            }
+                        }
+                    }
+                    UpdateWave3Banners();
+                    UpdateComposerControls();
+                }
+                else if (state == "completed" && _quotaHandoffThreadId == threadId)
+                {
+                    _quotaHandoffThreadId = "";
+                    _quotaHandoffMessage = "";
+                    _quotaSuggestedDrivers = new List<string>();
+                    UpdateWave3Banners();
+                }
                 var isFailure = !string.IsNullOrEmpty(state) && state != "completed" && state != "cancelled_by_user" && state != "running";
-                if (isFailure)
+                if (isFailure && !isLimitFailure)
                 {
                     var message = string.IsNullOrEmpty(errorText) ? state : errorText;
                     SetError(string.IsNullOrEmpty(errorCode) ? message : errorCode + ": " + message);
                 }
-                if (threadId == _activeThreadId)
+                _ = SafeAsync(async () =>
                 {
-                    _ = SafeAsync(async () =>
+                    if (threadId == _activeThreadId)
                     {
                         await RefreshApprovalsAsync();
                         await RefreshDiffAsync();
                         await RefreshSkillStatusAsync();
+                    }
+                    var child = _threads.FirstOrDefault(t => t.Id == threadId);
+                    var parentId = child != null && !string.IsNullOrEmpty(child.ParentThreadId) ? child.ParentThreadId : threadId;
+                    await RefreshSubagentsAsync(parentId);
+                    await RefreshThreadsAsync();
+                });
+                break;
+            }
+            case "driver.handoff":
+            {
+                ApplyHandoffPayload(data, threadId, null);
+                var toDriver = DefaultDriver(GetString(data, "to_driver_id"));
+                if (!string.IsNullOrEmpty(threadId))
+                {
+                    UpdateThreadConfigLocal(threadId, "", "", "", toDriver);
+                    if (_quotaHandoffThreadId == threadId)
+                    {
+                        _quotaHandoffThreadId = "";
+                        _quotaHandoffMessage = "";
+                        _quotaSuggestedDrivers = new List<string>();
+                        UpdateWave3Banners();
+                    }
+                    if (threadId == _activeThreadId)
+                    {
+                        UpdateComposerControls();
+                        _ = SafeAsync(RefreshCapabilitiesForActiveWorkspaceAsync);
+                    }
+                }
+                break;
+            }
+            case "subagent.spawned":
+            {
+                if (!string.IsNullOrEmpty(threadId))
+                {
+                    _ = SafeAsync(async () =>
+                    {
+                        await RefreshSubagentsAsync(threadId);
+                        await RefreshThreadsAsync();
                     });
                 }
+                break;
+            }
+            case "checkpoint.updated":
+            {
                 break;
             }
             case "thread.updated":
@@ -1997,6 +2153,13 @@ public sealed partial class MainWindow : Window
             Model = old.Model,
             ReasoningEffort = old.ReasoningEffort,
             PermissionMode = old.PermissionMode,
+            ParentThreadId = old.ParentThreadId,
+            Role = old.Role,
+            IsolationMode = old.IsolationMode,
+            IsSubagent = old.IsSubagent,
+            HasSubagents = old.HasSubagents,
+            SubagentCount = old.SubagentCount,
+            SubagentsExpanded = old.SubagentsExpanded,
         };
         _suppressSelectionEvents = true;
         _threads[index] = updated;
@@ -2917,6 +3080,13 @@ public sealed partial class MainWindow : Window
             Model = model ?? old.Model,
             ReasoningEffort = effort ?? old.ReasoningEffort,
             PermissionMode = mode ?? old.PermissionMode,
+            ParentThreadId = old.ParentThreadId,
+            Role = old.Role,
+            IsolationMode = old.IsolationMode,
+            IsSubagent = old.IsSubagent,
+            HasSubagents = old.HasSubagents,
+            SubagentCount = old.SubagentCount,
+            SubagentsExpanded = old.SubagentsExpanded,
         };
         _suppressSelectionEvents = true;
         _threads[index] = updated;
@@ -2980,9 +3150,491 @@ public sealed partial class MainWindow : Window
         {
             return;
         }
-        UpdateThreadConfigLocal(thread.Id, "", "", "", item.Id);
-        PersistThreadConfig(thread.Id, "", "", "");
+        // Revert the visual selection until the user confirms the cross-driver handoff dialog.
         UpdateComposerControls();
+        _ = SafeAsync(() => ConfirmDriverSwitchAsync(thread, item.Id));
+    }
+
+    // ---- Wave 3: Cross-driver handoff, subagent progress, and turn checkpoints ----
+
+    private async Task ConfirmDriverSwitchAsync(ThreadItem thread, string targetDriverId)
+    {
+        if (!_connected)
+        {
+            SetError(Localization.Get("ErrorNotConnected"));
+            return;
+        }
+        var dialog = new ContentDialog
+        {
+            Title = Localization.Get("HandoffConfirmTitle"),
+            Content = Localization.Format("HandoffConfirmMessage", DriverLabels.LabelFor(targetDriverId)),
+            PrimaryButtonText = Localization.Get("HandoffConfirmAction"),
+            CloseButtonText = Localization.Get("CommonCancel"),
+            DefaultButton = ContentDialogButton.Close,
+            XamlRoot = Content.XamlRoot,
+        };
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+        {
+            return;
+        }
+        await HandoffThreadAsync(thread.Id, targetDriverId, LastUserPrompt(thread.Id));
+    }
+
+    private string LastUserPrompt(string threadId)
+    {
+        if (!_timelineByThread.TryGetValue(threadId, out var list))
+        {
+            return "";
+        }
+        var last = list.LastOrDefault(x => x.Kind == "user");
+        return last?.Text ?? "";
+    }
+
+    private async Task<bool> HandoffThreadAsync(string threadId, string targetDriverId, string breakpoint)
+    {
+        if (!_connected || string.IsNullOrEmpty(threadId) || string.IsNullOrEmpty(targetDriverId))
+        {
+            return false;
+        }
+        try
+        {
+            var parameters = new JsonObject
+            {
+                ["thread_id"] = threadId,
+                ["to_driver_id"] = targetDriverId,
+            };
+            if (!string.IsNullOrEmpty(breakpoint))
+            {
+                parameters["breakpoint"] = breakpoint;
+            }
+            var result = await _ipc.CallAsync("thread.handoff", parameters);
+            if (result is not JsonObject obj)
+            {
+                return false;
+            }
+            var fromDriver = DefaultDriver(GetString(obj, "from_driver_id"));
+            var toDriver = DefaultDriver(GetString(obj, "to_driver_id"));
+            ApplyHandoffPayload(obj, threadId, null);
+            UpdateThreadConfigLocal(threadId, "", "", "", toDriver);
+            PersistThreadConfig(threadId, "", "", "");
+            if (_quotaHandoffThreadId == threadId)
+            {
+                _quotaHandoffThreadId = "";
+                _quotaHandoffMessage = "";
+                _quotaSuggestedDrivers = new List<string>();
+            }
+            ShowWave3Notice(Localization.Format("HandoffDoneNotice", DriverLabels.LabelFor(fromDriver), DriverLabels.LabelFor(toDriver)));
+            if (threadId == _activeThreadId)
+            {
+                UpdateComposerControls();
+            }
+            await TryRefreshStepAsync(RefreshCapabilitiesForActiveWorkspaceAsync);
+            await RefreshThreadsAsync();
+            return true;
+        }
+        catch (Exception ex)
+        {
+            SetError(DescribeError(ex));
+            return false;
+        }
+    }
+
+    private async Task RelayAfterQuotaAsync(string threadId, string driverId)
+    {
+        if (string.IsNullOrEmpty(threadId) || string.IsNullOrEmpty(driverId))
+        {
+            return;
+        }
+        var ok = await HandoffThreadAsync(threadId, driverId, LastUserPrompt(threadId));
+        if (ok)
+        {
+            _quotaHandoffThreadId = "";
+            _quotaHandoffMessage = "";
+            _quotaSuggestedDrivers = new List<string>();
+            UpdateWave3Banners();
+        }
+    }
+
+    private void UpdateWave3Banners()
+    {
+        var hasQuota = !string.IsNullOrEmpty(_quotaHandoffThreadId);
+        QuotaBanner.Visibility = hasQuota ? Visibility.Visible : Visibility.Collapsed;
+        if (hasQuota)
+        {
+            QuotaBannerMessage.Text = _quotaHandoffMessage;
+            QuotaRelayButtons.Children.Clear();
+            foreach (var drv in _quotaSuggestedDrivers)
+            {
+                var target = drv;
+                var btn = new Button
+                {
+                    Content = Localization.Format("QuotaRelayAction", DriverLabels.LabelFor(target)),
+                    Tag = target,
+                    FontSize = 11,
+                    Padding = new Thickness(8, 3, 8, 3),
+                    Background = UiTheme.Transparent,
+                    BorderBrush = UiTheme.Warning,
+                    Foreground = UiTheme.Warning,
+                };
+                btn.Click += async (_, _) =>
+                {
+                    var tid = _quotaHandoffThreadId;
+                    await SafeAsync(() => RelayAfterQuotaAsync(tid, target));
+                };
+                QuotaRelayButtons.Children.Add(btn);
+            }
+        }
+        Wave3NoticeBanner.Visibility = string.IsNullOrEmpty(_wave3Notice) ? Visibility.Collapsed : Visibility.Visible;
+        Wave3NoticeText.Text = _wave3Notice;
+        var hasSubagents = _subagents.Count > 0;
+        SubagentPanel.Visibility = hasSubagents ? Visibility.Visible : Visibility.Collapsed;
+        SubagentPanelTitle.Text = Localization.Format("SubagentPanelTitle", _subagents.Count);
+    }
+
+    private void ShowWave3Notice(string message)
+    {
+        _wave3Notice = message ?? "";
+        UpdateWave3Banners();
+    }
+
+    private void QuotaDismiss_Click(object sender, RoutedEventArgs e)
+    {
+        _quotaHandoffThreadId = "";
+        _quotaHandoffMessage = "";
+        _quotaSuggestedDrivers = new List<string>();
+        UpdateWave3Banners();
+    }
+
+    private void Wave3NoticeDismiss_Click(object sender, RoutedEventArgs e)
+    {
+        _wave3Notice = "";
+        UpdateWave3Banners();
+    }
+
+    private void ThreadTreeToggle_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string parentId } || string.IsNullOrEmpty(parentId))
+        {
+            return;
+        }
+        if (_collapsedSubagentParents.Contains(parentId))
+        {
+            _collapsedSubagentParents.Remove(parentId);
+        }
+        else
+        {
+            _collapsedSubagentParents.Add(parentId);
+        }
+        foreach (var item in _threads.Where(t => t.Id == parentId))
+        {
+            item.SubagentsExpanded = !_collapsedSubagentParents.Contains(parentId);
+        }
+        RebuildVisibleThreads(_activeThreadId);
+    }
+
+    private async Task RefreshSubagentsAsync(string threadId)
+    {
+        if (!_connected || string.IsNullOrEmpty(threadId))
+        {
+            return;
+        }
+        var thread = _threads.FirstOrDefault(t => t.Id == threadId);
+        var parentId = thread != null && !string.IsNullOrEmpty(thread.ParentThreadId) ? thread.ParentThreadId : threadId;
+        try
+        {
+            var result = await _ipc.CallAsync("subagent.list", new JsonObject { ["parent_thread_id"] = parentId });
+            var items = new List<SubagentItem>();
+            if (result is JsonObject obj && obj["subagents"] is JsonArray array)
+            {
+                foreach (var node in array)
+                {
+                    if (node is not JsonObject sub)
+                    {
+                        continue;
+                    }
+                    items.Add(new SubagentItem
+                    {
+                        ThreadId = GetString(sub, "thread_id"),
+                        ParentThreadId = GetString(sub, "parent_thread_id"),
+                        Title = GetString(sub, "title"),
+                        DriverId = DefaultDriver(GetString(sub, "driver_id")),
+                        IsolationMode = GetString(sub, "isolation_mode"),
+                        Status = GetString(sub, "status"),
+                    });
+                }
+            }
+            _subagents.Clear();
+            foreach (var item in items)
+            {
+                _subagents.Add(item);
+            }
+            UpdateWave3Banners();
+        }
+        catch (Exception ex)
+        {
+            SetError(DescribeError(ex));
+        }
+    }
+
+    private void SubagentOpen_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string childId } && !string.IsNullOrEmpty(childId))
+        {
+            _ = SafeAsync(() => SelectThreadInternalAsync(childId));
+        }
+    }
+
+    private void SubagentCancel_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string childId } || string.IsNullOrEmpty(childId))
+        {
+            return;
+        }
+        var active = _threads.FirstOrDefault(t => t.Id == _activeThreadId);
+        var parentId = active != null && !string.IsNullOrEmpty(active.ParentThreadId) ? active.ParentThreadId : _activeThreadId;
+        _ = SafeAsync(async () =>
+        {
+            await _ipc.CallAsync("subagent.cancel", new JsonObject
+            {
+                ["parent_thread_id"] = parentId,
+                ["subagent_thread_id"] = childId,
+            });
+            await RefreshSubagentsAsync(parentId);
+            await RefreshThreadsAsync();
+        });
+    }
+
+    private void SubagentCollect_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string childId } || string.IsNullOrEmpty(childId))
+        {
+            return;
+        }
+        var active = _threads.FirstOrDefault(t => t.Id == _activeThreadId);
+        var parentId = active != null && !string.IsNullOrEmpty(active.ParentThreadId) ? active.ParentThreadId : _activeThreadId;
+        _ = SafeAsync(async () =>
+        {
+            var result = await _ipc.CallAsync("subagent.collect", new JsonObject
+            {
+                ["parent_thread_id"] = parentId,
+                ["subagent_thread_id"] = childId,
+            });
+            if (result is JsonObject obj)
+            {
+                var output = GetString(obj, "output");
+                if (string.IsNullOrWhiteSpace(output))
+                {
+                    output = Localization.Get("SubagentNoOutput");
+                }
+                var sub = obj["subagent"] as JsonObject;
+                var title = sub != null ? GetString(sub, "title") : childId;
+                ShowWave3Notice(title + ": " + output);
+            }
+        });
+    }
+
+    private void CheckpointDiff_Click(object sender, RoutedEventArgs e)
+    {
+        var turnId = TurnIdFromMessageTag((sender as Button)?.Tag as string);
+        if (string.IsNullOrEmpty(turnId) || string.IsNullOrEmpty(_activeThreadId))
+        {
+            return;
+        }
+        var threadId = _activeThreadId;
+        _ = SafeAsync(async () =>
+        {
+            try
+            {
+                var result = await _ipc.CallAsync("checkpoint.diff", new JsonObject
+                {
+                    ["thread_id"] = threadId,
+                    ["turn_id"] = turnId,
+                });
+                var diff = result is JsonObject obj ? GetString(obj, "diff") : "";
+                var text = new TextBlock
+                {
+                    Text = string.IsNullOrEmpty(diff) ? Localization.Get("CheckpointDiffEmpty") : diff,
+                    FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Cascadia Mono, Consolas"),
+                    FontSize = 12,
+                    TextWrapping = TextWrapping.Wrap,
+                    IsTextSelectionEnabled = true,
+                };
+                var scroller = new ScrollViewer
+                {
+                    Content = text,
+                    MinWidth = 520,
+                    MaxHeight = 420,
+                    VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                };
+                var dialog = new ContentDialog
+                {
+                    Title = Localization.Format("CheckpointDiffSheetTitle", turnId),
+                    Content = scroller,
+                    CloseButtonText = Localization.Get("CommonClose"),
+                    XamlRoot = Content.XamlRoot,
+                };
+                await dialog.ShowAsync();
+            }
+            catch (Exception ex)
+            {
+                SetError(DescribeError(ex));
+            }
+        });
+    }
+
+    private void CheckpointRestore_Click(object sender, RoutedEventArgs e)
+    {
+        var turnId = TurnIdFromMessageTag((sender as Button)?.Tag as string);
+        if (string.IsNullOrEmpty(turnId) || string.IsNullOrEmpty(_activeThreadId))
+        {
+            return;
+        }
+        var threadId = _activeThreadId;
+        _ = SafeAsync(async () =>
+        {
+            try
+            {
+                var confirm = new ContentDialog
+                {
+                    Title = Localization.Get("CheckpointRestoreConfirmTitle"),
+                    Content = Localization.Format("CheckpointRestoreConfirmMessage", turnId),
+                    PrimaryButtonText = Localization.Get("CheckpointRestoreAction"),
+                    CloseButtonText = Localization.Get("CommonCancel"),
+                    DefaultButton = ContentDialogButton.Close,
+                    XamlRoot = Content.XamlRoot,
+                };
+                if (await confirm.ShowAsync() != ContentDialogResult.Primary)
+                {
+                    return;
+                }
+                await _ipc.CallAsync("checkpoint.restore", new JsonObject
+                {
+                    ["thread_id"] = threadId,
+                    ["turn_id"] = turnId,
+                });
+                ShowWave3Notice(Localization.Get("CheckpointRestoredNotice"));
+                await RefreshDiffAsync();
+                await RefreshThreadsAsync();
+            }
+            catch (Exception ex)
+            {
+                SetError(DescribeError(ex));
+            }
+        });
+    }
+
+    private static string TurnIdFromMessageTag(string? tag)
+    {
+        if (string.IsNullOrEmpty(tag) || !tag.StartsWith("stream_", StringComparison.Ordinal))
+        {
+            return "";
+        }
+        return tag.Substring("stream_".Length);
+    }
+
+    private TimelineItem? BuildHandoffTimelineItem(JsonObject data)
+    {
+        var segmentId = GetString(data, "segment_id");
+        if (string.IsNullOrEmpty(segmentId))
+        {
+            segmentId = Guid.NewGuid().ToString("N");
+        }
+        var fromDriver = GetString(data, "from_driver_id");
+        var toDriver = GetString(data, "to_driver_id");
+        var capsule = data["capsule"] as JsonObject;
+        var bytes = (int)GetLong(data, "capsule_bytes");
+        var goal = capsule != null ? GetString(capsule, "original_goal") : "";
+        var worktree = capsule?["worktree"] as JsonObject;
+        var statusList = new List<string>();
+        if (worktree?["git_status"] is JsonArray statusArr)
+        {
+            foreach (var node in statusArr)
+            {
+                if (node is JsonValue value && value.TryGetValue<string>(out var line) && !string.IsNullOrEmpty(line))
+                {
+                    statusList.Add(line);
+                }
+            }
+        }
+        var diffStat = worktree != null ? GetString(worktree, "git_diff_stat") : "";
+        var decisions = new List<string>();
+        if (capsule?["recent_decisions"] is JsonArray decArr)
+        {
+            foreach (var node in decArr)
+            {
+                if (node is JsonValue value && value.TryGetValue<string>(out var line) && !string.IsNullOrEmpty(line))
+                {
+                    decisions.Add(line);
+                }
+            }
+        }
+        var comments = new List<string>();
+        if (capsule?["unresolved_comments"] is JsonArray cmtArr)
+        {
+            foreach (var node in cmtArr)
+            {
+                if (node is not JsonObject cmt)
+                {
+                    continue;
+                }
+                comments.Add(GetString(cmt, "file_path") + ":" + GetLong(cmt, "line_number") + " [" + GetString(cmt, "author") + "] " + GetString(cmt, "body"));
+            }
+        }
+        var breakpoint = GetString(data, "breakpoint");
+        if (string.IsNullOrEmpty(breakpoint) && capsule != null)
+        {
+            breakpoint = GetString(capsule, "breakpoint_request");
+        }
+        var lines = new List<string>
+        {
+            Localization.Format("HandoffCardHeader", DriverLabels.LabelFor(fromDriver), DriverLabels.LabelFor(toDriver), bytes),
+        };
+        if (!string.IsNullOrEmpty(breakpoint))
+        {
+            lines.Add(Localization.Format("HandoffBreakpointLine", breakpoint));
+        }
+        if (!string.IsNullOrEmpty(goal))
+        {
+            lines.Add(Localization.Format("HandoffGoalLine", goal));
+        }
+        if (decisions.Count > 0)
+        {
+            lines.Add(Localization.Format("HandoffDecisionsLine", string.Join("; ", decisions)));
+        }
+        lines.Add(Localization.Format("HandoffGitStatusLine", statusList.Count > 0 ? string.Join("; ", statusList) : Localization.Get("HandoffCleanStatus")));
+        if (!string.IsNullOrEmpty(diffStat))
+        {
+            lines.Add(Localization.Format("HandoffDiffStatLine", diffStat));
+        }
+        lines.Add(Localization.Format("HandoffCommentsLine", comments.Count > 0 ? string.Join("; ", comments) : Localization.Get("HandoffNoComments")));
+        return new TimelineItem
+        {
+            Id = "handoff_" + segmentId,
+            Kind = "handoff",
+            HandoffHeader = lines[0],
+            HandoffSummary = string.Join("\n", lines.Skip(1)),
+        };
+    }
+
+    private void ApplyHandoffPayload(JsonObject data, string threadId, List<TimelineItem>? replayList)
+    {
+        if (string.IsNullOrEmpty(threadId))
+        {
+            return;
+        }
+        var item = BuildHandoffTimelineItem(data);
+        if (item == null)
+        {
+            return;
+        }
+        if (replayList != null)
+        {
+            UpsertInList(replayList, item);
+        }
+        else
+        {
+            UpsertTimelineItem(threadId, item);
+        }
     }
 
     private void ModelComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)

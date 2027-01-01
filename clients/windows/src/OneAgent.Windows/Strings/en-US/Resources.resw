@@ -1077,4 +1077,118 @@
   <data name="ChatCompactedAutomatic" xml:space="preserve">
     <value>auto</value>
   </data>
+  <data name="QuotaBannerTitle.Text" xml:space="preserve">
+    <value>Driver quota or rate limit reached</value>
+  </data>
+  <data name="QuotaRelayAction" xml:space="preserve">
+    <value>Relay to {0}</value>
+  </data>
+  <data name="HandoffConfirmTitle" xml:space="preserve">
+    <value>Switch driver and hand off?</value>
+  </data>
+  <data name="HandoffConfirmMessage" xml:space="preserve">
+    <value>Switching to {0} ends the current driver session and hands off a context capsule (max 10 KiB) with the goal, recent decisions, worktree status, and unresolved comments.</value>
+  </data>
+  <data name="HandoffConfirmAction" xml:space="preserve">
+    <value>Hand Off &amp; Switch</value>
+  </data>
+  <data name="CommonCancel" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="CommonClose" xml:space="preserve">
+    <value>Close</value>
+  </data>
+  <data name="HandoffDoneNotice" xml:space="preserve">
+    <value>Handed off from {0} to {1}. The next turn starts with the handoff capsule.</value>
+  </data>
+  <data name="HandoffCardHeader" xml:space="preserve">
+    <value>Handoff {0} → {1} · {2} B capsule</value>
+  </data>
+  <data name="HandoffBreakpointLine" xml:space="preserve">
+    <value>Breakpoint: {0}</value>
+  </data>
+  <data name="HandoffGoalLine" xml:space="preserve">
+    <value>Original goal: {0}</value>
+  </data>
+  <data name="HandoffDecisionsLine" xml:space="preserve">
+    <value>Recent decisions: {0}</value>
+  </data>
+  <data name="HandoffGitStatusLine" xml:space="preserve">
+    <value>Worktree: {0}</value>
+  </data>
+  <data name="HandoffCleanStatus" xml:space="preserve">
+    <value>clean</value>
+  </data>
+  <data name="HandoffDiffStatLine" xml:space="preserve">
+    <value>Diff stat: {0}</value>
+  </data>
+  <data name="HandoffCommentsLine" xml:space="preserve">
+    <value>Unresolved comments: {0}</value>
+  </data>
+  <data name="HandoffNoComments" xml:space="preserve">
+    <value>none</value>
+  </data>
+  <data name="SubagentPanelTitle" xml:space="preserve">
+    <value>Parallel subagents · {0}</value>
+  </data>
+  <data name="SubagentCancelButton.Content" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="SubagentCollectButton.Content" xml:space="preserve">
+    <value>Collect</value>
+  </data>
+  <data name="SubagentOpenButton.Content" xml:space="preserve">
+    <value>Open</value>
+  </data>
+  <data name="SubagentNoOutput" xml:space="preserve">
+    <value>(no output yet)</value>
+  </data>
+  <data name="SubagentIsolationWorktree" xml:space="preserve">
+    <value>worktree</value>
+  </data>
+  <data name="SubagentIsolationReadonly" xml:space="preserve">
+    <value>read-only</value>
+  </data>
+  <data name="SubagentStatusRunning" xml:space="preserve">
+    <value>Running</value>
+  </data>
+  <data name="SubagentStatusApprovalPending" xml:space="preserve">
+    <value>Awaiting approval</value>
+  </data>
+  <data name="SubagentStatusCompleted" xml:space="preserve">
+    <value>Completed</value>
+  </data>
+  <data name="SubagentStatusFailed" xml:space="preserve">
+    <value>Failed</value>
+  </data>
+  <data name="SubagentStatusInterrupted" xml:space="preserve">
+    <value>Interrupted</value>
+  </data>
+  <data name="SubagentStatusIdle" xml:space="preserve">
+    <value>Idle</value>
+  </data>
+  <data name="CheckpointDiffButton.Content" xml:space="preserve">
+    <value>View snapshot diff</value>
+  </data>
+  <data name="CheckpointRestoreButton.Content" xml:space="preserve">
+    <value>Restore to this turn</value>
+  </data>
+  <data name="CheckpointRestoreConfirmTitle" xml:space="preserve">
+    <value>Restore worktree to this checkpoint?</value>
+  </data>
+  <data name="CheckpointRestoreConfirmMessage" xml:space="preserve">
+    <value>Restore the worktree to snapshot for turn {0}? A safety snapshot is created first so the restore can be reversed.</value>
+  </data>
+  <data name="CheckpointRestoreAction" xml:space="preserve">
+    <value>Restore</value>
+  </data>
+  <data name="CheckpointRestoredNotice" xml:space="preserve">
+    <value>Worktree restored to the selected turn checkpoint (a safety snapshot was saved first).</value>
+  </data>
+  <data name="CheckpointDiffEmpty" xml:space="preserve">
+    <value>(no differences)</value>
+  </data>
+  <data name="CheckpointDiffSheetTitle" xml:space="preserve">
+    <value>Snapshot diff · {0}</value>
+  </data>
 </root>

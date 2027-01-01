@@ -1,8 +1,21 @@
-# OneAgent — 跨平台原生 Agent 编排与工作台架构设计（v3.1 · 纯原生架构）
+# OneAgent — 跨平台原生 Agent 编排与工作台架构设计（v3.2 · 纯原生架构）
 
 *   **Author:** realweng
-*   **Status:** Active (v3.1 — Pure-Native Architecture Revision)
-*   **Date:** 2026-12-31
+*   **Status:** Active (v3.2 — Core Experience & Stability Governance Revision)
+*   **Date:** 2027-01-02
+
+> **v3.2 架构修订说明（v3.1 → v3.2，核心体验与稳定性治理）**
+>
+> 1. **单实例锁与单实例激活**：守护进程通过 `internal/platform.AcquireInstanceLock` 对 `run/oneagentd.lock` 获取非阻塞排他锁（Unix `flock` / Windows `LockFileEx`，记录 PID），第二实例直接以明确错误退出且**绝不删除现有 `oneagentd.sock` 或覆写 `ipc_boot_token`**；macOS 客户端对 `run/oneagent-gui.lock` 加锁并通过 `NSRunningApplication` + `DistributedNotificationCenter` 激活既有实例；`--screenshot`/隔离 `--data-dir` 不触发 GUI 单实例拦截。
+> 2. **动态能力与配置热切换**：新增 `driver.capabilities` RPC 与 `thread.update_config` RPC，三端统一渲染模型 / 推理强度 / 权限模式下拉与 `/model`、`/compact` slash 补全；新增 `context.usage` 与 `context.compacted` 事件；上下文压缩支持原生 CLI `/compact` 与 Go 核心结构化摘要两种路径（`thread.compact`），摘要保存在 `threads.context_summary` 并在新会话段注入。
+> 3. **逐轮 Token / TPS 指标**：SQLite schema v4 为 `turns` 增加 `input_tokens`、`output_tokens`、`cache_read_tokens`、`ttft_ms`、`gen_tps` 等字段；`context.usage` 与 Turn 完成事件透传指标，三端展示 `tok/s`、TTFT、输出 token、缓存命中率与端到端 TPS。
+> 4. **跨 CLI 交接胶囊（Handoff Capsule）**：新增 `thread.handoff` RPC、`driver.handoff` 事件与 `thread_driver_segments` 表；胶囊以 **10 KiB 为硬上限**，包含原始目标、近期决策、工作区/分支/Git 状态与 diff stat、未解决评论及断点请求；切换驱动时清空 `driver_session_id` 并在下一轮自动注入胶囊渲染文本。适配器将配额/限流错误归一化为 `ERR_DRIVER_QUOTA_EXHAUSTED` / `ERR_DRIVER_RATE_LIMITED` 并附带 `suggested_handoff_drivers`，三端展示一键转交横幅。
+> 5. **并行子代理树**：`threads` 增加 `parent_thread_id` / `role` / `isolation_mode`（`readonly` 共享工作区只读 或 `worktree` 独立 Git Worktree）；新增 `subagent.spawn`、`subagent.list`、`subagent.cancel`、`subagent.collect` RPC 与 `subagent.spawned` 事件；三端提供可折叠子代理树、并行进度卡片（取消 / 收集 / 打开）。
+> 6. **轮次级 Git Checkpoint**：新增 `turn_checkpoints` 表与 `checkpoint.list`、`checkpoint.diff`、`checkpoint.restore` RPC；每轮开始前基于临时 Git index 创建快照提交并写入 `refs/oneagent/checkpoints/...`；恢复前要求无活跃 Turn（`ERR_TURN_RUNNING`），自动创建 `pre_restore_<ms>` 安全引用，再恢复工作树并发出 `checkpoint.updated`。三端支持逐轮“查看快照差异 / 恢复到此轮”及确认弹窗。
+> 7. **MCP 工具面与跨层脱敏**：`mcp.call` 暴露 `tools/list`、`oneagent.subagent_spawn/list/collect/cancel`、`oneagent.handoff`、`oneagent.checkpoint_list/diff/restore`，写操作强制 scope 校验（`ERR_MCP_SCOPE_DENIED`）；所有新增 RPC、子进程调用与事件均接入 `internal/diag` span 并透传 `trace_id`、`dur_ms`、`err_code`，严禁记录 token / 密钥 / 敏感环境变量原值。
+> 8. **数据库升级至 schema v5**：新增上述表/列与索引；`daemon.status.capabilities` 增列 `thread.handoff`、`subagent.*`、`checkpoint.*`、`driver.quota_errors` 等能力标识。三端（macOS SwiftUI+AppKit、Windows WinUI 3、Linux Qt 6）同步实现并保持 `zh-CN` / `en-US` 双语资源完整；详细契约见下文 §10。
+>
+> 下文 `v3.1` 修订说明与历史 WebView 章节保留作为演进记录，当前实现以 v3.2 纯原生架构为准。
 
 > **v3.1 架构修订说明（v3.0 → v3.1，覆盖下文历史 WebView 章节）**
 >
@@ -244,7 +257,7 @@ OneAgent 是一个本地优先（Local-First）的跨平台桌面 Agent 编排�
 ### 6. 混合持久化（小 SQLite `control.db` + 按 Thread 追加 NDJSON）
 
 *   **冷热分离的持久化架构**：
-    *   **`control.db`（`modernc.org/sqlite`，WAL 模式）**：仅存放控制面元数据与状态（9 张表，详见实施计划 DDL），不包含流式增量事件体，从而保障控制面写入 P95 < 5 ms 且热备耗时毫秒级。
+    *   **`control.db`（`modernc.org/sqlite`，WAL 模式）**：仅存放控制面元数据与状态（基础 9 张表 + v4/v5 迁移列与表，`PRAGMA user_version = 5`；详见实施计划 DDL 与 §10），不包含流式增量事件体，从而保障控制面写入 P95 < 5 ms 且热备耗时毫秒级。
     *   连接与 PRAGMA 配置：写连接池 `SetMaxOpenConns(1)`（单写者串行协程，显式 `BEGIN IMMEDIATE`）、读连接池 `SetMaxOpenConns(2)`；统一设置 `PRAGMA journal_mode = WAL`、`PRAGMA synchronous = NORMAL`、`PRAGMA busy_timeout = 5000`、`PRAGMA cache_size = -1000`（每连接 1 MiB 页缓存上限，控制 RSS）、`PRAGMA wal_autocheckpoint = 1000`、`PRAGMA foreign_keys = ON`。
     *   Schema 升级（`PRAGMA user_version`）前先校验磁盘余量 ≥ `2 × db_size`，再执行 `VACUUM INTO 'control.db.bak.<ver>'` 在线热备。
     *   **`events/<thread_id>.ndjson`（按会话隔离的只追加日志）**：流式 `EventItem` 增量经内存合并后按 250 ms 或 Turn 结束边界顺序追加至对应 Thread 的 NDJSON 文件（行格式：`{"seq":1,"turn_id":"...","kind":"...","ts_ms":...,"payload":{...}}`），单条载荷上限 256 KiB；归档清理直接按文件删除，不触发 SQLite 膨胀。
@@ -297,6 +310,50 @@ OneAgent 是一个本地优先（Local-First）的跨平台桌面 Agent 编排�
 | `showContextNotice` | 按 [SettingsView.swift](../../app/Sources/OneAgent/SettingsView.swift) 实际绑定语义（“会话结束时通知”）迁移为 `settings.notify_on_turn_complete` |
 | `showDetailedLogs`, `showHooks`, `menuBarEnabled`, `autoTitle` | 1:1 迁移至 `settings` 表并在 V1 生效（`autoTitle` 控制首条消息自动截取前 32 字作标题） |
 | `keepAwake`, `recommendNextPrompt`, `searchEngine` | 存入 `settings.legacy_*` 保留键，V1 暂不激活，供 Phase 2 复用 |
+
+### 10. v3.2 核心体验与稳定性契约（Cross-driver Handoff / Subagent / Checkpoint）
+
+#### 10.1 单实例与运行目录安全契约
+
+*   守护进程启动最早阶段调用 `platform.AcquireInstanceLock(paths.LockPath)`，锁文件固定为 `<data_dir>/run/oneagentd.lock`；获取失败时不触碰既有 `oneagentd.sock`、`ipc_boot_token` 或 `control.db`，向 stderr 输出结构化原因后退出。
+*   macOS GUI 在 `run/oneagent-gui.lock` 上持锁，第二实例通过 `SingleInstanceGuard.activationNotificationName` 通知已运行实例前置窗口；`--screenshot` 与显式隔离 `--data-dir` 保留独立并行运行能力以保证自动化测试与 perf_gate 不被拦截。
+*   锁文件仅用于互斥判定，不承载 token/密钥；日志只记录 `lock_path` 与 PID。
+
+#### 10.2 动态能力、模型 / 强度 / 权限模式与上下文压缩
+
+*   `driver.capabilities`（请求 `{driver_id, workspace_path?}`）：返回 `driver_id`、`models[{id,label,context_window,supports_effort,default_effort}]`、`effort_levels[]`、`permission_modes[{id,label,description}]`、`slash_commands[{name,description,args_hint,source}]`、`context_window`、`compaction_threshold` 及驱动能力归属字段。
+*   `thread.update_config`（请求 `{thread_id, model, reasoning_effort, permission_mode}`）：按驱动能力归一化并持久化至 `threads.model/effort/permission_mode`，下一轮 `turn.start` 自动携带当前配置；三端 `ComboBox`/下拉修改后即时生效。
+*   `context.usage` 事件：`{thread_id, turn_id?, context_used_tokens, context_window, context_percent, compaction_threshold, approx, compacted?, needs_compaction?, input_tokens?, output_tokens?, cache_read_input_tokens?, cache_creation_input_tokens?, cache_hit_percent?, ttft_ms?, gen_tps?, e2e_tps?, total_duration_ms?}`；`approx=true` 为流式估算值，仅用于实时展示，不落最终指标。
+*   `thread.compact`（请求 `{thread_id, focus_note?, automatic?}`）：优先调用驱动原生 `/compact`（`method="native"`），不可用时由 Go 核心生成结构化摘要（`method="core_summary"`）；返回 `{thread_id, method, summary, focus_note, previous_session_id, tokens_before, tokens_after, context_percent, compacted_at_ms}`，并将摘要持久化至 `threads.context_summary`。压缩后下一轮在新会话首条提示中注入 `[End of compacted summary]` 区块；事件 `context.compacted` 驱动三端渲染压缩分隔卡（含摘要展开/收起）。
+*   **TPS 指标口径**：`gen_tps = output_tokens / 生成阶段耗时`，`e2e_tps = output_tokens / 端到端耗时`，`ttft_ms` 为首 token 延迟；`turns` 表记录 `input_tokens/output_tokens/cache_read_tokens/ttft_ms/gen_tps`，三端在助手消息底部显示 `tok/s · TTFT · output` 及悬停详情。
+
+#### 10.3 跨驱动交接（`thread.handoff` 与 10 KiB 胶囊）
+
+*   RPC `thread.handoff`（请求 `{thread_id, to_driver_id, breakpoint?}`）返回 `{thread_id, from_driver_id, to_driver_id, segment_id, capsule, capsule_json, capsule_bytes, prompt, created_at_ms}`。要求 thread 未归档、无活跃 Turn、目标驱动可用且与当前驱动不同。
+*   **`HandoffCapsule`**（`version=1`）字段：`thread_id`、`from_driver_id`、`to_driver_id`、`original_goal`（首条用户消息截断）、`recent_decisions[]`（最近助手输出摘要）、`worktree{path, branch, base_commit, git_status[], git_diff_stat}`、`unresolved_comments[{file_path, line_number, author, body}]`（最多 20 条 open 评论）、`breakpoint_request`、`generated_at_ms`。序列化后严格裁剪至 **≤ 10 KiB（10240 字节）**；超限时按评论/决策/文本优先级截断并保留 breakpoint 与目标。
+*   持久化与生效：写入 `thread_driver_segments` 并追加 `driver.handoff` NDJSON 事件；更新 `threads.driver_id = to_driver_id` 且清空 `driver_session_id`；下一轮 `turn.start` 检测到最新交接段后自动在新驱动提示词前置 `A cross-driver handoff capsule was prepared for you...` + 胶囊渲染文本；三端时间线插入可展开交接卡（展示字节数、目标、决策、工作树状态、diff stat、未解决评论、断点）。
+*   **配额/限流归一化**：`internal/drivererr` 识别配额耗尽与速率限制文本；适配器以 ACP 错误 `data{error_code, suggested_handoff_drivers}` 返回，Turn 以 `state=failed_limit_exceeded` 结束且不产生通用错误横幅。三端显示琥珀色转交横幅，提供 `Relay to <driver>` 一键触发 `thread.handoff`（`breakpoint` 取最近一条用户提示），以及驱动切换二次确认弹窗。
+
+#### 10.4 并行子代理（`subagent.*` 与线程树）
+
+*   线程模型扩展：`threads.parent_thread_id`、`role`（`primary` | `subagent`）、`isolation_mode`（`readonly` | `worktree`）。
+*   `subagent.spawn`（请求 `{parent_thread_id, prompt, driver_id?, isolation_mode?, title?}`）：创建子线程并立即启动首轮，返回 `{subagent, thread_id, turn_id, trace_id}`。`readonly` 模式在提示词前置只读约束；`worktree` 模式为子线程创建独立 Git Worktree（线程记录 `worktree_path/worktree_branch`），默认隔离模式为 `readonly`。
+*   `subagent.list`（`{parent_thread_id}`）返回 `{parent_thread_id, subagents[{thread_id, parent_thread_id, title, driver_id, isolation_mode, status, last_turn_state, active_turn_id, worktree_path, worktree_branch, last_assistant_text, created_at_ms, updated_at_ms}]}`；`subagent.cancel` 取消活跃 Turn；`subagent.collect` 返回 `{subagent, thread_id, output, turn_id}`（最新助手输出）。
+*   事件：父线程收到 `subagent.spawned`（payload `{parent_thread_id, subagent, thread_id, turn_id, trace_id, prompt}`）及持久化事件；父子 `thread.updated` 驱动线程列表刷新。三端侧边栏将子代理嵌套显示在父线程下（可折叠），主视图提供并行子代理卡片（状态点、驱动、隔离模式、取消/收集/打开）。
+
+#### 10.5 轮次级 Git Checkpoint（`checkpoint.*`）
+
+*   每轮 `StartTurn` 入口调用 `CreateTurnCheckpoint`：在 Git 工作区使用临时 `GIT_INDEX_FILE` 执行 `git add -A` + `git write-tree` + `git commit-tree` 生成快照提交，更新引用 `refs/oneagent/checkpoints/<thread_id>/<turn_id>`（并写入 `turn_checkpoints`：`id, thread_id, turn_id, ref, commit_sha, tree_sha, parent_sha, label, diff_stat, created_at_ms, restored_at_ms`）。非 Git 工作区不阻断 Turn，仅不创建快照（`checkpoint.list` 为空；restore 返回 `ERR_CHECKPOINT_UNAVAILABLE`）。
+*   `checkpoint.list`（`{thread_id}`）→ `{thread_id, checkpoints[]}`；`checkpoint.diff`（`{thread_id, checkpoint_id?, turn_id?}`）→ `{thread_id, checkpoint_id, turn_id, diff}`（快照提交与当前工作树统一 diff）；`checkpoint.restore`（`{thread_id, checkpoint_id?, turn_id?}`）→ `{thread_id, checkpoint, restored: true}`。
+*   恢复保护：存在活跃 Turn 时返回 `ERR_TURN_RUNNING`；恢复前为当前状态创建安全引用 `refs/oneagent/checkpoints/<thread_id>/pre_restore_<ms>`；恢复工作树与暂存区（clean 移除快照后新增文件），写回 `restored_at_ms` 并通过 `checkpoint.updated`（`action=restored, checkpoint, safety_ref`）通知三端；普通创建也发出 `checkpoint.updated`。
+*   三端助手消息底部在存在对应 checkpoint 时显示“查看快照差异 / 恢复到此轮”，分别打开差异弹窗与带安全快照说明的确认弹窗；恢复后展示提示横幅并刷新 Diff。
+
+#### 10.6 MCP 工具面与安全边界
+
+*   `mcp.call` 在既有工具基础上支持 `tools/list`（返回 `orchestrator.MCPToolDefinitions()`）与：`oneagent.subagent_spawn`（write）、`oneagent.subagent_list`（read）、`oneagent.subagent_collect`（read）、`oneagent.subagent_cancel`（write）、`oneagent.handoff`（write）、`oneagent.checkpoint_list`（read）、`oneagent.checkpoint_diff`（read）、`oneagent.checkpoint_restore`（write）。
+*   每次调用强制校验 lease 有效性与 scope：写工具要求租约具备写权限，否则返回 `ERR_MCP_SCOPE_DENIED`；响应保留基础 `{ok, thread_id, scope, method}` 字段以兼容既有调用方。所有路径归一化、租约与审计事件沿用既有 `internal/diag` / NDJSON 记录，且不输出 token 原值。
+*   新增稳定错误码：`ERR_DRIVER_QUOTA_EXHAUSTED`、`ERR_DRIVER_RATE_LIMITED`、`ERR_CHECKPOINT_NOT_FOUND`、`ERR_CHECKPOINT_UNAVAILABLE`、`ERR_SUBAGENT_NOT_FOUND`、`ERR_SUBAGENT_NOT_ALLOWED`、`ERR_MCP_SCOPE_DENIED`；与 `ERR_TURN_RUNNING`、`ERR_THREAD_NOT_FOUND` 一并通过 RPC `error_code` 返回。
+*   客户端实现一致性：macOS（SwiftUI+AppKit）、Windows（WinUI 3）与 Linux（Qt 6）均实现上述三组 UI 与双语文案；所有新增 Go 二进制继续使用 `CGO_ENABLED=0`、单文件 `< 18 MB`，客户端零 WebView、零本地 TCP 监听端口。
 
 ## 全链路 Debug 性能追踪与跨平台日志规范（Observability & Tracing Contract）
 
