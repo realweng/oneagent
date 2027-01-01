@@ -523,6 +523,7 @@ public sealed class TimelineItem
 
     public string ThoughtHeader =>
         Localization.Get("ThinkingPrefix") + "\n" + Thought;
+    public string StreamingLabel => Localization.Get("GeneratingLabel.Text");
 
     public string DisplayTitle =>
         string.IsNullOrWhiteSpace(ToolTitle) ? Localization.Get("ToolFallback") : ToolTitle;

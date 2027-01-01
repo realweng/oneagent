@@ -478,7 +478,7 @@
                                                         <TextBlock Text="{Binding AssistantText}" Foreground="{ThemeResource TextPrimaryBrush}" FontSize="13" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
                                                         <StackPanel Orientation="Horizontal" Spacing="6" Visibility="{Binding StreamingVisibility}">
                                                             <Rectangle Width="6" Height="14" Fill="{ThemeResource AccentBrush}" VerticalAlignment="Center" />
-                                                            <TextBlock x:Name="LocGeneratingLabel" x:Uid="GeneratingLabel" FontSize="12" Foreground="{ThemeResource TextMutedBrush}" VerticalAlignment="Center" />
+                                                            <TextBlock Text="{Binding StreamingLabel}" FontSize="12" Foreground="{ThemeResource TextMutedBrush}" VerticalAlignment="Center" />
                                                         </StackPanel>
                                                     </StackPanel>
                                                 </Border>
@@ -1155,7 +1155,7 @@
                         </StackPanel>
                     </StackPanel>
                     <StackPanel Spacing="6">
-                        <CheckBox x:Name="NewThreadWorktreeCheckBox" Toggled="NewThreadWorktreeCheckBox_Toggled">
+                        <CheckBox x:Name="NewThreadWorktreeCheckBox" Checked="NewThreadWorktreeCheckBox_Toggled" Unchecked="NewThreadWorktreeCheckBox_Toggled">
                             <TextBlock x:Name="LocNewThreadWorktreeLabel" x:Uid="NewThreadWorktreeLabel" Foreground="{ThemeResource TextPrimaryBrush}" FontSize="12" />
                         </CheckBox>
                         <TextBlock x:Name="LocNewThreadWorktreeHint" x:Uid="NewThreadWorktreeHint" Foreground="{ThemeResource TextMutedBrush}" FontSize="11" TextWrapping="Wrap" />

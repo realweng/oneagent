@@ -77,6 +77,7 @@ public sealed partial class MainWindow : Window
     private bool _worktreeNoRepo;
     private WorktreeItem? _worktreeRemoveTarget;
     private string _newThreadDriver = "claude";
+    private string _resolvingApprovalId = "";
     private string _leaseScope = "read";
     private int _daemonPid;
     private string _daemonVersion = "";
@@ -205,7 +206,6 @@ public sealed partial class MainWindow : Window
         LocalizeText(ParallelThreadsHeaderText, "ParallelThreadsHeader.Text");
         LocalizeText(NoThreadsText, "NoThreadsText.Text");
         LocalizeText(SidebarSettingsText, "SidebarSettings.Text");
-        LocalizeText(LocGeneratingLabel, "GeneratingLabel.Text");
         LocalizeText(EmptyStateTitleText, "EmptyStateTitle.Text");
         LocalizeText(EmptyStateHintText, "EmptyStateHint.Text");
         LocalizeButton(EmptyNewThreadButton, "EmptyNewThreadButton.Content");
@@ -842,7 +842,7 @@ public sealed partial class MainWindow : Window
             await TryRefreshStepAsync(RefreshDiffAsync);
         }
         await TryRefreshStepAsync(RefreshDriversAsync);
-        await TryRefreshStepAsync(RefreshWorktreesAsync);
+        await TryRefreshStepAsync(() => RefreshWorktreesAsync());
     }
 
     private async Task TryRefreshStepAsync(Func<Task> step)
@@ -2146,7 +2146,7 @@ public sealed partial class MainWindow : Window
             }
             else if (page == "worktrees")
             {
-                _ = SafeAsync(RefreshWorktreesAsync);
+                _ = SafeAsync(() => RefreshWorktreesAsync());
             }
             else if (page == "settings")
             {
@@ -2914,6 +2914,10 @@ public sealed partial class MainWindow : Window
         Localization.SetLanguage(normalized);
         RefreshCollectionBindings();
         RefreshDynamicTexts();
+        if (!string.IsNullOrEmpty(_activeThreadId))
+        {
+            SyncActiveTimelineFromStore(_activeThreadId);
+        }
     }
 
     private void SettingsLightCard_Click(object sender, RoutedEventArgs e) => ApplyThemeMode("light");
