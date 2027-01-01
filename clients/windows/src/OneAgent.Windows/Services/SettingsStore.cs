@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace OneAgent.Windows.Services;
 
@@ -8,6 +9,7 @@ public sealed class SettingsStore
     public string Language { get; set; } = "en-US";
     public bool DebugEnabled { get; set; }
 
+    [JsonIgnore]
     public bool EffectiveDebugEnabled =>
         DebugEnabled || string.Equals(Environment.GetEnvironmentVariable("ONEAGENT_DEBUG"), "1", StringComparison.Ordinal);
 

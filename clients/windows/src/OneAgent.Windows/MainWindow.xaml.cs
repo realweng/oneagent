@@ -35,6 +35,7 @@ public sealed partial class MainWindow : Window
     private string _activeThreadId = "";
     private string _activeWorkspaceId = "";
     private string _activeWorkspacePath = "";
+    private string _statusKey = "StatusConnecting";
     private string _diffSummary = "";
     private string _skillState = "";
     private string _skillDetail = "";
@@ -71,6 +72,7 @@ public sealed partial class MainWindow : Window
             }
         };
         Closed += MainWindow_Closed;
+        Title = "OneAgent — Workbench";
         try
         {
             ExtendsContentIntoTitleBar = true;
@@ -146,7 +148,9 @@ public sealed partial class MainWindow : Window
         {
             ConversationHeaderText.Text = Localization.Get("ConversationHeaderDefault");
         }
-        SidebarStatusText.Text = ConnectionStatusText.Text;
+        var statusText = Localization.Get(_statusKey);
+        ConnectionStatusText.Text = statusText;
+        SidebarStatusText.Text = statusText;
         NoWorkspacesText.Visibility = _workspaces.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         NoThreadsText.Visibility = _threads.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         EmptyTimelineText.Visibility = _timeline.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -167,6 +171,7 @@ public sealed partial class MainWindow : Window
 
     private void SetStatusKey(string key)
     {
+        _statusKey = key;
         var text = Localization.Get(key);
         ConnectionStatusText.Text = text;
         SidebarStatusText.Text = text;
@@ -1326,13 +1331,22 @@ public sealed partial class MainWindow : Window
     {
         await SafeAsync(async () =>
         {
-            var dialog = new SettingsDialog { XamlRoot = RootGrid.XamlRoot };
+            var dialog = new SettingsDialog { XamlRoot = RootGrid.XamlRoot, RequestedTheme = RootGrid.RequestedTheme };
+            if (dialog.Content is FrameworkElement dialogContent)
+            {
+                dialogContent.RequestedTheme = RootGrid.RequestedTheme;
+            }
             dialog.Configure(_settings);
             dialog.ThemeSelected += mode =>
             {
                 _settings.ThemeMode = mode;
                 _settings.Save(_launcher.Paths.DataDir);
                 ApplyTheme(mode);
+                dialog.RequestedTheme = RootGrid.RequestedTheme;
+                if (dialog.Content is FrameworkElement content)
+                {
+                    content.RequestedTheme = RootGrid.RequestedTheme;
+                }
             };
             dialog.LanguageSelected += language =>
             {
