@@ -31,10 +31,13 @@ type Adapter struct {
 	In        io.Reader
 	Out       io.Writer
 
-	outMu   sync.Mutex
-	stateMu sync.Mutex
-	cwd     string
-	session string
+	outMu           sync.Mutex
+	stateMu         sync.Mutex
+	cwd             string
+	session         string
+	model           string
+	reasoningEffort string
+	permissionMode  string
 
 	procMu     sync.Mutex
 	active     *codexSession
@@ -223,6 +226,32 @@ func (a *Adapter) Run(ctx context.Context) error {
 					})
 				}
 			}()
+		case "session/set_config_option":
+			end := diag.StartSpan(ctx, "adapter.codex", "session/set_config_option")
+			var p struct {
+				ConfigID string `json:"configId"`
+				Value    string `json:"value"`
+			}
+			_ = json.Unmarshal(req.Params, &p)
+			applied := true
+			a.stateMu.Lock()
+			switch strings.ToLower(strings.TrimSpace(p.ConfigID)) {
+			case "model", "model_id":
+				a.model = strings.TrimSpace(p.Value)
+			case "reasoning_effort", "effort":
+				a.reasoningEffort = strings.TrimSpace(p.Value)
+			case "permission_mode", "mode", "approval_policy":
+				a.permissionMode = strings.TrimSpace(p.Value)
+			default:
+				applied = false
+			}
+			a.stateMu.Unlock()
+			n, _ := a.writeACPBytes(map[string]any{
+				"jsonrpc": "2.0",
+				"id":      req.ID,
+				"result":  map[string]any{"ok": applied},
+			})
+			end(slog.Int("bytes_in", len(line)), slog.Int("bytes_out", n))
 		case "session/cancel":
 			a.cancelActive()
 		}
@@ -254,7 +283,11 @@ func (a *Adapter) runTurn(parentCtx context.Context, acpReqID json.RawMessage, p
 	a.stateMu.Lock()
 	sessionID := a.session
 	cwd := a.cwd
+	cfgModel := a.model
+	cfgEffort := a.reasoningEffort
+	cfgMode := a.permissionMode
 	a.stateMu.Unlock()
+	approvalPolicy, sandboxMode := codexPolicyForMode(cfgMode)
 
 	stderrBuf := tailbuf.New(8 * 1024)
 	cmd := exec.Command(a.resolveCodexPath(), BuildArgs()...)
@@ -347,7 +380,10 @@ func (a *Adapter) runTurn(parentCtx context.Context, acpReqID json.RawMessage, p
 		res, rerr := sess.call(resumeCtx, "resumeConversation", map[string]any{
 			"conversationId": sessionID,
 			"cwd":            cwd,
-			"approvalPolicy": "on-request",
+			"approvalPolicy": approvalPolicy,
+			"sandbox":        sandboxMode,
+			"model":          cfgModel,
+			"effort":         cfgEffort,
 		})
 		resumeCancel()
 		if rerr == nil {
@@ -361,7 +397,10 @@ func (a *Adapter) runTurn(parentCtx context.Context, acpReqID json.RawMessage, p
 		newCtx, newCancel := context.WithTimeout(turnCtx, 15*time.Second)
 		res, nerr := sess.call(newCtx, "newConversation", map[string]any{
 			"cwd":            cwd,
-			"approvalPolicy": "on-request",
+			"approvalPolicy": approvalPolicy,
+			"sandbox":        sandboxMode,
+			"model":          cfgModel,
+			"effort":         cfgEffort,
 		})
 		newCancel()
 		if nerr != nil {
@@ -394,7 +433,10 @@ func (a *Adapter) runTurn(parentCtx context.Context, acpReqID json.RawMessage, p
 			"conversationId": convID,
 			"items":          []map[string]any{{"type": "text", "text": promptText}},
 			"cwd":            cwd,
-			"approvalPolicy": "on-request",
+			"approvalPolicy": approvalPolicy,
+			"sandbox":        sandboxMode,
+			"model":          cfgModel,
+			"effort":         cfgEffort,
 			"summary":        "auto",
 		})
 		if serr != nil && turnCtx.Err() == nil && !sess.isDone() {
@@ -432,6 +474,9 @@ func (a *Adapter) runTurn(parentCtx context.Context, acpReqID json.RawMessage, p
 	}
 	if outcome.result != nil {
 		result["result"] = outcome.result
+	}
+	if usage := sess.getUsage(); usage != nil {
+		result["usage"] = usage
 	}
 	n, _ := a.writeACPBytes(map[string]any{
 		"jsonrpc": "2.0",
@@ -488,6 +533,8 @@ type codexSession struct {
 
 	convMu          sync.Mutex
 	conversationID  string
+	usageMu         sync.Mutex
+	usage           map[string]any
 	sawTextDelta    atomic.Bool
 	sawThoughtDelta atomic.Bool
 	cancelled       atomic.Bool
@@ -532,6 +579,35 @@ func (s *codexSession) finish(o turnOutcome) {
 		s.outcomeMu.Unlock()
 		close(s.done)
 	})
+}
+
+func (s *codexSession) setUsage(u map[string]any) {
+	if len(u) == 0 {
+		return
+	}
+	s.usageMu.Lock()
+	s.usage = u
+	s.usageMu.Unlock()
+}
+
+func (s *codexSession) getUsage() map[string]any {
+	s.usageMu.Lock()
+	defer s.usageMu.Unlock()
+	return s.usage
+}
+
+// codexPolicyForMode maps OneAgent permission modes to Codex approval/sandbox params.
+func codexPolicyForMode(mode string) (approvalPolicy, sandboxMode string) {
+	switch strings.TrimSpace(mode) {
+	case "suggest":
+		return "untrusted", "read-only"
+	case "full-auto":
+		return "never", "danger-full-access"
+	case "auto-edit":
+		return "on-request", "workspace-write"
+	default:
+		return "on-request", "workspace-write"
+	}
 }
 
 func isPendingCodexSessionID(id string) bool {
@@ -769,7 +845,14 @@ func (s *codexSession) handleNotification(method string, params map[string]any) 
 				"toolCallId":    callID,
 				"status":        "completed",
 			})
+		case "token_count":
+			if u := extractCodexUsage(firstNonNil(msg["info"], msg["usage"], params["usage"])); len(u) > 0 {
+				s.setUsage(u)
+			}
 		case "task_complete":
+			if u := extractCodexUsage(firstNonNil(msg["usage"], params["usage"])); len(u) > 0 {
+				s.setUsage(u)
+			}
 			s.finish(turnOutcome{
 				stopReason: "end_turn",
 				result:     msg["last_agent_message"],
@@ -861,6 +944,9 @@ func (s *codexSession) handleNotification(method string, params map[string]any) 
 		})
 	case "turn/completed":
 		turn, _ := params["turn"].(map[string]any)
+		if u := extractCodexUsage(firstNonNil(params["usage"], turn["usage"], turn["tokenUsage"], params["tokenUsage"])); len(u) > 0 {
+			s.setUsage(u)
+		}
 		status := "completed"
 		if turn != nil {
 			if st := strField(turn, "status"); st != "" {
@@ -884,6 +970,59 @@ func (s *codexSession) handleNotification(method string, params map[string]any) 
 	case "turn/failed":
 		errMsg := firstNonEmptyString(errorMessage(params["error"]), errorMessage(params["turn"]), "codex turn failed")
 		s.finish(turnOutcome{errMsg: errMsg})
+	}
+}
+
+func firstNonNil(vals ...any) any {
+	for _, v := range vals {
+		if v != nil {
+			return v
+		}
+	}
+	return nil
+}
+
+// extractCodexUsage normalizes Codex token usage shapes into the Claude-style usage keys.
+func extractCodexUsage(v any) map[string]any {
+	m, ok := v.(map[string]any)
+	if !ok {
+		return nil
+	}
+	// Unwrap nested usage containers such as info.total_token_usage or last_token_usage.
+	for _, k := range []string{"usage", "total_token_usage", "last_token_usage", "totalTokenUsage", "lastTokenUsage"} {
+		if inner, ok := m[k].(map[string]any); ok {
+			if u := extractCodexUsage(inner); len(u) > 0 {
+				return u
+			}
+		}
+	}
+	num := func(keys ...string) int {
+		for _, k := range keys {
+			switch n := m[k].(type) {
+			case float64:
+				if n > 0 {
+					return int(n)
+				}
+			case int:
+				if n > 0 {
+					return n
+				}
+			}
+		}
+		return 0
+	}
+	input := num("input_tokens", "inputTokens", "prompt_tokens", "promptTokens")
+	output := num("output_tokens", "outputTokens", "completion_tokens", "completionTokens")
+	cacheRead := num("cache_read_input_tokens", "cacheReadInputTokens", "cached_input_tokens", "cachedInputTokens", "cache_read_tokens")
+	cacheCreate := num("cache_creation_input_tokens", "cacheCreationInputTokens")
+	if input == 0 && output == 0 && cacheRead == 0 && cacheCreate == 0 {
+		return nil
+	}
+	return map[string]any{
+		"input_tokens":                input,
+		"output_tokens":               output,
+		"cache_read_input_tokens":     cacheRead,
+		"cache_creation_input_tokens": cacheCreate,
 	}
 }
 

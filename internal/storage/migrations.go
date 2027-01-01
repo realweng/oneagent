@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 )
 
-const CurrentSchemaVersion = 3
+const CurrentSchemaVersion = 4
 
 const schemaV1DDL = `
 CREATE TABLE IF NOT EXISTS projects (
@@ -153,6 +153,23 @@ const schemaV3DDL = `
 ALTER TABLE approval_requests ADD COLUMN trace_id TEXT;
 `
 
+// schemaV4DDL adds per-turn capability configuration and token/TPS metrics, thread-level
+// hot-switch config defaults, and the preserved compaction summary for a fresh session segment.
+const schemaV4DDL = `
+ALTER TABLE turns ADD COLUMN model TEXT;
+ALTER TABLE turns ADD COLUMN effort TEXT;
+ALTER TABLE turns ADD COLUMN permission_mode TEXT;
+ALTER TABLE turns ADD COLUMN input_tokens INTEGER;
+ALTER TABLE turns ADD COLUMN output_tokens INTEGER;
+ALTER TABLE turns ADD COLUMN cache_read_tokens INTEGER;
+ALTER TABLE turns ADD COLUMN ttft_ms INTEGER;
+ALTER TABLE turns ADD COLUMN gen_tps REAL;
+ALTER TABLE threads ADD COLUMN model TEXT;
+ALTER TABLE threads ADD COLUMN effort TEXT;
+ALTER TABLE threads ADD COLUMN permission_mode TEXT;
+ALTER TABLE threads ADD COLUMN context_summary TEXT;
+`
+
 func migrate(ctx context.Context, db *sql.DB, dbPath string) error {
 	var ver int
 	if err := db.QueryRowContext(ctx, `PRAGMA user_version;`).Scan(&ver); err != nil {
@@ -208,6 +225,13 @@ func migrate(ctx context.Context, db *sql.DB, dbPath string) error {
 			return fmt.Errorf("apply v3 schema: %w", err)
 		}
 		ver = 3
+	}
+	if ver < 4 {
+		if _, err := tx.ExecContext(ctx, schemaV4DDL); err != nil {
+			rollback()
+			return fmt.Errorf("apply v4 schema: %w", err)
+		}
+		ver = 4
 	}
 	if _, err := tx.ExecContext(ctx, fmt.Sprintf(`PRAGMA user_version = %d;`, CurrentSchemaVersion)); err != nil {
 		rollback()

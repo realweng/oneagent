@@ -43,6 +43,14 @@ public sealed partial class MainWindow : Window
     private readonly ObservableCollection<string> _driftFiles = new();
     private readonly Dictionary<string, List<TimelineItem>> _timelineByThread = new();
     private readonly Dictionary<string, string> _activeTurns = new();
+    private readonly Dictionary<string, DriverCaps> _capsByDriver = new();
+    private readonly Dictionary<string, ContextState> _contextByThread = new();
+    private readonly HashSet<long> _compactedCardKeys = new();
+    private List<SlashCommandOption> _slashSuggestions = new();
+    private int _slashIndex;
+    private bool _suppressComposerControls;
+    private Task _pendingConfigTask = Task.CompletedTask;
+    private string _compactingThreadId = "";
     private readonly List<Action> _localizers = new();
     private readonly SettingsStore _settings;
     private TrayIcon? _tray;
@@ -521,6 +529,8 @@ public sealed partial class MainWindow : Window
         UpdateCapabilitiesView();
         UpdateDebugToggleState();
         UpdateSettingsChrome();
+        UpdateComposerControls();
+        UpdateSlashPopup();
         UpdateSettingsSelection();
         UpdateInspectorTabStyles();
         EmptyVisibleStateCheck();
@@ -971,6 +981,7 @@ public sealed partial class MainWindow : Window
         await RefreshDaemonStatusAsync();
         await RefreshWorkspacesAsync();
         await RefreshThreadsAsync();
+        await TryRefreshStepAsync(RefreshCapabilitiesForActiveWorkspaceAsync);
         await RefreshApprovalsAsync();
         await _ipc.CallAsync("events.subscribe", new JsonObject());
         await TryRefreshStepAsync(RefreshSkillStatusAsync);
@@ -1129,6 +1140,9 @@ public sealed partial class MainWindow : Window
                     DriverId = DefaultDriver(GetString(obj, "driver_id")),
                     WorktreeBranch = GetString(obj, "worktree_branch"),
                     WorktreePath = GetString(obj, "worktree_path"),
+                    Model = GetString(obj, "model"),
+                    ReasoningEffort = GetString(obj, "reasoning_effort"),
+                    PermissionMode = GetString(obj, "permission_mode"),
                 });
             }
         }
@@ -1401,6 +1415,9 @@ public sealed partial class MainWindow : Window
         EmptyVisibleStateCheck();
         await RefreshSkillStatusAsync();
         await RefreshDiffAsync();
+        await TryRefreshStepAsync(RefreshCapabilitiesForActiveWorkspaceAsync);
+        UpdateComposerControls();
+        UpdateSlashPopup();
         UpdateComposerState();
         if (_page == "ssh" && string.IsNullOrWhiteSpace(LeaseThreadIdBox.Text))
         {
@@ -1512,8 +1529,38 @@ public sealed partial class MainWindow : Window
                     Text = (existing?.Text ?? "") + (thought ? "" : text),
                     Thought = (existing?.Thought ?? "") + (thought ? text : ""),
                     Streaming = existing?.Streaming ?? true,
+                    MetricsSummary = existing?.MetricsSummary ?? "",
+                    MetricsDetail = existing?.MetricsDetail ?? "",
                 };
                 UpsertInList(list, newItem);
+                break;
+            }
+            case "context.usage":
+            {
+                var approximate = GetBool(data, "approx");
+                var turnId = GetString(data, "turn_id");
+                if (!string.IsNullOrEmpty(turnId))
+                {
+                    var existing = list.FirstOrDefault(x => x.Id == "stream_" + turnId);
+                    if (existing != null || !approximate)
+                    {
+                        var updated = BuildMetricsTimelineItem(existing, turnId, data, approximate, existing?.Streaming ?? false);
+                        if (updated != null)
+                        {
+                            UpsertInList(list, updated);
+                        }
+                    }
+                }
+                ApplyContextUsageState(threadId, data);
+                break;
+            }
+            case "context.compacted":
+            {
+                var compactedItem = BuildCompactionItem(threadId, data);
+                if (compactedItem != null)
+                {
+                    UpsertInList(list, compactedItem);
+                }
                 break;
             }
             case "tool.update":
@@ -1545,6 +1592,9 @@ public sealed partial class MainWindow : Window
                     var existing = list.FirstOrDefault(x => x.Id == id);
                     if (existing != null)
                     {
+                        var metricsItem = HasMetricsData(data)
+                            ? BuildMetricsTimelineItem(existing, turnId, data, false, false)
+                            : null;
                         UpsertInList(list, new TimelineItem
                         {
                             Id = existing.Id,
@@ -1552,6 +1602,8 @@ public sealed partial class MainWindow : Window
                             Text = existing.Text,
                             Thought = existing.Thought,
                             Streaming = false,
+                            MetricsSummary = metricsItem?.MetricsSummary ?? existing.MetricsSummary,
+                            MetricsDetail = metricsItem?.MetricsDetail ?? existing.MetricsDetail,
                         });
                     }
                 }
@@ -1702,8 +1754,38 @@ public sealed partial class MainWindow : Window
                     Text = (existing?.Text ?? "") + (thought ? "" : text),
                     Thought = (existing?.Thought ?? "") + (thought ? text : ""),
                     Streaming = existing?.Streaming ?? true,
+                    MetricsSummary = existing?.MetricsSummary ?? "",
+                    MetricsDetail = existing?.MetricsDetail ?? "",
                 };
                 UpsertTimelineItem(threadId, updated);
+                break;
+            }
+            case "context.usage":
+            {
+                var approximate = GetBool(data, "approx");
+                var turnId = GetString(data, "turn_id");
+                if (!string.IsNullOrEmpty(turnId))
+                {
+                    var existing = FindTimelineItem(threadId, "stream_" + turnId);
+                    if (existing != null || !approximate)
+                    {
+                        var updated = BuildMetricsTimelineItem(existing, turnId, data, approximate, existing?.Streaming ?? false);
+                        if (updated != null)
+                        {
+                            UpsertTimelineItem(threadId, updated);
+                        }
+                    }
+                }
+                ApplyContextUsageState(threadId, data);
+                break;
+            }
+            case "context.compacted":
+            {
+                var compactedItem = BuildCompactionItem(threadId, data);
+                if (compactedItem != null)
+                {
+                    UpsertTimelineItem(threadId, compactedItem);
+                }
                 break;
             }
             case "tool.update":
@@ -1758,6 +1840,9 @@ public sealed partial class MainWindow : Window
                     var existing = FindTimelineItem(threadId, "stream_" + turnId);
                     if (existing != null)
                     {
+                        var metricsItem = HasMetricsData(data)
+                            ? BuildMetricsTimelineItem(existing, turnId, data, false, false)
+                            : null;
                         UpsertTimelineItem(threadId, new TimelineItem
                         {
                             Id = existing.Id,
@@ -1765,6 +1850,8 @@ public sealed partial class MainWindow : Window
                             Text = existing.Text,
                             Thought = existing.Thought,
                             Streaming = false,
+                            MetricsSummary = metricsItem?.MetricsSummary ?? existing.MetricsSummary,
+                            MetricsDetail = metricsItem?.MetricsDetail ?? existing.MetricsDetail,
                         });
                     }
                 }
@@ -1797,6 +1884,20 @@ public sealed partial class MainWindow : Window
                     threadIdFromData = threadId;
                 }
                 UpdateThreadLocal(threadIdFromData, GetString(data, "status"), GetString(data, "title"));
+                if (data.ContainsKey("model") || data.ContainsKey("reasoning_effort") || data.ContainsKey("permission_mode"))
+                {
+                    var driver = data.ContainsKey("driver_id") ? DefaultDriver(GetString(data, "driver_id")) : null;
+                    UpdateThreadConfigLocal(
+                        threadIdFromData,
+                        data.ContainsKey("model") ? GetString(data, "model") : null,
+                        data.ContainsKey("reasoning_effort") ? GetString(data, "reasoning_effort") : null,
+                        data.ContainsKey("permission_mode") ? GetString(data, "permission_mode") : null,
+                        driver);
+                    if (threadIdFromData == _activeThreadId)
+                    {
+                        UpdateComposerControls();
+                    }
+                }
                 break;
             }
         }
@@ -1893,6 +1994,9 @@ public sealed partial class MainWindow : Window
             DriverId = old.DriverId,
             WorktreeBranch = old.WorktreeBranch,
             WorktreePath = old.WorktreePath,
+            Model = old.Model,
+            ReasoningEffort = old.ReasoningEffort,
+            PermissionMode = old.PermissionMode,
         };
         _suppressSelectionEvents = true;
         _threads[index] = updated;
@@ -2142,6 +2246,29 @@ public sealed partial class MainWindow : Window
             return;
         }
         var threadId = _activeThreadId;
+        if (prompt == "/compact" || prompt.StartsWith("/compact ", StringComparison.Ordinal))
+        {
+            var focus = prompt.Length > "/compact".Length ? prompt.Substring("/compact".Length).Trim() : "";
+            PromptBox.Text = "";
+            await CompactActiveThreadAsync(focus);
+            return;
+        }
+        if (prompt.StartsWith("/model ", StringComparison.Ordinal))
+        {
+            var requested = prompt.Substring("/model ".Length).Trim();
+            var cfgThread = ActiveThreadItem();
+            var cfgCaps = cfgThread == null ? null : CapsFor(cfgThread.DriverId);
+            if (cfgThread != null && cfgCaps != null && cfgCaps.Models.Any(m => m.Id == requested))
+            {
+                PromptBox.Text = "";
+                var modelOpt = cfgCaps.Models.FirstOrDefault(m => m.Id == requested);
+                var nextEffort = modelOpt != null && !modelOpt.SupportsEffort ? "" : cfgThread.ReasoningEffort;
+                UpdateThreadConfigLocal(cfgThread.Id, requested, nextEffort, cfgThread.PermissionMode, null);
+                PersistThreadConfig(cfgThread.Id, requested, nextEffort, cfgThread.PermissionMode);
+                UpdateComposerControls();
+                return;
+            }
+        }
         PromptBox.Text = "";
         UpsertTimelineItem(threadId, new TimelineItem
         {
@@ -2152,12 +2279,20 @@ public sealed partial class MainWindow : Window
         UpdateThreadLocal(threadId, "running");
         var activeThread = _threads.FirstOrDefault(t => t.Id == threadId);
         var driverId = DefaultDriver(activeThread?.DriverId ?? "claude");
-        var result = await _ipc.CallAsync("turn.start", new JsonObject
+        await _pendingConfigTask;
+        var turnParams = new JsonObject
         {
             ["thread_id"] = threadId,
             ["prompt"] = prompt,
             ["driver_id"] = driverId,
-        });
+        };
+        if (activeThread != null)
+        {
+            if (!string.IsNullOrEmpty(activeThread.Model)) turnParams["model"] = activeThread.Model;
+            if (!string.IsNullOrEmpty(activeThread.ReasoningEffort)) turnParams["reasoning_effort"] = activeThread.ReasoningEffort;
+            if (!string.IsNullOrEmpty(activeThread.PermissionMode)) turnParams["permission_mode"] = activeThread.PermissionMode;
+        }
+        var result = await _ipc.CallAsync("turn.start", turnParams);
         var turnId = GetString(result as JsonObject, "turn_id");
         if (!string.IsNullOrEmpty(turnId))
         {
@@ -2218,6 +2353,38 @@ public sealed partial class MainWindow : Window
         RefreshDynamicTexts();
     }
 
+    private sealed record ModelOption(string Id, string Label, int ContextWindow, bool SupportsEffort, string DefaultEffort);
+    private sealed record PermissionOption(string Id, string Label);
+    private sealed record SlashCommandOption(string Name, string Description, string ArgsHint, string Source);
+    private sealed record ComboItem(string Id, string Label)
+    {
+        public override string ToString() => Label;
+    }
+
+    private sealed class DriverCaps
+    {
+        public string DriverId { get; init; } = "";
+        public string DefaultModel { get; init; } = "";
+        public List<ModelOption> Models { get; init; } = new();
+        public List<string> EffortLevels { get; init; } = new();
+        public string DefaultEffort { get; init; } = "";
+        public List<PermissionOption> PermissionModes { get; init; } = new();
+        public string DefaultPermissionMode { get; init; } = "";
+        public List<SlashCommandOption> SlashCommands { get; init; } = new();
+        public int ContextWindow { get; init; } = 200000;
+        public double CompactionThreshold { get; init; } = 0.85;
+        public bool SupportsNativeCompact { get; init; }
+    }
+
+    private sealed class ContextState
+    {
+        public int UsedTokens { get; set; }
+        public int Window { get; set; } = 200000;
+        public double Percent { get; set; }
+        public double Threshold { get; set; } = 0.85;
+        public bool NeedsCompaction { get; set; }
+    }
+
     private static string GetString(JsonObject? obj, string key)
     {
         if (obj != null && obj[key] is JsonValue value && value.TryGetValue<string>(out var text))
@@ -2240,6 +2407,30 @@ public sealed partial class MainWindow : Window
     {
         if (obj != null && obj[key] is JsonValue value)
         {
+            if (value.TryGetValue<long>(out var asLong))
+            {
+                return asLong;
+            }
+            if (value.TryGetValue<int>(out var asInt))
+            {
+                return asInt;
+            }
+            if (value.TryGetValue<double>(out var asDouble))
+            {
+                return (long)asDouble;
+            }
+        }
+        return 0;
+    }
+
+    private static double GetDouble(JsonObject? obj, string key)
+    {
+        if (obj != null && obj[key] is JsonValue value)
+        {
+            if (value.TryGetValue<double>(out var asDouble))
+            {
+                return asDouble;
+            }
             if (value.TryGetValue<long>(out var asLong))
             {
                 return asLong;
@@ -2503,15 +2694,729 @@ public sealed partial class MainWindow : Window
         NewThreadBranchBox.Visibility = NewThreadWorktreeCheckBox.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
     }
 
+    // ---- Wave 2: dynamic capabilities, config, context, slash completion, metrics ----
+
+    private ThreadItem? ActiveThreadItem() =>
+        string.IsNullOrEmpty(_activeThreadId) ? null : _threads.FirstOrDefault(t => t.Id == _activeThreadId);
+
+    private DriverCaps? CapsFor(string driverId)
+    {
+        var id = DefaultDriver(driverId);
+        return _capsByDriver.TryGetValue(id, out var caps) ? caps : null;
+    }
+
+    private static DriverCaps ParseDriverCaps(string driverId, JsonObject? obj)
+    {
+        var models = new List<ModelOption>();
+        if (obj?["models"] is JsonArray modelArr)
+        {
+            foreach (var node in modelArr)
+            {
+                if (node is not JsonObject m) continue;
+                var id = GetString(m, "id");
+                if (string.IsNullOrEmpty(id)) continue;
+                models.Add(new ModelOption(id, GetString(m, "label"), (int)GetLong(m, "context_window"), GetBool(m, "supports_effort"), GetString(m, "default_effort")));
+            }
+        }
+        var levels = new List<string>();
+        if (obj?["effort_levels"] is JsonArray levelArr)
+        {
+            foreach (var node in levelArr)
+            {
+                if (node is JsonValue value && value.TryGetValue<string>(out var level) && !string.IsNullOrEmpty(level))
+                {
+                    levels.Add(level);
+                }
+            }
+        }
+        var modes = new List<PermissionOption>();
+        if (obj?["permission_modes"] is JsonArray modeArr)
+        {
+            foreach (var node in modeArr)
+            {
+                if (node is not JsonObject m) continue;
+                var id = GetString(m, "id");
+                if (!string.IsNullOrEmpty(id))
+                {
+                    modes.Add(new PermissionOption(id, GetString(m, "label")));
+                }
+            }
+        }
+        var commands = new List<SlashCommandOption>();
+        if (obj?["slash_commands"] is JsonArray cmdArr)
+        {
+            foreach (var node in cmdArr)
+            {
+                if (node is not JsonObject c) continue;
+                var name = GetString(c, "name");
+                if (!string.IsNullOrEmpty(name))
+                {
+                    commands.Add(new SlashCommandOption(name, GetString(c, "description"), GetString(c, "args_hint"), GetString(c, "source")));
+                }
+            }
+        }
+        var window = (int)GetLong(obj, "context_window");
+        var threshold = GetDouble(obj, "compaction_threshold");
+        return new DriverCaps
+        {
+            DriverId = string.IsNullOrEmpty(GetString(obj, "driver_id")) ? driverId : GetString(obj, "driver_id"),
+            DefaultModel = GetString(obj, "default_model"),
+            Models = models,
+            EffortLevels = levels,
+            DefaultEffort = GetString(obj, "default_effort"),
+            PermissionModes = modes,
+            DefaultPermissionMode = GetString(obj, "default_permission_mode"),
+            SlashCommands = commands,
+            ContextWindow = window > 0 ? window : 200000,
+            CompactionThreshold = threshold > 0 ? threshold : 0.85,
+            SupportsNativeCompact = GetBool(obj, "supports_native_compact"),
+        };
+    }
+
+    private async Task RefreshCapabilitiesForActiveWorkspaceAsync()
+    {
+        if (!_connected)
+        {
+            return;
+        }
+        foreach (var driverId in new[] { "claude", "codex", "kimi" })
+        {
+            try
+            {
+                var parameters = new JsonObject { ["driver_id"] = driverId };
+                if (!string.IsNullOrEmpty(_activeWorkspacePath))
+                {
+                    parameters["workspace_path"] = _activeWorkspacePath;
+                }
+                var result = await _ipc.CallAsync("driver.capabilities", parameters);
+                if (result is JsonObject capsObj)
+                {
+                    _capsByDriver[driverId] = ParseDriverCaps(driverId, capsObj);
+                }
+            }
+            catch
+            {
+                // A missing driver capability must not block the workbench; default controls stay hidden.
+            }
+        }
+        UpdateComposerControls();
+        UpdateSlashPopup();
+    }
+
+    private string PermissionLabel(string id, string fallback)
+    {
+        var key = id switch
+        {
+            "default" => "PermissionModeDefault",
+            "plan" => "PermissionModePlan",
+            "acceptEdits" => "PermissionModeAcceptEdits",
+            "bypassPermissions" => "PermissionModeBypassPermissions",
+            "suggest" => "PermissionModeSuggest",
+            "auto-edit" => "PermissionModeAutoEdit",
+            "full-auto" => "PermissionModeFullAuto",
+            "yolo" => "PermissionModeYolo",
+            _ => "",
+        };
+        if (!string.IsNullOrEmpty(key))
+        {
+            var value = Localization.Get(key);
+            if (value != key)
+            {
+                return value;
+            }
+        }
+        return string.IsNullOrEmpty(fallback) ? id : fallback;
+    }
+
+    private void UpdateComposerControls()
+    {
+        if (_suppressComposerControls || DriverComboBox == null)
+        {
+            return;
+        }
+        _suppressComposerControls = true;
+        try
+        {
+            var driverItems = new[] { "claude", "codex", "kimi" }.Select(d => new ComboItem(d, DriverLabels.LabelFor(d))).ToList();
+            DriverComboBox.ItemsSource = driverItems;
+            var thread = ActiveThreadItem();
+            if (thread == null)
+            {
+                ModelComboBox.ItemsSource = null;
+                EffortComboBox.ItemsSource = null;
+                PermissionComboBox.ItemsSource = null;
+                UpdateContextPill(null);
+                return;
+            }
+            DriverComboBox.SelectedItem = driverItems.FirstOrDefault(i => i.Id == thread.DriverId);
+            var caps = CapsFor(thread.DriverId);
+            if (caps == null)
+            {
+                ModelComboBox.ItemsSource = null;
+                EffortComboBox.ItemsSource = null;
+                PermissionComboBox.ItemsSource = null;
+                UpdateContextPill(thread);
+                return;
+            }
+            var modelItems = caps.Models.Select(m => new ComboItem(m.Id, m.Label + " · " + (m.ContextWindow / 1000) + "k")).ToList();
+            ModelComboBox.ItemsSource = modelItems;
+            var effectiveModel = string.IsNullOrEmpty(thread.Model) ? caps.DefaultModel : thread.Model;
+            ModelComboBox.SelectedItem = modelItems.FirstOrDefault(i => i.Id == effectiveModel);
+            var modelOpt = caps.Models.FirstOrDefault(m => m.Id == effectiveModel);
+            var supportsEffort = caps.EffortLevels.Count > 0 && modelOpt != null && modelOpt.SupportsEffort;
+            EffortComboBox.Visibility = supportsEffort ? Visibility.Visible : Visibility.Collapsed;
+            if (supportsEffort)
+            {
+                var effortItems = new List<ComboItem> { new("", Localization.Get("ComposerEffortDefault")) };
+                effortItems.AddRange(caps.EffortLevels.Select(l => new ComboItem(l, CultureInfo.InvariantCulture.TextInfo.ToTitleCase(l))));
+                EffortComboBox.ItemsSource = effortItems;
+                EffortComboBox.SelectedItem = effortItems.FirstOrDefault(i => i.Id == thread.ReasoningEffort) ?? effortItems[0];
+            }
+            else
+            {
+                EffortComboBox.ItemsSource = null;
+            }
+            var permItems = caps.PermissionModes.Select(p => new ComboItem(p.Id, PermissionLabel(p.Id, p.Label))).ToList();
+            PermissionComboBox.ItemsSource = permItems;
+            var effectivePerm = string.IsNullOrEmpty(thread.PermissionMode) ? caps.DefaultPermissionMode : thread.PermissionMode;
+            PermissionComboBox.SelectedItem = permItems.FirstOrDefault(i => i.Id == effectivePerm);
+            UpdateContextPill(thread);
+        }
+        finally
+        {
+            _suppressComposerControls = false;
+        }
+    }
+
+    private void UpdateThreadConfigLocal(string threadId, string? model, string? effort, string? mode, string? driverId)
+    {
+        var index = -1;
+        for (var i = 0; i < _threads.Count; i++)
+        {
+            if (_threads[i].Id == threadId)
+            {
+                index = i;
+                break;
+            }
+        }
+        if (index < 0)
+        {
+            return;
+        }
+        var old = _threads[index];
+        var updated = new ThreadItem
+        {
+            Id = old.Id,
+            ProjectId = old.ProjectId,
+            Title = old.Title,
+            Status = old.Status,
+            WorkspacePath = old.WorkspacePath,
+            DriverId = driverId ?? old.DriverId,
+            WorktreeBranch = old.WorktreeBranch,
+            WorktreePath = old.WorktreePath,
+            Model = model ?? old.Model,
+            ReasoningEffort = effort ?? old.ReasoningEffort,
+            PermissionMode = mode ?? old.PermissionMode,
+        };
+        _suppressSelectionEvents = true;
+        _threads[index] = updated;
+        for (var i = 0; i < _visibleThreads.Count; i++)
+        {
+            if (_visibleThreads[i].Id == threadId)
+            {
+                _visibleThreads[i] = updated;
+                break;
+            }
+        }
+        if (_activeThreadId == threadId)
+        {
+            ThreadsList.SelectedItem = updated;
+        }
+        _suppressSelectionEvents = false;
+        UpdateThreadChips();
+    }
+
+    private void PersistThreadConfig(string threadId, string model, string effort, string mode)
+    {
+        if (!_connected || string.IsNullOrEmpty(threadId))
+        {
+            return;
+        }
+        var previous = _pendingConfigTask;
+        _pendingConfigTask = SafeAsync(async () =>
+        {
+            await previous;
+            var result = await _ipc.CallAsync("thread.update_config", new JsonObject
+            {
+                ["thread_id"] = threadId,
+                ["model"] = model ?? "",
+                ["reasoning_effort"] = effort ?? "",
+                ["permission_mode"] = mode ?? "",
+            });
+            if (result is JsonObject updated)
+            {
+                UpdateThreadConfigLocal(
+                    threadId,
+                    GetString(updated, "model"),
+                    GetString(updated, "reasoning_effort"),
+                    GetString(updated, "permission_mode"),
+                    null);
+                if (threadId == _activeThreadId)
+                {
+                    UpdateComposerControls();
+                }
+            }
+        });
+    }
+
+    private void DriverComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppressComposerControls || DriverComboBox.SelectedItem is not ComboItem item)
+        {
+            return;
+        }
+        var thread = ActiveThreadItem();
+        if (thread == null || item.Id == thread.DriverId)
+        {
+            return;
+        }
+        UpdateThreadConfigLocal(thread.Id, "", "", "", item.Id);
+        PersistThreadConfig(thread.Id, "", "", "");
+        UpdateComposerControls();
+    }
+
+    private void ModelComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppressComposerControls || ModelComboBox.SelectedItem is not ComboItem item)
+        {
+            return;
+        }
+        var thread = ActiveThreadItem();
+        if (thread == null)
+        {
+            return;
+        }
+        var caps = CapsFor(thread.DriverId);
+        var modelOpt = caps?.Models.FirstOrDefault(m => m.Id == item.Id);
+        var effort = thread.ReasoningEffort;
+        if (modelOpt != null && !modelOpt.SupportsEffort)
+        {
+            effort = "";
+        }
+        UpdateThreadConfigLocal(thread.Id, item.Id, effort, thread.PermissionMode, null);
+        PersistThreadConfig(thread.Id, item.Id, effort, thread.PermissionMode);
+        UpdateComposerControls();
+    }
+
+    private void EffortComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppressComposerControls || EffortComboBox.SelectedItem is not ComboItem item)
+        {
+            return;
+        }
+        var thread = ActiveThreadItem();
+        if (thread == null || item.Id == thread.ReasoningEffort)
+        {
+            return;
+        }
+        UpdateThreadConfigLocal(thread.Id, thread.Model, item.Id, thread.PermissionMode, null);
+        PersistThreadConfig(thread.Id, thread.Model, item.Id, thread.PermissionMode);
+        UpdateComposerControls();
+    }
+
+    private void PermissionComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppressComposerControls || PermissionComboBox.SelectedItem is not ComboItem item)
+        {
+            return;
+        }
+        var thread = ActiveThreadItem();
+        if (thread == null)
+        {
+            return;
+        }
+        var caps = CapsFor(thread.DriverId);
+        var effective = string.IsNullOrEmpty(thread.PermissionMode) ? caps?.DefaultPermissionMode : thread.PermissionMode;
+        if (item.Id == effective)
+        {
+            return;
+        }
+        UpdateThreadConfigLocal(thread.Id, thread.Model, thread.ReasoningEffort, item.Id, null);
+        PersistThreadConfig(thread.Id, thread.Model, thread.ReasoningEffort, item.Id);
+        UpdateComposerControls();
+    }
+
+    private void UpdateContextPill(ThreadItem? thread)
+    {
+        if (ContextPillText == null)
+        {
+            return;
+        }
+        if (thread == null)
+        {
+            ContextPillRing.Text = "";
+            ContextPillText.Text = "";
+            ContextPillButton.IsEnabled = false;
+            return;
+        }
+        ContextPillButton.IsEnabled = _compactingThreadId != thread.Id;
+        _contextByThread.TryGetValue(thread.Id, out var ctx);
+        var caps = CapsFor(thread.DriverId);
+        var percent = ctx?.Percent ?? 0;
+        var used = ctx?.UsedTokens ?? 0;
+        var window = ctx?.Window ?? caps?.ContextWindow ?? 200000;
+        var warning = percent >= 80.0;
+        var compacting = _compactingThreadId == thread.Id;
+        ContextPillRing.Text = warning ? "!" : "●";
+        ContextPillRing.Foreground = warning ? UiTheme.Warning : UiTheme.Accent;
+        ContextPillText.Text = compacting
+            ? Localization.Get("ComposerContextCompacting")
+            : percent.ToString("0", CultureInfo.InvariantCulture) + "%";
+        ContextPillText.Foreground = warning ? UiTheme.Warning : UiTheme.TextPrimary;
+        ContextPillButton.Background = warning ? UiTheme.WarningSoft : UiTheme.WellBg;
+        ContextPillButton.BorderBrush = warning ? UiTheme.Warning : UiTheme.HairlineStrong;
+        var tip = warning
+            ? Localization.Format("ComposerContextTooltipWarning", percent, used, window)
+            : Localization.Format("ComposerContextTooltip", percent, used, window);
+        ToolTipService.SetToolTip(ContextPillButton, tip);
+    }
+
+    private void ContextPillButton_Click(object sender, RoutedEventArgs e)
+    {
+        _ = SafeAsync(() => CompactActiveThreadAsync(""));
+    }
+
+    private async Task CompactActiveThreadAsync(string focusNote)
+    {
+        var thread = ActiveThreadItem();
+        if (thread == null || !_connected)
+        {
+            return;
+        }
+        var caps = CapsFor(thread.DriverId);
+        var effectiveModel = string.IsNullOrEmpty(thread.Model) ? caps?.DefaultModel ?? "" : thread.Model;
+        var selectedModel = caps?.Models.FirstOrDefault(m => m.Id == effectiveModel);
+        var window = selectedModel != null && selectedModel.ContextWindow > 0
+            ? selectedModel.ContextWindow
+            : (caps?.ContextWindow ?? 200000);
+        var threshold = caps?.CompactionThreshold ?? 0.85;
+        _compactingThreadId = thread.Id;
+        UpdateContextPill(thread);
+        try
+        {
+            await _pendingConfigTask;
+            var parameters = new JsonObject { ["thread_id"] = thread.Id, ["automatic"] = false };
+            if (!string.IsNullOrWhiteSpace(focusNote))
+            {
+                parameters["focus_note"] = focusNote.Trim();
+            }
+            var result = await _ipc.CallAsync("thread.compact", parameters);
+            if (result is JsonObject obj)
+            {
+                ApplyCompactionResult(thread.Id, obj, window, threshold);
+            }
+        }
+        finally
+        {
+            _compactingThreadId = "";
+            UpdateComposerControls();
+        }
+    }
+
+    private static string SlashSourceLabel(string source)
+    {
+        var key = source switch
+        {
+            "acp_advertised" => "SlashSourceAcp",
+            "workspace_skill" => "SlashSourceWorkspace",
+            "user_skill" => "SlashSourceUser",
+            _ => "SlashSourceCli",
+        };
+        var value = Localization.Get(key);
+        return value == key ? source.ToUpperInvariant() : value;
+    }
+
+    private void UpdateSlashPopup()
+    {
+        if (SlashPopup == null || PromptBox == null)
+        {
+            return;
+        }
+        var text = PromptBox.Text ?? "";
+        var thread = ActiveThreadItem();
+        var caps = thread == null ? null : CapsFor(thread.DriverId);
+        _slashSuggestions = new List<SlashCommandOption>();
+        if (caps != null && text.StartsWith("/", StringComparison.Ordinal) && !text.Skip(1).Any(char.IsWhiteSpace))
+        {
+            var query = text.Substring(1).ToLowerInvariant();
+            int Score(string name)
+            {
+                var bare = name.TrimStart('/').ToLowerInvariant();
+                if (query.Length == 0) return 0;
+                if (bare.StartsWith(query, StringComparison.Ordinal)) return 1;
+                if (bare.Contains(query, StringComparison.Ordinal)) return 2;
+                var qi = 0;
+                foreach (var ch in bare)
+                {
+                    if (qi < query.Length && ch == query[qi]) qi++;
+                }
+                return qi == query.Length ? 3 : -1;
+            }
+            _slashSuggestions = caps.SlashCommands
+                .Select((cmd, idx) => (cmd, idx, score: Score(cmd.Name)))
+                .Where(x => x.score >= 0)
+                .OrderBy(x => x.score)
+                .ThenBy(x => x.idx)
+                .Select(x => x.cmd)
+                .Take(12)
+                .ToList();
+        }
+        if (_slashIndex >= _slashSuggestions.Count)
+        {
+            _slashIndex = 0;
+        }
+        SlashPopupList.Children.Clear();
+        for (var i = 0; i < _slashSuggestions.Count; i++)
+        {
+            var idx = i;
+            var cmd = _slashSuggestions[i];
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            row.Children.Add(new TextBlock { Text = cmd.Name, FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Cascadia Mono, Consolas"), Foreground = UiTheme.TextPrimary });
+            if (!string.IsNullOrEmpty(cmd.ArgsHint))
+            {
+                row.Children.Add(new TextBlock { Text = cmd.ArgsHint, FontSize = 10.5, FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Cascadia Mono, Consolas"), Foreground = UiTheme.TextMuted });
+            }
+            if (!string.IsNullOrEmpty(cmd.Description))
+            {
+                row.Children.Add(new TextBlock { Text = cmd.Description, FontSize = 11, Foreground = UiTheme.TextSecondary, TextTrimming = Microsoft.UI.Xaml.TextTrimming.CharacterEllipsis, MaxWidth = 220 });
+            }
+            row.Children.Add(new TextBlock { Text = SlashSourceLabel(cmd.Source), FontSize = 9.5, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Cascadia Mono, Consolas"), Foreground = UiTheme.Accent, Margin = new Thickness(4, 0, 0, 0) });
+            var button = new Button
+            {
+                Content = row,
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Left,
+                Padding = new Thickness(8, 4, 8, 4),
+                Background = idx == _slashIndex ? UiTheme.AccentSoft : UiTheme.Transparent,
+                BorderThickness = new Thickness(0),
+            };
+            button.Click += (_, _) => ApplySlashCommand(cmd);
+            SlashPopupList.Children.Add(button);
+        }
+        SlashPopup.Visibility = _slashSuggestions.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void ApplySlashCommand(SlashCommandOption cmd)
+    {
+        PromptBox.Text = cmd.Name + " ";
+        PromptBox.SelectionStart = PromptBox.Text.Length;
+        PromptBox.Focus(FocusState.Programmatic);
+        UpdateSlashPopup();
+    }
+
+    private void PromptBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        _slashIndex = 0;
+        UpdateSlashPopup();
+    }
+
+    private static string BuildMetricsSummary(JsonObject data, bool approx)
+    {
+        var tps = GetDouble(data, "gen_tps");
+        var ttft = GetLong(data, "ttft_ms");
+        var output = GetLong(data, "output_tokens");
+        var prefix = approx ? "~" : "";
+        return prefix + tps.ToString("0.0", CultureInfo.InvariantCulture) + " tok/s · "
+            + (ttft / 1000.0).ToString("0.0", CultureInfo.InvariantCulture) + "s TTFT · "
+            + output.ToString(CultureInfo.InvariantCulture) + " out";
+    }
+
+    private static string BuildMetricsDetail(JsonObject data)
+    {
+        var input = GetLong(data, "input_tokens");
+        var output = GetLong(data, "output_tokens");
+        var cacheHit = GetDouble(data, "cache_hit_percent");
+        var cacheRead = GetLong(data, "cache_read_input_tokens");
+        var cacheCreate = GetLong(data, "cache_creation_input_tokens");
+        var totalMs = GetLong(data, "total_duration_ms");
+        var e2e = GetDouble(data, "e2e_tps");
+        var partInput = Localization.Format("ChatMetricsInput", input);
+        var partCache = Localization.Format("ChatMetricsCache", cacheHit, cacheRead, cacheCreate);
+        var partTotal = Localization.Format("ChatMetricsTotal", totalMs / 1000.0, e2e);
+        _ = output;
+        return partInput + " · " + partCache + " · " + partTotal;
+    }
+
+    private static bool HasMetricsData(JsonObject data)
+    {
+        return GetLong(data, "input_tokens") > 0 || GetLong(data, "output_tokens") > 0
+            || GetDouble(data, "gen_tps") > 0 || GetLong(data, "context_used_tokens") > 0;
+    }
+
+    private void ApplyContextUsageState(string threadId, JsonObject data)
+    {
+        if (GetBool(data, "approx"))
+        {
+            return;
+        }
+        var window = (int)GetLong(data, "context_window");
+        var compacted = GetBool(data, "compacted");
+        if (window <= 0 && !compacted)
+        {
+            return;
+        }
+        _contextByThread.TryGetValue(threadId, out var existing);
+        var used = (int)GetLong(data, "context_used_tokens");
+        var threshold = GetDouble(data, "compaction_threshold");
+        if (threshold <= 0)
+        {
+            threshold = existing?.Threshold ?? 0.85;
+        }
+        var percent = GetDouble(data, "context_percent");
+        if (percent <= 0 && window > 0)
+        {
+            percent = (double)used / window * 100.0;
+        }
+        _contextByThread[threadId] = new ContextState
+        {
+            UsedTokens = used,
+            Window = window > 0 ? window : (existing?.Window ?? 200000),
+            Percent = percent,
+            Threshold = threshold,
+            NeedsCompaction = GetBool(data, "needs_compaction") || percent >= threshold * 100.0,
+        };
+        if (threadId == _activeThreadId)
+        {
+            UpdateContextPill(ActiveThreadItem());
+        }
+    }
+
+    private static string BuildCompactionHeader(string method, long before, long after, double percent, bool automatic)
+    {
+        var methodLabel = method == "native"
+            ? Localization.Get("ChatCompactedMethodNative")
+            : Localization.Get("ChatCompactedMethodCore");
+        var header = Localization.Format("ChatCompactedHeader", methodLabel, before, after, percent);
+        if (automatic)
+        {
+            header += " · " + Localization.Get("ChatCompactedAutomatic");
+        }
+        return header;
+    }
+
+    private TimelineItem? BuildCompactionItem(string threadId, JsonObject data)
+    {
+        var compactedAt = GetLong(data, "compacted_at_ms");
+        if (compactedAt <= 0 || !_compactedCardKeys.Add(compactedAt))
+        {
+            return null;
+        }
+        var method = GetString(data, "method");
+        var after = (int)GetLong(data, "tokens_after");
+        var window = (int)GetLong(data, "context_window");
+        var percent = GetDouble(data, "context_percent");
+        _contextByThread.TryGetValue(threadId, out var existing);
+        _contextByThread[threadId] = new ContextState
+        {
+            UsedTokens = after,
+            Window = window > 0 ? window : (existing?.Window ?? 200000),
+            Percent = percent,
+            Threshold = existing?.Threshold ?? 0.85,
+            NeedsCompaction = false,
+        };
+        if (threadId == _activeThreadId)
+        {
+            UpdateContextPill(ActiveThreadItem());
+        }
+        var header = BuildCompactionHeader(method, GetLong(data, "tokens_before"), after, percent, GetBool(data, "automatic"));
+        return new TimelineItem
+        {
+            Id = "compacted_" + compactedAt.ToString(CultureInfo.InvariantCulture),
+            Kind = "compaction",
+            CompactionHeader = header,
+            CompactionSummary = GetString(data, "summary"),
+        };
+    }
+
+    private void ApplyCompactionResult(string threadId, JsonObject result, int window, double threshold)
+    {
+        var after = (int)GetLong(result, "tokens_after");
+        var percent = GetDouble(result, "context_percent");
+        var compactedAt = GetLong(result, "compacted_at_ms");
+        _contextByThread[threadId] = new ContextState
+        {
+            UsedTokens = after,
+            Window = window > 0 ? window : 200000,
+            Percent = percent,
+            Threshold = threshold,
+            NeedsCompaction = false,
+        };
+        if (compactedAt > 0 && _compactedCardKeys.Add(compactedAt))
+        {
+            var header = BuildCompactionHeader(GetString(result, "method"), GetLong(result, "tokens_before"), after, percent, GetBool(result, "automatic"));
+            UpsertTimelineItem(threadId, new TimelineItem
+            {
+                Id = "compacted_" + compactedAt.ToString(CultureInfo.InvariantCulture),
+                Kind = "compaction",
+                CompactionHeader = header,
+                CompactionSummary = GetString(result, "summary"),
+            });
+        }
+        UpdateContextPill(ActiveThreadItem());
+    }
+
+    private static TimelineItem? BuildMetricsTimelineItem(TimelineItem? existing, string turnId, JsonObject data, bool approx, bool streaming)
+    {
+        var summary = BuildMetricsSummary(data, approx);
+        if (approx && existing != null && !string.IsNullOrEmpty(existing.MetricsSummary) && !existing.MetricsSummary.StartsWith("~", StringComparison.Ordinal))
+        {
+            return null;
+        }
+        return new TimelineItem
+        {
+            Id = "stream_" + turnId,
+            Kind = "assistant",
+            Text = existing?.Text ?? "",
+            Thought = existing?.Thought ?? "",
+            Streaming = streaming,
+            MetricsSummary = summary,
+            MetricsDetail = BuildMetricsDetail(data),
+        };
+    }
+
     // ---- Conversation / composer ----
 
     private void PromptBox_KeyDown(object sender, KeyRoutedEventArgs e)
     {
+        var ctrl = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control).HasFlag(CoreVirtualKeyStates.Down);
+        if (_slashSuggestions.Count > 0 && !ctrl)
+        {
+            if (e.Key == VirtualKey.Down)
+            {
+                _slashIndex = Math.Min(_slashIndex + 1, _slashSuggestions.Count - 1);
+                UpdateSlashPopup();
+                e.Handled = true;
+                return;
+            }
+            if (e.Key == VirtualKey.Up)
+            {
+                _slashIndex = Math.Max(_slashIndex - 1, 0);
+                UpdateSlashPopup();
+                e.Handled = true;
+                return;
+            }
+            if (e.Key == VirtualKey.Tab || e.Key == VirtualKey.Enter)
+            {
+                _slashIndex = Math.Min(Math.Max(_slashIndex, 0), _slashSuggestions.Count - 1);
+                ApplySlashCommand(_slashSuggestions[_slashIndex]);
+                e.Handled = true;
+                return;
+            }
+        }
         if (e.Key != VirtualKey.Enter)
         {
             return;
         }
-        var ctrl = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control).HasFlag(CoreVirtualKeyStates.Down);
         if (!ctrl)
         {
             return;

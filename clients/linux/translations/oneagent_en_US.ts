@@ -111,7 +111,55 @@
             <source>Updates are not supported on this system.</source>
             <translation>Updates are not supported on this system.</translation>
         </message>
-    </context>
+            <message>
+            <source>ACP</source>
+            <translation>ACP</translation>
+        </message>
+        <message>
+            <source>Accept Edits</source>
+            <translation>Accept Edits</translation>
+        </message>
+        <message>
+            <source>Auto Edit</source>
+            <translation>Auto Edit</translation>
+        </message>
+        <message>
+            <source>Bypass Permissions</source>
+            <translation>Bypass Permissions</translation>
+        </message>
+        <message>
+            <source>CLI builtin</source>
+            <translation>CLI builtin</translation>
+        </message>
+        <message>
+            <source>Default</source>
+            <translation>Default</translation>
+        </message>
+        <message>
+            <source>Full Auto</source>
+            <translation>Full Auto</translation>
+        </message>
+        <message>
+            <source>Plan</source>
+            <translation>Plan</translation>
+        </message>
+        <message>
+            <source>Suggest</source>
+            <translation>Suggest</translation>
+        </message>
+        <message>
+            <source>User skill</source>
+            <translation>User skill</translation>
+        </message>
+        <message>
+            <source>Workspace skill</source>
+            <translation>Workspace skill</translation>
+        </message>
+        <message>
+            <source>YOLO</source>
+            <translation>YOLO</translation>
+        </message>
+</context>
     <context>
         <name>ApprovalCard</name>
         <message>
@@ -280,7 +328,23 @@
             <source>Send</source>
             <translation>Send</translation>
         </message>
-    </context>
+            <message>
+            <source>Compacting…</source>
+            <translation>Compacting…</translation>
+        </message>
+        <message>
+            <source>Context %1% (above 80% warning) · %2 / %3 tokens · click to compact</source>
+            <translation>Context %1% (above 80% warning) · %2 / %3 tokens · click to compact</translation>
+        </message>
+        <message>
+            <source>Context %1% · %2 / %3 tokens · click to compact</source>
+            <translation>Context %1% · %2 / %3 tokens · click to compact</translation>
+        </message>
+        <message>
+            <source>Default effort</source>
+            <translation>Default effort</translation>
+        </message>
+</context>
     <context>
         <name>Conversation</name>
         <message>
@@ -343,7 +407,51 @@
             <source>Send a prompt below to start a new turn.</source>
             <translation>Send a prompt below to start a new turn.</translation>
         </message>
-    </context>
+            <message>
+            <source>%1 tok/s · %2s TTFT · %3 out</source>
+            <translation>%1 tok/s · %2s TTFT · %3 out</translation>
+        </message>
+        <message>
+            <source>Cache hit: %1% (%2 read / %3 write)</source>
+            <translation>Cache hit: %1% (%2 read / %3 write)</translation>
+        </message>
+        <message>
+            <source>Context compacted · %1 · %2 → %3 tokens · %4% context</source>
+            <translation>Context compacted · %1 · %2 → %3 tokens · %4% context</translation>
+        </message>
+        <message>
+            <source>Focus: %1</source>
+            <translation>Focus: %1</translation>
+        </message>
+        <message>
+            <source>Go core summary</source>
+            <translation>Go core summary</translation>
+        </message>
+        <message>
+            <source>Hide summary</source>
+            <translation>Hide summary</translation>
+        </message>
+        <message>
+            <source>Input: %1 tokens</source>
+            <translation>Input: %1 tokens</translation>
+        </message>
+        <message>
+            <source>Show summary</source>
+            <translation>Show summary</translation>
+        </message>
+        <message>
+            <source>Total: %1s · E2E %2 tok/s</source>
+            <translation>Total: %1s · E2E %2 tok/s</translation>
+        </message>
+        <message>
+            <source>auto</source>
+            <translation>auto</translation>
+        </message>
+        <message>
+            <source>native CLI /compact</source>
+            <translation>native CLI /compact</translation>
+        </message>
+</context>
     <context>
         <name>DaemonLauncher</name>
         <message>

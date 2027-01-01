@@ -571,12 +571,19 @@
                                                             <TextBlock Text="{Binding ThoughtHeader}" Foreground="{ThemeResource TextMutedBrush}" FontSize="12" TextWrapping="Wrap" />
                                                         </Border>
                                                         <TextBlock Text="{Binding AssistantText}" Foreground="{ThemeResource TextPrimaryBrush}" FontSize="13" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+                                                        <TextBlock Text="{Binding MetricsSummary}" Visibility="{Binding MetricsVisibility}" ToolTipService.ToolTip="{Binding MetricsDetail}" Foreground="{ThemeResource TextMutedBrush}" FontSize="11" FontFamily="Cascadia Mono, Consolas" IsTextSelectionEnabled="True" />
                                                         <StackPanel Orientation="Horizontal" Spacing="6" Visibility="{Binding StreamingVisibility}">
                                                             <Rectangle Width="6" Height="14" Fill="{ThemeResource AccentBrush}" VerticalAlignment="Center" />
                                                             <TextBlock Text="{Binding StreamingLabel}" FontSize="12" Foreground="{ThemeResource TextMutedBrush}" VerticalAlignment="Center" />
                                                         </StackPanel>
                                                     </StackPanel>
                                                 </Border>
+                                                <Expander Visibility="{Binding CompactionVisibility}" HorizontalAlignment="Left" HorizontalContentAlignment="Stretch" MaxWidth="680" Background="{ThemeResource CardBgBrush}" BorderBrush="{ThemeResource AccentBrush}" BorderThickness="1" CornerRadius="8" Padding="10">
+                                                    <Expander.Header>
+                                                        <TextBlock Text="{Binding CompactionHeader}" Foreground="{ThemeResource AccentBrush}" FontSize="12" FontWeight="SemiBold" />
+                                                    </Expander.Header>
+                                                    <TextBlock Text="{Binding CompactionSummary}" Foreground="{ThemeResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+                                                </Expander>
                                                 <Border Visibility="{Binding ToolVisibility}" HorizontalAlignment="Left" Background="{ThemeResource CardBgBrush}" BorderBrush="{ThemeResource HairlineBrush}" BorderThickness="1" CornerRadius="8" Padding="12,8">
                                                     <StackPanel Orientation="Horizontal" Spacing="8">
                                                         <Ellipse Width="6" Height="6" Fill="{ThemeResource AccentBrush}" VerticalAlignment="Center" />
@@ -606,7 +613,24 @@
                                             <TextBlock x:Name="ComposerBranchChipText" Foreground="{ThemeResource TextMutedBrush}" FontSize="11" FontFamily="Cascadia Mono, Consolas" />
                                         </Border>
                                     </StackPanel>
-                                    <TextBox x:Name="PromptBox" x:Uid="ComposerInput" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="52" MaxHeight="120" KeyDown="PromptBox_KeyDown" Background="{ThemeResource WellBgBrush}" BorderBrush="{ThemeResource HairlineBrush}" CornerRadius="8" />
+                                    <Border x:Name="SlashPopup" Visibility="Collapsed" Background="{ThemeResource CardBgBrush}" BorderBrush="{ThemeResource HairlineStrongBrush}" BorderThickness="1" CornerRadius="8" Padding="4">
+                                        <ScrollViewer MaxHeight="170" VerticalScrollBarVisibility="Auto">
+                                            <StackPanel x:Name="SlashPopupList" Spacing="2" />
+                                        </ScrollViewer>
+                                    </Border>
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <ComboBox x:Name="DriverComboBox" SelectionChanged="DriverComboBox_SelectionChanged" MinWidth="104" />
+                                        <ComboBox x:Name="ModelComboBox" SelectionChanged="ModelComboBox_SelectionChanged" MinWidth="128" />
+                                        <ComboBox x:Name="EffortComboBox" SelectionChanged="EffortComboBox_SelectionChanged" MinWidth="88" />
+                                        <ComboBox x:Name="PermissionComboBox" SelectionChanged="PermissionComboBox_SelectionChanged" MinWidth="118" />
+                                        <Button x:Name="ContextPillButton" Click="ContextPillButton_Click" CornerRadius="12" Padding="8,4" Background="{ThemeResource WellBgBrush}" BorderBrush="{ThemeResource HairlineStrongBrush}">
+                                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                                <TextBlock x:Name="ContextPillRing" FontSize="11" FontFamily="Cascadia Mono, Consolas" />
+                                                <TextBlock x:Name="ContextPillText" FontSize="11" FontFamily="Cascadia Mono, Consolas" />
+                                            </StackPanel>
+                                        </Button>
+                                    </StackPanel>
+                                    <TextBox x:Name="PromptBox" x:Uid="ComposerInput" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="52" MaxHeight="120" KeyDown="PromptBox_KeyDown" TextChanged="PromptBox_TextChanged" Background="{ThemeResource WellBgBrush}" BorderBrush="{ThemeResource HairlineBrush}" CornerRadius="8" />
                                     <Grid>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />

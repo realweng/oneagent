@@ -123,6 +123,9 @@ public struct ThreadInfo: Codable, Equatable, Sendable, Identifiable {
     public let worktreePath: String?
     public let worktreeBranch: String?
     public let baseCommitSHA: String?
+    public let model: String?
+    public let reasoningEffort: String?
+    public let permissionMode: String?
     public let isArchived: Bool
     public let lastEventSeq: UInt64?
     public let createdAtMs: Int64?
@@ -139,11 +142,237 @@ public struct ThreadInfo: Codable, Equatable, Sendable, Identifiable {
         case worktreePath = "worktree_path"
         case worktreeBranch = "worktree_branch"
         case baseCommitSHA = "base_commit_sha"
+        case model
+        case reasoningEffort = "reasoning_effort"
+        case permissionMode = "permission_mode"
         case isArchived = "is_archived"
         case lastEventSeq = "last_event_seq"
         case createdAtMs = "created_at_ms"
         case updatedAtMs = "updated_at_ms"
         case status
+    }
+}
+
+// MARK: - Wave 2: Dynamic driver capabilities, compaction, and turn metrics
+
+public struct DriverModelCapability: Codable, Equatable, Sendable, Identifiable {
+    public let id: String
+    public let label: String
+    public let contextWindow: Int
+    public let supportsEffort: Bool
+    public let defaultEffort: String
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case label
+        case contextWindow = "context_window"
+        case supportsEffort = "supports_effort"
+        case defaultEffort = "default_effort"
+    }
+
+    public init(id: String, label: String, contextWindow: Int = 200000, supportsEffort: Bool = false, defaultEffort: String = "") {
+        self.id = id
+        self.label = label
+        self.contextWindow = contextWindow
+        self.supportsEffort = supportsEffort
+        self.defaultEffort = defaultEffort
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try c.decodeIfPresent(String.self, forKey: .id) ?? ""
+        self.label = try c.decodeIfPresent(String.self, forKey: .label) ?? self.id
+        self.contextWindow = try c.decodeIfPresent(Int.self, forKey: .contextWindow) ?? 0
+        self.supportsEffort = try c.decodeIfPresent(Bool.self, forKey: .supportsEffort) ?? false
+        self.defaultEffort = try c.decodeIfPresent(String.self, forKey: .defaultEffort) ?? ""
+    }
+}
+
+public struct PermissionModeCapability: Codable, Equatable, Sendable, Identifiable {
+    public let id: String
+    public let label: String
+    public let description: String?
+
+    public init(id: String, label: String, description: String? = nil) {
+        self.id = id
+        self.label = label
+        self.description = description
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try c.decodeIfPresent(String.self, forKey: .id) ?? ""
+        self.label = try c.decodeIfPresent(String.self, forKey: .label) ?? self.id
+        self.description = try c.decodeIfPresent(String.self, forKey: .description)
+    }
+}
+
+public struct SlashCommandCapability: Codable, Equatable, Sendable, Identifiable {
+    public let name: String
+    public let description: String
+    public let argsHint: String
+    public let source: String
+
+    public var id: String { name }
+
+    enum CodingKeys: String, CodingKey {
+        case name
+        case description
+        case argsHint = "args_hint"
+        case source
+    }
+
+    public init(name: String, description: String = "", argsHint: String = "", source: String = "cli_builtin") {
+        self.name = name
+        self.description = description
+        self.argsHint = argsHint
+        self.source = source
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
+        self.description = try c.decodeIfPresent(String.self, forKey: .description) ?? ""
+        self.argsHint = try c.decodeIfPresent(String.self, forKey: .argsHint) ?? ""
+        self.source = try c.decodeIfPresent(String.self, forKey: .source) ?? "cli_builtin"
+    }
+}
+
+public struct DriverCapabilities: Codable, Equatable, Sendable {
+    public let driverID: String
+    public let label: String
+    public let available: Bool
+    public let defaultModel: String
+    public let models: [DriverModelCapability]
+    public let effortLevels: [String]
+    public let defaultEffort: String
+    public let permissionModes: [PermissionModeCapability]
+    public let defaultPermissionMode: String
+    public let slashCommands: [SlashCommandCapability]
+    public let contextWindow: Int
+    public let compactionThreshold: Double
+    public let supportsNativeCompact: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case driverID = "driver_id"
+        case label
+        case available
+        case defaultModel = "default_model"
+        case models
+        case effortLevels = "effort_levels"
+        case defaultEffort = "default_effort"
+        case permissionModes = "permission_modes"
+        case defaultPermissionMode = "default_permission_mode"
+        case slashCommands = "slash_commands"
+        case contextWindow = "context_window"
+        case compactionThreshold = "compaction_threshold"
+        case supportsNativeCompact = "supports_native_compact"
+    }
+
+    public init(
+        driverID: String,
+        label: String,
+        available: Bool = true,
+        defaultModel: String = "",
+        models: [DriverModelCapability] = [],
+        effortLevels: [String] = [],
+        defaultEffort: String = "",
+        permissionModes: [PermissionModeCapability] = [],
+        defaultPermissionMode: String = "",
+        slashCommands: [SlashCommandCapability] = [],
+        contextWindow: Int = 200000,
+        compactionThreshold: Double = 0.85,
+        supportsNativeCompact: Bool = false
+    ) {
+        self.driverID = driverID
+        self.label = label
+        self.available = available
+        self.defaultModel = defaultModel
+        self.models = models
+        self.effortLevels = effortLevels
+        self.defaultEffort = defaultEffort
+        self.permissionModes = permissionModes
+        self.defaultPermissionMode = defaultPermissionMode
+        self.slashCommands = slashCommands
+        self.contextWindow = contextWindow
+        self.compactionThreshold = compactionThreshold
+        self.supportsNativeCompact = supportsNativeCompact
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.driverID = try c.decodeIfPresent(String.self, forKey: .driverID) ?? ""
+        self.label = try c.decodeIfPresent(String.self, forKey: .label) ?? self.driverID
+        self.available = try c.decodeIfPresent(Bool.self, forKey: .available) ?? false
+        self.defaultModel = try c.decodeIfPresent(String.self, forKey: .defaultModel) ?? ""
+        self.models = try c.decodeIfPresent([DriverModelCapability].self, forKey: .models) ?? []
+        self.effortLevels = try c.decodeIfPresent([String].self, forKey: .effortLevels) ?? []
+        self.defaultEffort = try c.decodeIfPresent(String.self, forKey: .defaultEffort) ?? ""
+        self.permissionModes = try c.decodeIfPresent([PermissionModeCapability].self, forKey: .permissionModes) ?? []
+        self.defaultPermissionMode = try c.decodeIfPresent(String.self, forKey: .defaultPermissionMode) ?? ""
+        self.slashCommands = try c.decodeIfPresent([SlashCommandCapability].self, forKey: .slashCommands) ?? []
+        self.contextWindow = try c.decodeIfPresent(Int.self, forKey: .contextWindow) ?? 200000
+        self.compactionThreshold = try c.decodeIfPresent(Double.self, forKey: .compactionThreshold) ?? 0.85
+        self.supportsNativeCompact = try c.decodeIfPresent(Bool.self, forKey: .supportsNativeCompact) ?? false
+    }
+}
+
+public struct CompactThreadResult: Codable, Equatable, Sendable {
+    public let threadID: String
+    public let method: String
+    public let summary: String
+    public let focusNote: String?
+    public let previousSession: String?
+    public let tokensBefore: Int
+    public let tokensAfter: Int
+    public let contextPercent: Double
+    public let compactedAtMs: Int64
+
+    enum CodingKeys: String, CodingKey {
+        case threadID = "thread_id"
+        case method
+        case summary
+        case focusNote = "focus_note"
+        case previousSession = "previous_session_id"
+        case tokensBefore = "tokens_before"
+        case tokensAfter = "tokens_after"
+        case contextPercent = "context_percent"
+        case compactedAtMs = "compacted_at_ms"
+    }
+
+    public init(
+        threadID: String,
+        method: String,
+        summary: String,
+        focusNote: String? = nil,
+        previousSession: String? = nil,
+        tokensBefore: Int,
+        tokensAfter: Int,
+        contextPercent: Double,
+        compactedAtMs: Int64
+    ) {
+        self.threadID = threadID
+        self.method = method
+        self.summary = summary
+        self.focusNote = focusNote
+        self.previousSession = previousSession
+        self.tokensBefore = tokensBefore
+        self.tokensAfter = tokensAfter
+        self.contextPercent = contextPercent
+        self.compactedAtMs = compactedAtMs
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.threadID = try c.decodeIfPresent(String.self, forKey: .threadID) ?? ""
+        self.method = try c.decodeIfPresent(String.self, forKey: .method) ?? "core_summary"
+        self.summary = try c.decodeIfPresent(String.self, forKey: .summary) ?? ""
+        self.focusNote = try c.decodeIfPresent(String.self, forKey: .focusNote)
+        self.previousSession = try c.decodeIfPresent(String.self, forKey: .previousSession)
+        self.tokensBefore = try c.decodeIfPresent(Int.self, forKey: .tokensBefore) ?? 0
+        self.tokensAfter = try c.decodeIfPresent(Int.self, forKey: .tokensAfter) ?? 0
+        self.contextPercent = try c.decodeIfPresent(Double.self, forKey: .contextPercent) ?? 0
+        self.compactedAtMs = try c.decodeIfPresent(Int64.self, forKey: .compactedAtMs) ?? 0
     }
 }
 
@@ -943,7 +1172,10 @@ public final class UDSIPCClient: @unchecked Sendable {
         driverID: String,
         workspacePath: String = "",
         worktreeEnabled: Bool = false,
-        branch: String = ""
+        branch: String = "",
+        model: String = "",
+        reasoningEffort: String = "",
+        permissionMode: String = ""
     ) async throws -> ThreadInfo {
         struct Params: Encodable {
             let project_id: String
@@ -952,6 +1184,9 @@ public final class UDSIPCClient: @unchecked Sendable {
             let workspace_path: String
             let worktree_enabled: Bool
             let branch: String
+            let model: String?
+            let reasoning_effort: String?
+            let permission_mode: String?
         }
         return try await call(
             method: "thread.create",
@@ -961,9 +1196,69 @@ public final class UDSIPCClient: @unchecked Sendable {
                 driver_id: driverID,
                 workspace_path: workspacePath,
                 worktree_enabled: worktreeEnabled,
-                branch: branch
+                branch: branch,
+                model: model.isEmpty ? nil : model,
+                reasoning_effort: reasoningEffort.isEmpty ? nil : reasoningEffort,
+                permission_mode: permissionMode.isEmpty ? nil : permissionMode
             ),
             as: ThreadInfo.self
+        )
+    }
+
+    public func driverCapabilities(driverID: String, workspacePath: String = "") async throws -> DriverCapabilities {
+        struct Params: Encodable {
+            let driver_id: String
+            let workspace_path: String
+        }
+        return try await call(
+            method: "driver.capabilities",
+            params: Params(driver_id: driverID, workspace_path: workspacePath),
+            as: DriverCapabilities.self
+        )
+    }
+
+    public func updateThreadConfig(
+        threadID: String,
+        model: String? = nil,
+        reasoningEffort: String? = nil,
+        permissionMode: String? = nil
+    ) async throws -> ThreadInfo {
+        struct Params: Encodable {
+            let thread_id: String
+            let model: String?
+            let reasoning_effort: String?
+            let permission_mode: String?
+        }
+        return try await call(
+            method: "thread.update_config",
+            params: Params(
+                thread_id: threadID,
+                model: model,
+                reasoning_effort: reasoningEffort,
+                permission_mode: permissionMode
+            ),
+            as: ThreadInfo.self
+        )
+    }
+
+    public func compactThread(
+        threadID: String,
+        focusNote: String = "",
+        automatic: Bool = false
+    ) async throws -> CompactThreadResult {
+        struct Params: Encodable {
+            let thread_id: String
+            let focus_note: String?
+            let automatic: Bool
+        }
+        return try await call(
+            method: "thread.compact",
+            params: Params(
+                thread_id: threadID,
+                focus_note: focusNote.isEmpty ? nil : focusNote,
+                automatic: automatic
+            ),
+            as: CompactThreadResult.self
         )
     }
 
@@ -982,17 +1277,31 @@ public final class UDSIPCClient: @unchecked Sendable {
         threadID: String,
         prompt: String,
         driverID: String = "",
-        secretEnv: [String: String]? = nil
+        secretEnv: [String: String]? = nil,
+        model: String = "",
+        reasoningEffort: String = "",
+        permissionMode: String = ""
     ) async throws -> StartTurnResult {
         struct Params: Encodable {
             let thread_id: String
             let prompt: String
             let driver_id: String
             let secret_env: [String: String]?
+            let model: String?
+            let reasoning_effort: String?
+            let permission_mode: String?
         }
         return try await call(
             method: "turn.start",
-            params: Params(thread_id: threadID, prompt: prompt, driver_id: driverID, secret_env: secretEnv),
+            params: Params(
+                thread_id: threadID,
+                prompt: prompt,
+                driver_id: driverID,
+                secret_env: secretEnv,
+                model: model.isEmpty ? nil : model,
+                reasoning_effort: reasoningEffort.isEmpty ? nil : reasoningEffort,
+                permission_mode: permissionMode.isEmpty ? nil : permissionMode
+            ),
             as: StartTurnResult.self
         )
     }

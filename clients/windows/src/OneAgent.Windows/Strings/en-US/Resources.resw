@@ -1008,4 +1008,73 @@
   <data name="error.ERR_UPDATE_INSTALL_FAILED" xml:space="preserve">
     <value>Could not launch the update installer.</value>
   </data>
+  <data name="ComposerEffortDefault" xml:space="preserve">
+    <value>Default effort</value>
+  </data>
+  <data name="ComposerContextCompacting" xml:space="preserve">
+    <value>Compacting…</value>
+  </data>
+  <data name="ComposerContextTooltip" xml:space="preserve">
+    <value>Context {0:0}% · {1} / {2} tokens · click to compact</value>
+  </data>
+  <data name="ComposerContextTooltipWarning" xml:space="preserve">
+    <value>Context {0:0}% (above 80% warning) · {1} / {2} tokens · click to compact</value>
+  </data>
+  <data name="PermissionModeDefault" xml:space="preserve">
+    <value>Default</value>
+  </data>
+  <data name="PermissionModePlan" xml:space="preserve">
+    <value>Plan</value>
+  </data>
+  <data name="PermissionModeAcceptEdits" xml:space="preserve">
+    <value>Accept Edits</value>
+  </data>
+  <data name="PermissionModeBypassPermissions" xml:space="preserve">
+    <value>Bypass Permissions</value>
+  </data>
+  <data name="PermissionModeSuggest" xml:space="preserve">
+    <value>Suggest</value>
+  </data>
+  <data name="PermissionModeAutoEdit" xml:space="preserve">
+    <value>Auto Edit</value>
+  </data>
+  <data name="PermissionModeFullAuto" xml:space="preserve">
+    <value>Full Auto</value>
+  </data>
+  <data name="PermissionModeYolo" xml:space="preserve">
+    <value>YOLO</value>
+  </data>
+  <data name="SlashSourceCli" xml:space="preserve">
+    <value>CLI</value>
+  </data>
+  <data name="SlashSourceAcp" xml:space="preserve">
+    <value>ACP</value>
+  </data>
+  <data name="SlashSourceWorkspace" xml:space="preserve">
+    <value>Workspace</value>
+  </data>
+  <data name="SlashSourceUser" xml:space="preserve">
+    <value>User</value>
+  </data>
+  <data name="ChatMetricsInput" xml:space="preserve">
+    <value>Input: {0} tokens</value>
+  </data>
+  <data name="ChatMetricsCache" xml:space="preserve">
+    <value>Cache hit: {0:0.0}% ({1} read / {2} write)</value>
+  </data>
+  <data name="ChatMetricsTotal" xml:space="preserve">
+    <value>Total: {0:0.0}s · E2E {1:0.0} tok/s</value>
+  </data>
+  <data name="ChatCompactedMethodNative" xml:space="preserve">
+    <value>native CLI /compact</value>
+  </data>
+  <data name="ChatCompactedMethodCore" xml:space="preserve">
+    <value>Go core summary</value>
+  </data>
+  <data name="ChatCompactedHeader" xml:space="preserve">
+    <value>Context compacted · {0} · {1} → {2} tokens · {3:0.0}% context</value>
+  </data>
+  <data name="ChatCompactedAutomatic" xml:space="preserve">
+    <value>auto</value>
+  </data>
 </root>

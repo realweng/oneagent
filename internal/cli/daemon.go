@@ -186,7 +186,7 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 			"pending_approvals":  len(approvals.ListPending()),
 			"active_turns":       activeTurns,
 			"debug":              diag.Enabled(),
-			"capabilities":       []string{"events.push", "events.replay", "sessions", "git.diff", "worktree.list", "worktree.merge", "worktree.remove", "comment.add", "comment.list", "comment.delete", "comment.assemble_prompt", "skill.status", "skill.lock", "skill.verify", "ssh.call", "driver.list", "update"},
+			"capabilities":       []string{"events.push", "events.replay", "sessions", "git.diff", "worktree.list", "worktree.merge", "worktree.remove", "comment.add", "comment.list", "comment.delete", "comment.assemble_prompt", "skill.status", "skill.lock", "skill.verify", "ssh.call", "driver.list", "driver.capabilities", "thread.update_config", "thread.compact", "context.usage", "update"},
 		}, nil
 	})
 
@@ -250,6 +250,8 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 				}
 				cancel()
 			}
+			caps := sessions.DriverCapabilities(ctx, id, p.WorkspacePath)
+			caps.Available = derr == nil && caps.Available
 			drivers = append(drivers, map[string]any{
 				"driver_id":                        id,
 				"label":                            labels[id],
@@ -263,9 +265,28 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 				"detail":                           detail,
 				"executable_path":                  resolvedPath,
 				"cli_version":                      cliVersion,
+				"capabilities":                     caps,
 			})
 		}
 		return map[string]any{"drivers": drivers}, nil
+	})
+
+	srv.Handle("driver.capabilities", func(ctx context.Context, params json.RawMessage) (any, *transport.RPCErrorObj) {
+		var p struct {
+			DriverID      string `json:"driver_id"`
+			WorkspacePath string `json:"workspace_path"`
+		}
+		if len(params) > 0 {
+			if err := json.Unmarshal(params, &p); err != nil {
+				return nil, invalidParams(err.Error())
+			}
+		}
+		p.DriverID = strings.ToLower(strings.TrimSpace(p.DriverID))
+		if p.DriverID == "" {
+			return nil, invalidParams("driver_id is required")
+		}
+		caps := sessions.DriverCapabilities(ctx, p.DriverID, p.WorkspacePath)
+		return caps, nil
 	})
 
 	// ---- Event subscription ----
@@ -379,6 +400,30 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 			return nil, mapSessionError(err)
 		}
 		return thr, nil
+	})
+
+	srv.Handle("thread.update_config", func(ctx context.Context, params json.RawMessage) (any, *transport.RPCErrorObj) {
+		var p orchestrator.UpdateThreadConfigRequest
+		if err := json.Unmarshal(params, &p); err != nil {
+			return nil, invalidParams(err.Error())
+		}
+		thr, err := sessions.UpdateThreadConfig(ctx, p)
+		if err != nil {
+			return nil, mapSessionError(err)
+		}
+		return thr, nil
+	})
+
+	srv.Handle("thread.compact", func(ctx context.Context, params json.RawMessage) (any, *transport.RPCErrorObj) {
+		var p orchestrator.CompactThreadRequest
+		if err := json.Unmarshal(params, &p); err != nil {
+			return nil, invalidParams(err.Error())
+		}
+		res, err := sessions.CompactThread(ctx, p)
+		if err != nil {
+			return nil, mapSessionError(err)
+		}
+		return res, nil
 	})
 
 	srv.Handle("turn.start", func(ctx context.Context, params json.RawMessage) (any, *transport.RPCErrorObj) {
@@ -923,7 +968,7 @@ func mapSessionError(err error) *transport.RPCErrorObj {
 		return &transport.RPCErrorObj{Code: transport.CodeInvalidRequest, ErrorCode: transport.ErrCodeNotFound, Message: err.Error()}
 	case errors.Is(err, orchestrator.ErrTurnRunning):
 		return &transport.RPCErrorObj{Code: transport.CodeConflict, ErrorCode: transport.ErrCodeTurnRunning, Message: err.Error()}
-	case errors.Is(err, orchestrator.ErrConflict):
+	case errors.Is(err, orchestrator.ErrConflict), errors.Is(err, orchestrator.ErrCompactionInProgress):
 		return &transport.RPCErrorObj{Code: transport.CodeConflict, ErrorCode: transport.ErrCodeConflict, Message: err.Error()}
 	case errors.Is(err, orchestrator.ErrDriverUnavailable):
 		return &transport.RPCErrorObj{Code: transport.CodeInvalidRequest, ErrorCode: transport.ErrCodeDriverUnavailable, Message: err.Error()}

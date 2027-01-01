@@ -30,6 +30,7 @@ func runFakeCodexCLI() {
 	}
 	failingItem := os.Getenv("ONEAGENT_FAKE_CODEX_MODE") == "failing-item"
 	out := os.Getenv("FAKE_CODEX_OUT")
+	reqOut := os.Getenv("FAKE_CODEX_REQ_OUT")
 	enc := json.NewEncoder(os.Stdout)
 	emit := func(v any) { _ = enc.Encode(v) }
 	logLine := func(msg string) {
@@ -58,6 +59,14 @@ func runFakeCodexCLI() {
 		method, _ := msg["method"].(string)
 		mid := msg["id"]
 		params, _ := msg["params"].(map[string]any)
+		if reqOut != "" && method != "" {
+			if b, merr := json.Marshal(map[string]any{"method": method, "params": params}); merr == nil {
+				if f, ferr := os.OpenFile(reqOut, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600); ferr == nil {
+					_, _ = f.Write(append(b, '\n'))
+					_ = f.Close()
+				}
+			}
+		}
 
 		switch method {
 		case "initialize":
@@ -129,7 +138,10 @@ func runFakeCodexCLI() {
 			logLine(decision)
 			emit(map[string]any{"jsonrpc": "2.0", "method": "codex/event", "params": map[string]any{"conversationId": conv, "msg": map[string]any{"type": "exec_command_begin", "call_id": "call_1", "command": []any{"bash", "-lc", "echo hi"}}}})
 			emit(map[string]any{"jsonrpc": "2.0", "method": "codex/event", "params": map[string]any{"conversationId": conv, "msg": map[string]any{"type": "exec_command_end", "call_id": "call_1", "exit_code": 0}}})
-			emit(map[string]any{"jsonrpc": "2.0", "method": "codex/event", "params": map[string]any{"conversationId": conv, "msg": map[string]any{"type": "task_complete", "last_agent_message": "done"}}})
+			emit(map[string]any{"jsonrpc": "2.0", "method": "codex/event", "params": map[string]any{"conversationId": conv, "msg": map[string]any{
+				"type": "task_complete", "last_agent_message": "done",
+				"usage": map[string]any{"input_tokens": 90, "output_tokens": 15, "cache_read_input_tokens": 30},
+			}}})
 		}
 	}
 }

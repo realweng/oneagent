@@ -27,6 +27,13 @@ func runFakeClaudeCLI() {
 		os.Exit(7)
 	}
 	out := os.Getenv("FAKE_CLAUDE_OUT")
+	if argsOut := os.Getenv("FAKE_CLAUDE_ARGS_OUT"); argsOut != "" {
+		f, err := os.OpenFile(argsOut, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+		if err == nil {
+			_, _ = f.WriteString(strings.Join(os.Args[1:], " ") + "\n")
+			_ = f.Close()
+		}
+	}
 	enc := json.NewEncoder(os.Stdout)
 	emit := func(v any) { _ = enc.Encode(v) }
 
@@ -75,7 +82,13 @@ func runFakeClaudeCLI() {
 			appendFakeOutcome(out, verdict)
 		}
 		emit(map[string]any{"type": "assistant", "message": map[string]any{"role": "assistant", "content": []any{map[string]any{"type": "tool_use", "id": "toolu_1", "name": "Bash", "input": map[string]any{"command": "echo hi"}}}}})
-		emit(map[string]any{"type": "result", "subtype": "success", "result": "done", "stop_reason": "end_turn", "session_id": "claude-fake-sess-1"})
+		emit(map[string]any{
+			"type": "result", "subtype": "success", "result": "done", "stop_reason": "end_turn", "session_id": "claude-fake-sess-1",
+			"usage": map[string]any{
+				"input_tokens": 100, "output_tokens": 20,
+				"cache_read_input_tokens": 40, "cache_creation_input_tokens": 5,
+			},
+		})
 	}
 }
 

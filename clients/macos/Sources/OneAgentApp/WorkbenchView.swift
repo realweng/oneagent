@@ -41,6 +41,9 @@ struct WorkbenchView: View {
     @State private var showSidebar = true
     @State private var activeSection: TopSection = .workbench
     @State private var collapsedToolMessageIDs: Set<String> = []
+    @State private var collapsedCompactionMessageIDs: Set<String> = []
+    @State private var hoveredMetricsMessageID: String?
+    @State private var slashSelectionIndex: Int = 0
     @State private var copiedMessageID: String?
     @FocusState private var isComposerFocused: Bool
     @FocusState private var isCommentFocused: Bool
@@ -845,7 +848,11 @@ struct WorkbenchView: View {
         .background(OneAgentColors.windowBg)
     }
 
+    @ViewBuilder
     private func messageRow(_ msg: ConversationMessage) -> some View {
+        if let info = msg.compaction {
+            compactionCard(msg, info)
+        } else {
         HStack(alignment: .top, spacing: OneAgentMetrics.s12) {
             // Fixed 28pt Avatar Column for clean vertical alignment across the entire stream
             avatarBadge(for: msg.role)
@@ -934,10 +941,15 @@ struct WorkbenchView: View {
                                     .strokeBorder(OneAgentColors.hairline, lineWidth: 1)
                             )
                         }
+
+                        if let metrics = msg.metrics {
+                            assistantMetricsFooter(metrics, messageID: msg.id)
+                        }
                     }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
         }
     }
 
@@ -969,7 +981,240 @@ struct WorkbenchView: View {
                 .font(.system(size: 12))
                 .foregroundStyle(OneAgentColors.textMuted)
                 .frame(width: 28, height: 28)
+        case .compaction:
+            Image(systemName: "rectangle.compress.vertical")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(OneAgentColors.accent)
+                .frame(width: 28, height: 28)
+                .background(OneAgentColors.accentSoft, in: RoundedRectangle(cornerRadius: OneAgentMetrics.innerRadius, style: .continuous))
         }
+    }
+
+    // MARK: - Wave 2: Assistant Metrics Footer, Compaction Card & Slash Popup
+
+    @ViewBuilder
+    private func assistantMetricsFooter(_ metrics: MessageMetrics, messageID: String) -> some View {
+        let summary = String(
+            format: "%.1f tok/s · %.1fs TTFT · %d out",
+            metrics.genTPS,
+            Double(metrics.ttftMs) / 1000.0,
+            metrics.outputTokens
+        )
+        let detail = metricsDetailText(metrics)
+        let hovering = hoveredMetricsMessageID == messageID
+        VStack(alignment: .leading, spacing: OneAgentMetrics.s4) {
+            HStack(spacing: 5) {
+                Image(systemName: "gauge.with.dots.needle.33percent")
+                    .font(.system(size: 10))
+                    .foregroundStyle(metrics.approx ? OneAgentColors.textMuted : OneAgentColors.accent)
+                Text(summary)
+                    .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                    .monospacedDigit()
+                    .foregroundStyle(OneAgentColors.textSecondary)
+                if metrics.approx {
+                    Text("~")
+                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(OneAgentColors.textMuted)
+                }
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(OneAgentColors.wellBg, in: RoundedRectangle(cornerRadius: OneAgentMetrics.pillRadius, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: OneAgentMetrics.pillRadius, style: .continuous)
+                    .strokeBorder(OneAgentColors.hairline, lineWidth: 0.75)
+            )
+
+            if hovering {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(store.Lf("chat.metrics_input", metrics.inputTokens))
+                    Text(store.Lf(
+                        "chat.metrics_cache",
+                        metrics.cacheHitPercent,
+                        metrics.cacheReadTokens,
+                        metrics.cacheCreationTokens
+                    ))
+                    Text(store.Lf(
+                        "chat.metrics_total",
+                        Double(metrics.totalDurationMs) / 1000.0,
+                        metrics.e2eTPS
+                    ))
+                }
+                .font(.system(size: 10.5, weight: .regular, design: .monospaced))
+                .monospacedDigit()
+                .foregroundStyle(OneAgentColors.textSecondary)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 7)
+                .background(OneAgentColors.cardBg, in: RoundedRectangle(cornerRadius: OneAgentMetrics.innerRadius, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: OneAgentMetrics.innerRadius, style: .continuous)
+                        .strokeBorder(OneAgentColors.hairlineStrong, lineWidth: 0.75)
+                )
+                .transition(.opacity)
+            }
+        }
+        .onHover { inside in
+            withAnimation(OneAgentMotion.hover(reduceMotion: reduceMotion)) {
+                if inside {
+                    hoveredMetricsMessageID = messageID
+                } else if hoveredMetricsMessageID == messageID {
+                    hoveredMetricsMessageID = nil
+                }
+            }
+        }
+        .help(detail)
+    }
+
+    private func metricsDetailText(_ metrics: MessageMetrics) -> String {
+        let input = store.Lf("chat.metrics_input", metrics.inputTokens)
+        let cache = store.Lf(
+            "chat.metrics_cache",
+            metrics.cacheHitPercent,
+            metrics.cacheReadTokens,
+            metrics.cacheCreationTokens
+        )
+        let total = store.Lf("chat.metrics_total", Double(metrics.totalDurationMs) / 1000.0, metrics.e2eTPS)
+        return "\(input) · \(cache) · \(total)"
+    }
+
+    private func compactionCard(_ msg: ConversationMessage, _ info: CompactionCardInfo) -> some View {
+        let collapsed = collapsedCompactionMessageIDs.contains(msg.id)
+        let methodKey = "chat.compacted_method.\(info.method)"
+        let methodLabel = store.L(methodKey) == methodKey ? info.method : store.L(methodKey)
+        return HStack(alignment: .top, spacing: OneAgentMetrics.s12) {
+            avatarBadge(for: .compaction)
+            VStack(alignment: .leading, spacing: OneAgentMetrics.s8) {
+                HStack(spacing: OneAgentMetrics.s8) {
+                    Image(systemName: "rectangle.compress.vertical")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(OneAgentColors.accent)
+                    Text(store.L("chat.compacted_title"))
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(OneAgentColors.textPrimary)
+                    statusChip(methodLabel, fg: OneAgentColors.accent, bg: OneAgentColors.accentSoft, mono: true)
+                    if info.automatic {
+                        statusChip(store.L("chat.compacted_automatic"), fg: OneAgentColors.warning, bg: OneAgentColors.warningSoft, mono: true)
+                    }
+                    Spacer(minLength: OneAgentMetrics.s8)
+                    Text(msg.timestamp)
+                        .font(.system(size: 10.5, weight: .regular, design: .monospaced))
+                        .monospacedDigit()
+                        .foregroundStyle(OneAgentColors.textMuted)
+                    Button {
+                        withAnimation(OneAgentMotion.spring(reduceMotion: reduceMotion)) {
+                            if collapsed {
+                                collapsedCompactionMessageIDs.remove(msg.id)
+                            } else {
+                                collapsedCompactionMessageIDs.insert(msg.id)
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: collapsed ? "chevron.down" : "chevron.up")
+                                .font(.system(size: 9.5, weight: .semibold))
+                            Text(store.L(collapsed ? "chat.compacted_expand" : "chat.compacted_collapse"))
+                                .font(.system(size: 10.5, weight: .medium))
+                        }
+                    }
+                    .buttonStyle(OneAgentInteractiveButtonStyle(variant: .ghost, cornerRadius: OneAgentMetrics.pillRadius))
+                }
+                Text(store.Lf("chat.compacted_tokens", info.tokensBefore, info.tokensAfter, info.contextPercent))
+                    .font(.system(size: 11, weight: .medium, design: .monospaced))
+                    .monospacedDigit()
+                    .foregroundStyle(OneAgentColors.textSecondary)
+                if !info.focusNote.isEmpty {
+                    Text(store.Lf("chat.compacted_focus", info.focusNote))
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(OneAgentColors.textSecondary)
+                }
+                if !collapsed {
+                    OneAgentHairline(orientation: .horizontal)
+                    Text(info.summary)
+                        .font(.system(size: 11.5, weight: .regular, design: .monospaced))
+                        .foregroundStyle(OneAgentColors.textSecondary)
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(OneAgentMetrics.s12)
+            .oneAgentCard(
+                cornerRadius: OneAgentMetrics.outerRadius,
+                fill: OneAgentColors.cardBg,
+                borderColor: OneAgentColors.accentBorder,
+                isDark: isDark,
+                elevated: false
+            )
+        }
+    }
+
+    private func sourceBadgeLabel(_ source: String) -> String {
+        let key = "slash.source.\(source)"
+        let localized = store.L(key)
+        return localized == key ? source.uppercased() : localized
+    }
+
+    private func slashSuggestionRow(_ cmd: SlashCommandCapability, isSelected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: OneAgentMetrics.s8) {
+                Text(cmd.name)
+                    .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(OneAgentColors.textPrimary)
+                if !cmd.argsHint.isEmpty {
+                    Text(cmd.argsHint)
+                        .font(.system(size: 10.5, weight: .regular, design: .monospaced))
+                        .foregroundStyle(OneAgentColors.textMuted)
+                        .lineLimit(1)
+                }
+                if !cmd.description.isEmpty {
+                    Text(cmd.description)
+                        .font(.system(size: 11))
+                        .foregroundStyle(OneAgentColors.textSecondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: OneAgentMetrics.s8)
+                badgeView(sourceBadgeLabel(cmd.source))
+            }
+            .padding(.horizontal, OneAgentMetrics.s12)
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(isSelected ? OneAgentColors.accentSoft.opacity(0.65) : Color.clear)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func badgeView(_ label: String) -> some View {
+        Text(label)
+            .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+            .foregroundStyle(OneAgentColors.accent)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(OneAgentColors.accentSoft, in: RoundedRectangle(cornerRadius: OneAgentMetrics.pillRadius, style: .continuous))
+    }
+
+    @ViewBuilder
+    private func slashCompletionPopup(for thread: AgentThread) -> some View {
+        let suggestions = store.slashSuggestions(for: thread)
+        let selected = min(max(slashSelectionIndex, 0), max(suggestions.count - 1, 0))
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(spacing: 0) {
+                    ForEach(Array(suggestions.enumerated()), id: \.element.id) { offset, cmd in
+                        slashSuggestionRow(cmd, isSelected: offset == selected) {
+                            store.applySlashCommand(cmd)
+                            slashSelectionIndex = 0
+                        }
+                    }
+                }
+            }
+            .frame(maxHeight: 190)
+        }
+        .background(OneAgentColors.cardBg, in: RoundedRectangle(cornerRadius: OneAgentMetrics.innerRadius, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: OneAgentMetrics.innerRadius, style: .continuous)
+                .strokeBorder(OneAgentColors.hairlineStrong, lineWidth: 0.75)
+        )
     }
 
     // MARK: - Native Approval Confirmation Deck
@@ -1112,6 +1357,10 @@ struct WorkbenchView: View {
 
     private func composerCard(for thread: AgentThread) -> some View {
         VStack(spacing: OneAgentMetrics.s8) {
+            if !store.slashSuggestions(for: thread).isEmpty {
+                slashCompletionPopup(for: thread)
+            }
+
             TextField(store.L("chat.composer_placeholder"), text: $store.draftPrompt)
                 .textFieldStyle(.plain)
                 .font(.system(size: 13.5))
@@ -1119,48 +1368,52 @@ struct WorkbenchView: View {
                 .focused($isComposerFocused)
                 .focusEffectDisabled()
                 .onSubmit { store.sendPrompt() }
+                .onKeyPress(.downArrow) {
+                    let suggestions = store.slashSuggestions(for: thread)
+                    guard !suggestions.isEmpty else { return .ignored }
+                    slashSelectionIndex = min(slashSelectionIndex + 1, suggestions.count - 1)
+                    return .handled
+                }
+                .onKeyPress(.upArrow) {
+                    let suggestions = store.slashSuggestions(for: thread)
+                    guard !suggestions.isEmpty else { return .ignored }
+                    slashSelectionIndex = max(slashSelectionIndex - 1, 0)
+                    return .handled
+                }
+                .onKeyPress(.tab) {
+                    let suggestions = store.slashSuggestions(for: thread)
+                    guard !suggestions.isEmpty else { return .ignored }
+                    let idx = min(max(slashSelectionIndex, 0), suggestions.count - 1)
+                    store.applySlashCommand(suggestions[idx])
+                    slashSelectionIndex = 0
+                    return .handled
+                }
+                .onKeyPress(.return) {
+                    let suggestions = store.slashSuggestions(for: thread)
+                    guard !suggestions.isEmpty else { return .ignored }
+                    let idx = min(max(slashSelectionIndex, 0), suggestions.count - 1)
+                    store.applySlashCommand(suggestions[idx])
+                    slashSelectionIndex = 0
+                    return .handled
+                }
+                .onChange(of: store.draftPrompt) { _, _ in
+                    slashSelectionIndex = 0
+                }
                 .padding(.horizontal, 4)
                 .padding(.top, 2)
 
-            // Baseline-aligned Composer toolbar: Driver selector + Worktree pill + Attach + Send ↑
+            // Wave 2 dynamic config bar: driver / model / effort / permission mode + context ring.
             HStack(alignment: .center, spacing: OneAgentMetrics.s8) {
-                Menu {
-                    ForEach(CLIDriver.allCases) { drv in
-                        Button {
-                            store.setActiveThreadDriver(drv)
-                        } label: {
-                            HStack {
-                                Text(store.L("driver.\(drv.rawValue)"))
-                                if thread.driver == drv {
-                                    Image(systemName: "checkmark")
-                                }
-                            }
-                        }
-                    }
-                } label: {
-                    HStack(spacing: 5) {
-                        Circle()
-                            .fill(OneAgentColors.accent)
-                            .frame(width: 6, height: 6)
-                        Text(store.L("driver.\(thread.driver.rawValue)"))
-                            .font(.system(size: 11.5, weight: .medium))
-                        Image(systemName: "chevron.up.chevron.down")
-                            .font(.system(size: 9, weight: .semibold))
-                            .foregroundStyle(OneAgentColors.textMuted)
-                    }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 5)
-                    .background(OneAgentColors.wellBg, in: RoundedRectangle(cornerRadius: OneAgentMetrics.innerRadius, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: OneAgentMetrics.innerRadius, style: .continuous)
-                            .strokeBorder(OneAgentColors.hairline, lineWidth: 0.75)
-                    )
-                    .foregroundStyle(OneAgentColors.textPrimary)
-                }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .fixedSize()
+                driverSelector(for: thread)
+                modelSelector(for: thread)
+                effortSelector(for: thread)
+                permissionSelector(for: thread)
+                Spacer(minLength: OneAgentMetrics.s4)
+                contextPill(for: thread)
+            }
 
+            // Baseline-aligned Composer toolbar: Worktree pill + New Thread + Stop + Send ↑
+            HStack(alignment: .center, spacing: OneAgentMetrics.s8) {
                 if let branch = thread.worktreeBranch {
                     HStack(spacing: 4) {
                         Image(systemName: "arrow.triangle.branch")
@@ -1234,6 +1487,192 @@ struct WorkbenchView: View {
         .padding(.horizontal, OneAgentMetrics.s20)
         .padding(.top, OneAgentMetrics.s8)
         .padding(.bottom, OneAgentMetrics.s16)
+    }
+
+    private func selectorLabel(icon: String, text: String, warning: Bool = false) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: icon)
+                .font(.system(size: 9.5, weight: .semibold))
+                .foregroundStyle(warning ? OneAgentColors.warning : OneAgentColors.accent)
+            Text(text)
+                .font(.system(size: 11, weight: .medium))
+                .lineLimit(1)
+            Image(systemName: "chevron.up.chevron.down")
+                .font(.system(size: 8.5, weight: .semibold))
+                .foregroundStyle(OneAgentColors.textMuted)
+        }
+        .padding(.horizontal, 7)
+        .padding(.vertical, 4)
+        .background(OneAgentColors.wellBg, in: RoundedRectangle(cornerRadius: OneAgentMetrics.innerRadius, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: OneAgentMetrics.innerRadius, style: .continuous)
+                .strokeBorder(warning ? OneAgentColors.warningBorder : OneAgentColors.hairline, lineWidth: 0.75)
+        )
+        .foregroundStyle(warning ? OneAgentColors.warning : OneAgentColors.textPrimary)
+    }
+
+    @ViewBuilder
+    private func driverSelector(for thread: AgentThread) -> some View {
+        Menu {
+            ForEach(CLIDriver.allCases) { drv in
+                Button {
+                    store.setActiveThreadDriver(drv)
+                } label: {
+                    HStack {
+                        Text(store.L("driver.\(drv.rawValue)"))
+                        if thread.driver == drv {
+                            Image(systemName: "checkmark")
+                        }
+                    }
+                }
+            }
+        } label: {
+            selectorLabel(icon: "terminal", text: store.L("driver.\(thread.driver.rawValue)"))
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+    }
+
+    @ViewBuilder
+    private func modelSelector(for thread: AgentThread) -> some View {
+        if let caps = store.capabilities(for: thread.driver), !caps.models.isEmpty {
+            let current = store.effectiveModel(for: thread)
+            let currentLabel = caps.models.first(where: { $0.id == current })?.label ?? (current.isEmpty ? store.L("composer.model_default") : current)
+            Menu {
+                ForEach(caps.models) { model in
+                    Button {
+                        store.setActiveThreadModel(model.id)
+                    } label: {
+                        HStack {
+                            Text("\(model.label) · \(model.contextWindow / 1000)k")
+                            if current == model.id {
+                                Image(systemName: "checkmark")
+                            }
+                        }
+                    }
+                }
+            } label: {
+                selectorLabel(icon: "cpu", text: currentLabel)
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help(store.L("composer.model_tooltip"))
+        }
+    }
+
+    @ViewBuilder
+    private func effortSelector(for thread: AgentThread) -> some View {
+        if let caps = store.capabilities(for: thread.driver), store.supportsEffort(for: thread), !caps.effortLevels.isEmpty {
+            let current = store.effectiveEffort(for: thread)
+            Menu {
+                Button {
+                    store.setActiveThreadEffort("")
+                } label: {
+                    HStack {
+                        Text(store.L("composer.effort_default"))
+                        if thread.reasoningEffort.isEmpty {
+                            Image(systemName: "checkmark")
+                        }
+                    }
+                }
+                ForEach(caps.effortLevels, id: \.self) { level in
+                    Button {
+                        store.setActiveThreadEffort(level)
+                    } label: {
+                        HStack {
+                            Text(level.capitalized)
+                            if thread.reasoningEffort == level {
+                                Image(systemName: "checkmark")
+                            }
+                        }
+                    }
+                }
+            } label: {
+                selectorLabel(icon: "dial.medium", text: current.isEmpty ? store.L("composer.effort_default") : current.capitalized)
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help(store.L("composer.effort_tooltip"))
+        }
+    }
+
+    @ViewBuilder
+    private func permissionSelector(for thread: AgentThread) -> some View {
+        if let caps = store.capabilities(for: thread.driver), !caps.permissionModes.isEmpty {
+            let current = store.effectivePermissionMode(for: thread)
+            let currentLabel: String = {
+                if let mode = caps.permissionModes.first(where: { $0.id == current }) {
+                    return store.permissionModeLabel(mode, locale: store.effectiveLocale)
+                }
+                return current.isEmpty ? store.L("composer.permission_default") : current
+            }()
+            Menu {
+                ForEach(caps.permissionModes) { mode in
+                    Button {
+                        store.setActiveThreadPermissionMode(mode.id)
+                    } label: {
+                        HStack {
+                            Text(store.permissionModeLabel(mode, locale: store.effectiveLocale))
+                            if current == mode.id {
+                                Image(systemName: "checkmark")
+                            }
+                        }
+                    }
+                }
+            } label: {
+                selectorLabel(icon: "lock.shield", text: currentLabel)
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help(store.L("composer.permission_tooltip"))
+        }
+    }
+
+    @ViewBuilder
+    private func contextPill(for thread: AgentThread) -> some View {
+        let ctx = store.contextState(for: thread.id)
+        let caps = store.capabilities(for: thread.driver)
+        let percent = ctx?.percent ?? 0
+        let window = ctx?.window ?? store.selectedModelCapability(for: thread)?.contextWindow ?? caps?.contextWindow ?? 200000
+        let used = ctx?.usedTokens ?? 0
+        let warning = percent >= 80.0
+        let compacting = store.isCompacting(threadID: thread.id)
+        let color = warning ? OneAgentColors.warning : OneAgentColors.accent
+        Button {
+            store.compactActiveThread()
+        } label: {
+            HStack(spacing: 5) {
+                ZStack {
+                    Circle()
+                        .stroke(OneAgentColors.hairline, lineWidth: 2.5)
+                    Circle()
+                        .trim(from: 0, to: min(max(percent / 100.0, 0), 1))
+                        .stroke(color, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                }
+                .frame(width: 14, height: 14)
+                Text(compacting ? store.L("composer.context_compacting") : String(format: "%.0f%%", percent))
+                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                    .monospacedDigit()
+                    .foregroundStyle(warning ? OneAgentColors.warning : OneAgentColors.textPrimary)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(warning ? OneAgentColors.warningSoft : OneAgentColors.wellBg, in: RoundedRectangle(cornerRadius: OneAgentMetrics.pillRadius, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: OneAgentMetrics.pillRadius, style: .continuous)
+                    .strokeBorder(warning ? OneAgentColors.warningBorder : OneAgentColors.hairline, lineWidth: 0.75)
+            )
+        }
+        .buttonStyle(.plain)
+        .disabled(compacting)
+        .help(warning
+            ? store.Lf("composer.context_tooltip_warning", percent, used, window)
+            : store.Lf("composer.context_tooltip", percent, used, window))
     }
 
     // MARK: - Right Inspector + SwiftTerm Drawer (392pt)

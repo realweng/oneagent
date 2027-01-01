@@ -1008,4 +1008,73 @@
   <data name="error.ERR_UPDATE_INSTALL_FAILED" xml:space="preserve">
     <value>无法启动更新安装程序。</value>
   </data>
+  <data name="ComposerEffortDefault" xml:space="preserve">
+    <value>默认强度</value>
+  </data>
+  <data name="ComposerContextCompacting" xml:space="preserve">
+    <value>压缩中…</value>
+  </data>
+  <data name="ComposerContextTooltip" xml:space="preserve">
+    <value>上下文 {0:0}% · {1} / {2} tokens · 点击压缩</value>
+  </data>
+  <data name="ComposerContextTooltipWarning" xml:space="preserve">
+    <value>上下文 {0:0}%（超过 80% 告警）· {1} / {2} tokens · 点击压缩</value>
+  </data>
+  <data name="PermissionModeDefault" xml:space="preserve">
+    <value>默认</value>
+  </data>
+  <data name="PermissionModePlan" xml:space="preserve">
+    <value>计划</value>
+  </data>
+  <data name="PermissionModeAcceptEdits" xml:space="preserve">
+    <value>自动接受编辑</value>
+  </data>
+  <data name="PermissionModeBypassPermissions" xml:space="preserve">
+    <value>跳过权限</value>
+  </data>
+  <data name="PermissionModeSuggest" xml:space="preserve">
+    <value>建议</value>
+  </data>
+  <data name="PermissionModeAutoEdit" xml:space="preserve">
+    <value>自动编辑</value>
+  </data>
+  <data name="PermissionModeFullAuto" xml:space="preserve">
+    <value>全自动</value>
+  </data>
+  <data name="PermissionModeYolo" xml:space="preserve">
+    <value>YOLO</value>
+  </data>
+  <data name="SlashSourceCli" xml:space="preserve">
+    <value>CLI 内置</value>
+  </data>
+  <data name="SlashSourceAcp" xml:space="preserve">
+    <value>ACP 声明</value>
+  </data>
+  <data name="SlashSourceWorkspace" xml:space="preserve">
+    <value>项目技能</value>
+  </data>
+  <data name="SlashSourceUser" xml:space="preserve">
+    <value>用户技能</value>
+  </data>
+  <data name="ChatMetricsInput" xml:space="preserve">
+    <value>输入：{0} tokens</value>
+  </data>
+  <data name="ChatMetricsCache" xml:space="preserve">
+    <value>缓存命中：{0:0.0}%（读取 {1} / 写入 {2}）</value>
+  </data>
+  <data name="ChatMetricsTotal" xml:space="preserve">
+    <value>总耗时：{0:0.0}s · 端到端 {1:0.0} tok/s</value>
+  </data>
+  <data name="ChatCompactedMethodNative" xml:space="preserve">
+    <value>原生 CLI /compact</value>
+  </data>
+  <data name="ChatCompactedMethodCore" xml:space="preserve">
+    <value>Go 核心摘要</value>
+  </data>
+  <data name="ChatCompactedHeader" xml:space="preserve">
+    <value>上下文已压缩 · {0} · {1} → {2} tokens · 上下文 {3:0.0}%</value>
+  </data>
+  <data name="ChatCompactedAutomatic" xml:space="preserve">
+    <value>自动</value>
+  </data>
 </root>

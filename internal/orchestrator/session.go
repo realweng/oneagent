@@ -32,6 +32,8 @@ const (
 	EventThreadUpdated    = "thread.updated"
 	EventUserMessage      = "user_message"
 	EventSystemNotice     = "system_notice"
+	EventContextUsage     = "context.usage"
+	EventContextCompacted = "context.compacted"
 )
 
 var (
@@ -75,21 +77,34 @@ type Thread struct {
 	WorktreePath    string `json:"worktree_path,omitempty"`
 	WorktreeBranch  string `json:"worktree_branch,omitempty"`
 	BaseCommitSHA   string `json:"base_commit_sha,omitempty"`
+	Model           string `json:"model,omitempty"`
+	ReasoningEffort string `json:"reasoning_effort,omitempty"`
+	PermissionMode  string `json:"permission_mode,omitempty"`
 	IsArchived      bool   `json:"is_archived"`
 	LastEventSeq    uint64 `json:"last_event_seq"`
 	CreatedAtMs     int64  `json:"created_at_ms"`
 	UpdatedAtMs     int64  `json:"updated_at_ms"`
 	Status          string `json:"status"`
+
+	contextSummary string
 }
 
 // Turn is one prompt execution within a thread.
 type Turn struct {
-	ID          string `json:"id"`
-	ThreadID    string `json:"thread_id"`
-	TraceID     string `json:"trace_id"`
-	State       string `json:"state"`
-	StartedAtMs int64  `json:"started_at_ms"`
-	EndedAtMs   int64  `json:"ended_at_ms,omitempty"`
+	ID              string  `json:"id"`
+	ThreadID        string  `json:"thread_id"`
+	TraceID         string  `json:"trace_id"`
+	State           string  `json:"state"`
+	StartedAtMs     int64   `json:"started_at_ms"`
+	EndedAtMs       int64   `json:"ended_at_ms,omitempty"`
+	Model           string  `json:"model,omitempty"`
+	ReasoningEffort string  `json:"reasoning_effort,omitempty"`
+	PermissionMode  string  `json:"permission_mode,omitempty"`
+	InputTokens     int     `json:"input_tokens,omitempty"`
+	OutputTokens    int     `json:"output_tokens,omitempty"`
+	CacheReadTokens int     `json:"cache_read_tokens,omitempty"`
+	TTFTMs          int64   `json:"ttft_ms,omitempty"`
+	GenTPS          float64 `json:"gen_tps,omitempty"`
 }
 
 // CreateThreadRequest holds validated params for thread.create.
@@ -100,14 +115,48 @@ type CreateThreadRequest struct {
 	WorkspacePath   string `json:"workspace_path"`
 	WorktreeEnabled bool   `json:"worktree_enabled"`
 	Branch          string `json:"branch"`
+	Model           string `json:"model,omitempty"`
+	ReasoningEffort string `json:"reasoning_effort,omitempty"`
+	PermissionMode  string `json:"permission_mode,omitempty"`
+}
+
+// UpdateThreadConfigRequest holds params for thread.update_config. Nil fields remain unchanged.
+type UpdateThreadConfigRequest struct {
+	ThreadID        string  `json:"thread_id"`
+	Model           *string `json:"model,omitempty"`
+	ReasoningEffort *string `json:"reasoning_effort,omitempty"`
+	PermissionMode  *string `json:"permission_mode,omitempty"`
+}
+
+// CompactThreadRequest holds params for thread.compact.
+type CompactThreadRequest struct {
+	ThreadID  string `json:"thread_id"`
+	FocusNote string `json:"focus_note,omitempty"`
+	Automatic bool   `json:"automatic,omitempty"`
+}
+
+// CompactThreadResult is returned by thread.compact.
+type CompactThreadResult struct {
+	ThreadID        string  `json:"thread_id"`
+	Method          string  `json:"method"` // native | core_summary
+	Summary         string  `json:"summary"`
+	FocusNote       string  `json:"focus_note,omitempty"`
+	PreviousSession string  `json:"previous_session_id,omitempty"`
+	TokensBefore    int     `json:"tokens_before"`
+	TokensAfter     int     `json:"tokens_after"`
+	ContextPercent  float64 `json:"context_percent"`
+	CompactedAtMs   int64   `json:"compacted_at_ms"`
 }
 
 // StartTurnRequest holds params for turn.start.
 type StartTurnRequest struct {
-	ThreadID  string            `json:"thread_id"`
-	Prompt    string            `json:"prompt"`
-	DriverID  string            `json:"driver_id"`
-	SecretEnv map[string]string `json:"secret_env,omitempty"`
+	ThreadID        string            `json:"thread_id"`
+	Prompt          string            `json:"prompt"`
+	DriverID        string            `json:"driver_id"`
+	Model           string            `json:"model,omitempty"`
+	ReasoningEffort string            `json:"reasoning_effort,omitempty"`
+	PermissionMode  string            `json:"permission_mode,omitempty"`
+	SecretEnv       map[string]string `json:"secret_env,omitempty"`
 }
 
 // StartTurnResult is returned immediately by turn.start while the turn runs asynchronously.
@@ -173,6 +222,15 @@ type SessionManager struct {
 
 	evMu    sync.Mutex
 	lastSeq map[string]uint64
+
+	capMu            sync.Mutex
+	kimiCapCache     map[string]kimiCapCacheEntry
+	kimiModeConfigID map[string]string
+	acpCommands      map[string][]SlashCommandCapability
+
+	ctxMu       sync.Mutex
+	lastContext map[string]TurnMetrics
+	compacting  map[string]bool
 }
 
 // NewSessionManager builds a SessionManager. Approvals must be the daemon-shared ApprovalEngine.
@@ -336,8 +394,10 @@ func IsGitRepo(ctx context.Context, dir string) bool {
 const threadSelectColumns = `
 	t.id, COALESCE(t.project_id,''), t.title, t.driver_id, COALESCE(t.driver_session_id,''),
 	t.workspace_path, COALESCE(t.worktree_path,''), COALESCE(t.worktree_branch,''), COALESCE(t.base_commit_sha,''),
+	COALESCE(t.model,''), COALESCE(t.effort,''), COALESCE(t.permission_mode,''),
 	t.is_archived, t.last_event_seq, t.created_at_ms, t.updated_at_ms,
-	COALESCE((SELECT state FROM turns WHERE thread_id = t.id ORDER BY started_at_ms DESC LIMIT 1), '')`
+	COALESCE((SELECT state FROM turns WHERE thread_id = t.id ORDER BY started_at_ms DESC LIMIT 1), ''),
+	COALESCE(t.context_summary,'')`
 
 func scanThread(sc interface{ Scan(...any) error }) (Thread, error) {
 	var t Thread
@@ -346,7 +406,9 @@ func scanThread(sc interface{ Scan(...any) error }) (Thread, error) {
 	err := sc.Scan(
 		&t.ID, &t.ProjectID, &t.Title, &t.DriverID, &t.DriverSessionID,
 		&t.WorkspacePath, &t.WorktreePath, &t.WorktreeBranch, &t.BaseCommitSHA,
+		&t.Model, &t.ReasoningEffort, &t.PermissionMode,
 		&archived, &t.LastEventSeq, &t.CreatedAtMs, &t.UpdatedAtMs, &lastState,
+		&t.contextSummary,
 	)
 	if err != nil {
 		return Thread{}, err
@@ -448,16 +510,30 @@ func (m *SessionManager) CreateThread(ctx context.Context, req CreateThreadReque
 		return Thread{}, fmt.Errorf("%w: workspace_path %q is not a directory", ErrInvalidParams, workspacePath)
 	}
 
+	cfgModel, cfgEffort, cfgMode := "", "", ""
+	if strings.TrimSpace(req.Model) != "" || strings.TrimSpace(req.ReasoningEffort) != "" || strings.TrimSpace(req.PermissionMode) != "" {
+		caps := m.DriverCapabilities(ctx, driverID, absWS)
+		var cerr error
+		cfgModel, cfgEffort, cfgMode, cerr = normalizeDriverConfig(caps, driverID, req.Model, req.ReasoningEffort, req.PermissionMode)
+		if cerr != nil {
+			end(slog.String("err_code", "ERR_INVALID_PARAMS"))
+			return Thread{}, cerr
+		}
+	}
+
 	now := time.Now().UnixMilli()
 	thr := Thread{
-		ID:            id.New(id.PrefixThread),
-		ProjectID:     req.ProjectID,
-		Title:         title,
-		DriverID:      driverID,
-		WorkspacePath: absWS,
-		CreatedAtMs:   now,
-		UpdatedAtMs:   now,
-		Status:        "idle",
+		ID:              id.New(id.PrefixThread),
+		ProjectID:       req.ProjectID,
+		Title:           title,
+		DriverID:        driverID,
+		WorkspacePath:   absWS,
+		Model:           cfgModel,
+		ReasoningEffort: cfgEffort,
+		PermissionMode:  cfgMode,
+		CreatedAtMs:     now,
+		UpdatedAtMs:     now,
+		Status:          "idle",
 	}
 	if thr.ProjectID == "" {
 		// Best-effort link to a registered workspace with the same root path.
@@ -488,15 +564,17 @@ func (m *SessionManager) CreateThread(ctx context.Context, req CreateThreadReque
 	err = m.store.WithWriteTx(ctx, func(conn *sql.Conn) error {
 		if thr.ProjectID == "" {
 			_, err := conn.ExecContext(ctx, `
-				INSERT INTO threads (id, project_id, title, driver_id, workspace_path, worktree_path, worktree_branch, base_commit_sha, created_at_ms, updated_at_ms)
-				VALUES (?, NULL, ?, ?, ?, NULLIF(?, ''), NULLIF(?, ''), NULLIF(?, ''), ?, ?);`,
-				thr.ID, thr.Title, thr.DriverID, thr.WorkspacePath, thr.WorktreePath, thr.WorktreeBranch, thr.BaseCommitSHA, now, now)
+				INSERT INTO threads (id, project_id, title, driver_id, workspace_path, worktree_path, worktree_branch, base_commit_sha, model, effort, permission_mode, created_at_ms, updated_at_ms)
+				VALUES (?, NULL, ?, ?, ?, NULLIF(?, ''), NULLIF(?, ''), NULLIF(?, ''), NULLIF(?, ''), NULLIF(?, ''), NULLIF(?, ''), ?, ?);`,
+				thr.ID, thr.Title, thr.DriverID, thr.WorkspacePath, thr.WorktreePath, thr.WorktreeBranch, thr.BaseCommitSHA,
+				thr.Model, thr.ReasoningEffort, thr.PermissionMode, now, now)
 			return err
 		}
 		_, err := conn.ExecContext(ctx, `
-			INSERT INTO threads (id, project_id, title, driver_id, workspace_path, worktree_path, worktree_branch, base_commit_sha, created_at_ms, updated_at_ms)
-			VALUES (?, ?, ?, ?, ?, NULLIF(?, ''), NULLIF(?, ''), NULLIF(?, ''), ?, ?);`,
-			thr.ID, thr.ProjectID, thr.Title, thr.DriverID, thr.WorkspacePath, thr.WorktreePath, thr.WorktreeBranch, thr.BaseCommitSHA, now, now)
+			INSERT INTO threads (id, project_id, title, driver_id, workspace_path, worktree_path, worktree_branch, base_commit_sha, model, effort, permission_mode, created_at_ms, updated_at_ms)
+			VALUES (?, ?, ?, ?, ?, NULLIF(?, ''), NULLIF(?, ''), NULLIF(?, ''), NULLIF(?, ''), NULLIF(?, ''), NULLIF(?, ''), ?, ?);`,
+			thr.ID, thr.ProjectID, thr.Title, thr.DriverID, thr.WorkspacePath, thr.WorktreePath, thr.WorktreeBranch, thr.BaseCommitSHA,
+			thr.Model, thr.ReasoningEffort, thr.PermissionMode, now, now)
 		return err
 	})
 	if err != nil {
@@ -633,6 +711,27 @@ func (m *SessionManager) StartTurn(ctx context.Context, req StartTurnRequest) (S
 	if workDir == "" {
 		workDir = thread.WorkspacePath
 	}
+	caps := m.DriverCapabilities(ctx, driverID, workDir)
+	effModel := firstNonEmpty(req.Model, thread.Model)
+	effEffort := firstNonEmpty(req.ReasoningEffort, thread.ReasoningEffort)
+	effMode := firstNonEmpty(req.PermissionMode, thread.PermissionMode)
+	cfgModel, cfgEffort, cfgMode, cfgErr := normalizeDriverConfig(caps, driverID, effModel, effEffort, effMode)
+	if cfgErr != nil {
+		end(slog.String("err_code", "ERR_INVALID_PARAMS"))
+		return StartTurnResult{}, cfgErr
+	}
+	metricModel := firstNonEmpty(cfgModel, caps.DefaultModel)
+	metricEffort := cfgEffort
+	if metricEffort == "" {
+		// Only surface a default effort when the selected model supports effort.
+		for _, mc := range caps.Models {
+			if mc.ID == metricModel && mc.SupportsEffort {
+				metricEffort = firstNonEmpty(mc.DefaultEffort, caps.DefaultEffort)
+				break
+			}
+		}
+	}
+	metricMode := firstNonEmpty(cfgMode, caps.DefaultPermissionMode)
 	if err := m.verifySkillsForTurn(ctx, thread, workDir); err != nil {
 		errCode := errorCodeForSkillErr(err)
 		end(slog.String("err_code", errCode))
@@ -650,11 +749,14 @@ func (m *SessionManager) StartTurn(ctx context.Context, req StartTurnRequest) (S
 	}
 	now := time.Now().UnixMilli()
 	turn := Turn{
-		ID:          id.New(id.PrefixTurn),
-		ThreadID:    thread.ID,
-		TraceID:     traceID,
-		State:       "running",
-		StartedAtMs: now,
+		ID:              id.New(id.PrefixTurn),
+		ThreadID:        thread.ID,
+		TraceID:         traceID,
+		State:           "running",
+		StartedAtMs:     now,
+		Model:           metricModel,
+		ReasoningEffort: metricEffort,
+		PermissionMode:  metricMode,
 	}
 	at := &activeTurn{
 		threadID: thread.ID,
@@ -672,8 +774,9 @@ func (m *SessionManager) StartTurn(ctx context.Context, req StartTurnRequest) (S
 	}
 	err = m.store.WithWriteTx(ctx, func(conn *sql.Conn) error {
 		if _, err := conn.ExecContext(ctx, `
-			INSERT INTO turns (id, thread_id, trace_id, state, started_at_ms) VALUES (?, ?, ?, 'running', ?);`,
-			turn.ID, turn.ThreadID, turn.TraceID, now); err != nil {
+			INSERT INTO turns (id, thread_id, trace_id, state, started_at_ms, model, effort, permission_mode)
+			VALUES (?, ?, ?, 'running', ?, NULLIF(?, ''), NULLIF(?, ''), NULLIF(?, ''));`,
+			turn.ID, turn.ThreadID, turn.TraceID, now, turn.Model, turn.ReasoningEffort, turn.PermissionMode); err != nil {
 			return err
 		}
 		if driverID != thread.DriverID {
@@ -697,7 +800,10 @@ func (m *SessionManager) StartTurn(ctx context.Context, req StartTurnRequest) (S
 		Payload: mustJSON(userMsgPayload),
 	})
 	m.emit(OutboundEvent{Event: EventUserMessage, ThreadID: thread.ID, TraceID: turn.TraceID, Seq: userSeq, Data: userMsgPayload})
-	startedPayload := map[string]any{"turn_id": turn.ID, "thread_id": thread.ID, "driver_id": driverID, "state": "running"}
+	startedPayload := map[string]any{
+		"turn_id": turn.ID, "thread_id": thread.ID, "driver_id": driverID, "state": "running",
+		"model": turn.Model, "reasoning_effort": turn.ReasoningEffort, "permission_mode": turn.PermissionMode,
+	}
 	startedSeq, _ := m.appendEvent(ctx, thread.ID, storage.EventRecord{
 		TurnID:  turn.ID,
 		Kind:    EventTurnStarted,
@@ -706,7 +812,7 @@ func (m *SessionManager) StartTurn(ctx context.Context, req StartTurnRequest) (S
 	m.emit(OutboundEvent{Event: EventTurnStarted, ThreadID: thread.ID, TraceID: turn.TraceID, Seq: startedSeq, Data: startedPayload})
 
 	thread.DriverID = driverID
-	go m.runTurn(turnCtx, thread, turn, prompt, driverID, req.SecretEnv, spec, at)
+	go m.runTurn(turnCtx, thread, turn, prompt, driverID, req.SecretEnv, spec, at, caps, cfgModel, cfgEffort, cfgMode)
 
 	end(slog.String("turn_id", turn.ID), slog.String("driver_id", driverID))
 	return StartTurnResult{
@@ -800,22 +906,39 @@ func (m *SessionManager) buildDriverEnv(secretEnv map[string]string) []string {
 	return ScrubEnv(os.Environ(), extra)
 }
 
-func (m *SessionManager) runTurn(ctx context.Context, thread Thread, turn Turn, prompt, driverID string, secretEnv map[string]string, spec DriverSpec, at *activeTurn) {
+func (m *SessionManager) runTurn(ctx context.Context, thread Thread, turn Turn, prompt, driverID string, secretEnv map[string]string, spec DriverSpec, at *activeTurn, caps DriverCapabilities, cfgModel, cfgEffort, cfgMode string) {
 	ctx = diag.ContextWithTraceID(ctx, turn.TraceID)
 	spanEnd := diag.StartSpan(ctx, "orchestrator", "turn.run")
 	defer spanEnd(slog.String("turn_id", turn.ID))
 
+	window := modelContextWindow(caps, turn.Model)
+	if window <= 0 {
+		window = 200000
+	}
+	timing := &turnTiming{
+		turnID:    turn.ID,
+		threadID:  thread.ID,
+		driverID:  driverID,
+		model:     turn.Model,
+		window:    window,
+		threshold: DefaultCompactionThreshold,
+	}
+	var finalMetrics *TurnMetrics
+
 	var finishOnce sync.Once
 	finish := func(state, stopReason, errCode, errMsg string) {
 		finishOnce.Do(func() {
-			bg := context.Background()
+			traceCtx := diag.ContextWithTraceID(context.Background(), turn.TraceID)
 			now := time.Now().UnixMilli()
-			_ = m.updateTurnState(turn.ID, state, now)
+			_ = m.updateTurnRow(turn.ID, state, now, finalMetrics)
 			payload := map[string]any{
-				"turn_id":     turn.ID,
-				"thread_id":   thread.ID,
-				"state":       state,
-				"stop_reason": stopReason,
+				"turn_id":          turn.ID,
+				"thread_id":        thread.ID,
+				"state":            state,
+				"stop_reason":      stopReason,
+				"model":            turn.Model,
+				"reasoning_effort": turn.ReasoningEffort,
+				"permission_mode":  turn.PermissionMode,
 			}
 			if errCode != "" {
 				payload["error_code"] = errCode
@@ -823,20 +946,33 @@ func (m *SessionManager) runTurn(ctx context.Context, thread Thread, turn Turn, 
 			if errMsg != "" {
 				payload["error"] = errMsg
 			}
+			if finalMetrics != nil {
+				for k, v := range metricsToMap(*finalMetrics) {
+					if k == "thread_id" || k == "turn_id" {
+						continue
+					}
+					payload[k] = v
+				}
+			}
 			payloadJSON := mustJSON(payload)
 			isFailure := state != "completed" && state != "cancelled_by_user"
+			// Final context.usage is persisted and emitted before completion so replay always sees it.
+			if finalMetrics != nil {
+				m.rememberContextMetrics(thread.ID, *finalMetrics)
+				m.emitContextUsage(traceCtx, thread, turn.ID, *finalMetrics, true)
+			}
 			// Append turn.completed (and turn.failed for failed states) while the slot is still
 			// held so NDJSON seq order is always completion before any subsequent turn's events;
 			// then release the slot and emit under m.mu so a racing turn.start cannot publish
 			// turn.started ahead of completion.
-			completedSeq, _ := m.appendEvent(bg, thread.ID, storage.EventRecord{
+			completedSeq, _ := m.appendEvent(traceCtx, thread.ID, storage.EventRecord{
 				TurnID:  turn.ID,
 				Kind:    EventTurnCompleted,
 				Payload: payloadJSON,
 			})
 			var failedSeq uint64
 			if isFailure {
-				failedSeq, _ = m.appendEvent(bg, thread.ID, storage.EventRecord{
+				failedSeq, _ = m.appendEvent(traceCtx, thread.ID, storage.EventRecord{
 					TurnID:  turn.ID,
 					Kind:    EventTurnFailed,
 					Payload: payloadJSON,
@@ -851,6 +987,9 @@ func (m *SessionManager) runTurn(ctx context.Context, thread Thread, turn Turn, 
 				m.emit(OutboundEvent{Event: EventTurnFailed, ThreadID: thread.ID, TraceID: turn.TraceID, Seq: failedSeq, Data: payload})
 			}
 			m.mu.Unlock()
+			if finalMetrics != nil && state == "completed" && finalMetrics.NeedsCompaction {
+				go m.autoCompactIfNeeded(thread.ID)
+			}
 		})
 	}
 	defer func() {
@@ -867,7 +1006,7 @@ func (m *SessionManager) runTurn(ctx context.Context, thread Thread, turn Turn, 
 	}
 	env := m.buildDriverEnv(secretEnv)
 	onUpdate := func(raw json.RawMessage) {
-		m.handleACPUpdate(ctx, thread, turn, raw)
+		m.handleACPUpdate(ctx, thread, turn, timing, raw)
 	}
 	onPerm := func(pctx context.Context, raw json.RawMessage) (any, *acp.RPCError) {
 		return m.handlePermission(ctx, raw, thread, turn)
@@ -930,16 +1069,28 @@ func (m *SessionManager) runTurn(ctx context.Context, thread Thread, turn Turn, 
 		_ = m.updateDriverSessionID(context.Background(), thread.ID, sessionID)
 	}
 	at.setSessionID(sessionID)
+	m.applySessionDriverConfig(ctx, client, sessionID, driverID, cfgModel, cfgEffort, cfgMode, caps)
+
+	driverPrompt := prompt
+	if !loaded && strings.TrimSpace(thread.contextSummary) != "" {
+		driverPrompt = "The conversation context was compacted. Continue seamlessly from this structured summary of earlier work.\n\n" +
+			thread.contextSummary + "\n\n[End of compacted summary]\n\nUser request:\n" + prompt
+	}
 
 	var promptRes struct {
-		StopReason string `json:"stopReason"`
-		Result     any    `json:"result"`
-		SessionID  string `json:"sessionId"`
+		StopReason string          `json:"stopReason"`
+		Result     any             `json:"result"`
+		SessionID  string          `json:"sessionId"`
+		Usage      json.RawMessage `json:"usage"`
+		Meta       json.RawMessage `json:"_meta"`
+		TokenUsage json.RawMessage `json:"tokenUsage"`
 	}
+	timing.markSent(time.Now())
 	err = client.Call(ctx, "session/prompt", map[string]any{
 		"sessionId": sessionID,
-		"prompt":    []map[string]any{{"type": "text", "text": prompt}},
+		"prompt":    []map[string]any{{"type": "text", "text": driverPrompt}},
 	}, &promptRes)
+	tSent, tFirstToken, tDone := timing.timestamps()
 	if err != nil {
 		if ctx.Err() != nil || errors.Is(err, context.Canceled) {
 			finish("cancelled_by_user", "", "ERR_CANCELLED", "")
@@ -948,6 +1099,22 @@ func (m *SessionManager) runTurn(ctx context.Context, thread Thread, turn Turn, 
 		finish("failed_adapter_crash", "", "ERR_ACP_PROMPT", err.Error())
 		return
 	}
+	usage := parseTokenUsage(promptRes.Usage)
+	if usage.isZero() {
+		usage = parseTokenUsage(promptRes.Meta)
+	}
+	if usage.isZero() {
+		usage = parseTokenUsage(promptRes.TokenUsage)
+	}
+	acpUsed, acpWindow := timing.acpContext()
+	if usage.isZero() && acpUsed > 0 {
+		usage = TokenUsage{InputTokens: acpUsed}
+	}
+	if acpWindow > 0 {
+		window = acpWindow
+	}
+	metrics := computeTurnMetrics(thread.ID, turn.ID, driverID, turn.Model, usage, window, tSent, tFirstToken, tDone, DefaultCompactionThreshold)
+	finalMetrics = &metrics
 	if promptRes.SessionID != "" && promptRes.SessionID != thread.DriverSessionID {
 		_ = m.updateDriverSessionID(context.Background(), thread.ID, promptRes.SessionID)
 	}
@@ -956,6 +1123,80 @@ func (m *SessionManager) runTurn(ctx context.Context, thread Thread, turn Turn, 
 		return
 	}
 	finish("completed", promptRes.StopReason, "", "")
+}
+
+// applySessionDriverConfig forwards per-turn model/effort/permission selections over ACP
+// session/set_config_option. Internal adapters and native Kimi ACP map these to CLI flags/config.
+func (m *SessionManager) applySessionDriverConfig(ctx context.Context, client *acp.Client, sessionID, driverID, model, effort, mode string, caps DriverCapabilities) {
+	setOpt := func(configID, value string) bool {
+		cctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+		defer cancel()
+		var out map[string]any
+		err := client.Call(cctx, "session/set_config_option", map[string]any{
+			"sessionId": sessionID,
+			"configId":  configID,
+			"value":     value,
+		}, &out)
+		if err != nil {
+			diag.RecordEvent(ctx, "orchestrator", "session.set_config_option",
+				slog.String("driver_id", driverID),
+				slog.String("config_id", configID),
+				slog.String("err_code", "ERR_ACP_SET_CONFIG"),
+			)
+			return false
+		}
+		return true
+	}
+	if model != "" {
+		setOpt("model", model)
+	}
+	if effort != "" {
+		if !setOpt("reasoning_effort", effort) {
+			setOpt("effort", effort)
+		}
+	}
+	if mode != "" {
+		candidates := []string{"permission_mode"}
+		if driverID == "kimi" {
+			m.capMu.Lock()
+			discovered := m.kimiModeConfigID[driverID]
+			m.capMu.Unlock()
+			if discovered != "" && discovered != "permission_mode" {
+				candidates = append([]string{discovered}, candidates...)
+			}
+			candidates = append(candidates, "mode", "approval_policy")
+		}
+		for _, cid := range candidates {
+			if setOpt(cid, mode) {
+				break
+			}
+		}
+	}
+}
+
+// updateTurnRow persists terminal turn state plus token/TPS metrics in one transaction.
+func (m *SessionManager) updateTurnRow(turnID, state string, endedAtMs int64, metrics *TurnMetrics) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	return m.store.WithWriteTx(ctx, func(conn *sql.Conn) error {
+		var ended any
+		if state != "running" && state != "approval_pending" {
+			ended = endedAtMs
+		}
+		if metrics == nil {
+			_, err := conn.ExecContext(context.Background(), `
+				UPDATE turns SET state = ?, ended_at_ms = COALESCE(?, ended_at_ms) WHERE id = ?;`, state, ended, turnID)
+			return err
+		}
+		_, err := conn.ExecContext(context.Background(), `
+			UPDATE turns SET state = ?, ended_at_ms = COALESCE(?, ended_at_ms),
+				input_tokens = ?, output_tokens = ?, cache_read_tokens = ?, ttft_ms = ?, gen_tps = ?
+			WHERE id = ?;`,
+			state, ended,
+			metrics.InputTokens, metrics.OutputTokens, metrics.CacheReadInputTokens, metrics.TTFTMs, metrics.GenTPS,
+			turnID)
+		return err
+	})
 }
 
 func (m *SessionManager) updateTurnState(turnID, state string, endedAtMs int64) error {
@@ -1156,7 +1397,7 @@ func chooseAllowOption(options []struct {
 	return "allow_once"
 }
 
-func (m *SessionManager) handleACPUpdate(ctx context.Context, thread Thread, turn Turn, raw json.RawMessage) {
+func (m *SessionManager) handleACPUpdate(ctx context.Context, thread Thread, turn Turn, timing *turnTiming, raw json.RawMessage) {
 	var env struct {
 		Update json.RawMessage `json:"update"`
 	}
@@ -1184,6 +1425,11 @@ func (m *SessionManager) handleACPUpdate(ctx context.Context, thread Thread, tur
 			Payload: mustJSON(payload),
 		})
 		m.emit(OutboundEvent{Event: EventTurnDelta, ThreadID: thread.ID, TraceID: turn.TraceID, Seq: seq, Data: payload})
+		if !thought && timing != nil {
+			if approx, ok := timing.noteDelta(text); ok {
+				m.emitContextUsage(ctx, thread, turn.ID, approx, false)
+			}
+		}
 	case "tool_call", "tool_call_update":
 		toolCallID := firstNonEmpty(strField(upd, "toolCallId"), strField(upd, "tool_call_id"))
 		title := firstNonEmpty(strField(upd, "title"), strField(upd, "name"))
@@ -1203,6 +1449,26 @@ func (m *SessionManager) handleACPUpdate(ctx context.Context, thread Thread, tur
 			Payload: mustJSON(payload),
 		})
 		m.emit(OutboundEvent{Event: EventToolUpdate, ThreadID: thread.ID, TraceID: turn.TraceID, Seq: seq, Data: payload})
+	case "available_commands_update":
+		cmds := parseAvailableCommands(upd)
+		if len(cmds) == 0 {
+			return
+		}
+		m.capMu.Lock()
+		if m.acpCommands == nil {
+			m.acpCommands = make(map[string][]SlashCommandCapability)
+		}
+		existing := m.acpCommands[thread.DriverID]
+		merged := dedupeSlashCommands(append(existing, cmds...))
+		// Keep only ACP-advertised entries sourced from ACP; dedupeSlashCommands preserves first.
+		m.acpCommands[thread.DriverID] = merged
+		m.capMu.Unlock()
+	case "usage_update":
+		used := intField(upd, "used", "tokens_used", "context_used_tokens")
+		size := intField(upd, "size", "context_window", "window")
+		if timing != nil && (used > 0 || size > 0) {
+			timing.setACPContext(used, size)
+		}
 	}
 }
 

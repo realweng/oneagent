@@ -49,6 +49,9 @@ struct AgentThread: Identifiable, Hashable, Sendable {
     var enforcedByOneAgent: Bool
     var workspacePath: String = ""
     var worktreePath: String? = nil
+    var model: String = ""
+    var reasoningEffort: String = ""
+    var permissionMode: String = ""
 
     init(
         id: String,
@@ -60,7 +63,10 @@ struct AgentThread: Identifiable, Hashable, Sendable {
         worktreeBranch: String?,
         enforcedByOneAgent: Bool,
         workspacePath: String = "",
-        worktreePath: String? = nil
+        worktreePath: String? = nil,
+        model: String = "",
+        reasoningEffort: String = "",
+        permissionMode: String = ""
     ) {
         self.id = id
         self.projectID = projectID
@@ -72,6 +78,9 @@ struct AgentThread: Identifiable, Hashable, Sendable {
         self.enforcedByOneAgent = enforcedByOneAgent
         self.workspacePath = workspacePath
         self.worktreePath = worktreePath
+        self.model = model
+        self.reasoningEffort = reasoningEffort
+        self.permissionMode = permissionMode
     }
 
     init(info: ThreadInfo, fallbackProjectID: String = "") {
@@ -88,6 +97,9 @@ struct AgentThread: Identifiable, Hashable, Sendable {
         self.enforcedByOneAgent = driver.enforcedByOneAgent
         self.workspacePath = info.workspacePath
         self.worktreePath = (info.worktreePath?.isEmpty == false) ? info.worktreePath : nil
+        self.model = (info.model?.isEmpty == false) ? info.model! : ""
+        self.reasoningEffort = (info.reasoningEffort?.isEmpty == false) ? info.reasoningEffort! : ""
+        self.permissionMode = (info.permissionMode?.isEmpty == false) ? info.permissionMode! : ""
     }
 }
 
@@ -105,11 +117,51 @@ struct ToolStepItem: Identifiable, Hashable, Sendable {
     }
 }
 
+struct MessageMetrics: Equatable, Sendable {
+    var inputTokens: Int
+    var outputTokens: Int
+    var cacheReadTokens: Int
+    var cacheCreationTokens: Int
+    var contextUsedTokens: Int
+    var contextWindow: Int
+    var contextPercent: Double
+    var cacheHitPercent: Double
+    var ttftMs: Int64
+    var genTPS: Double
+    var e2eTPS: Double
+    var totalDurationMs: Int64
+    var approx: Bool
+}
+
+struct ContextUsageState: Equatable, Sendable {
+    var usedTokens: Int
+    var window: Int
+    var percent: Double
+    var threshold: Double
+    var compacted: Bool
+    var needsCompaction: Bool
+
+    var isWarning: Bool { percent >= 80.0 }
+}
+
+struct CompactionCardInfo: Equatable, Sendable {
+    var method: String
+    var focusNote: String
+    var previousSession: String
+    var tokensBefore: Int
+    var tokensAfter: Int
+    var contextPercent: Double
+    var automatic: Bool
+    var compactedAtMs: Int64
+    var summary: String
+}
+
 struct ConversationMessage: Identifiable, Sendable {
     enum Role: Sendable {
         case user
         case assistant
         case system
+        case compaction
     }
 
     let id: String
@@ -120,6 +172,8 @@ struct ConversationMessage: Identifiable, Sendable {
     let codeLanguage: String?
     let codeBody: String?
     let timestamp: String
+    var metrics: MessageMetrics? = nil
+    var compaction: CompactionCardInfo? = nil
 }
 
 struct DiffLineItem: Identifiable, Sendable {
@@ -178,6 +232,13 @@ final class WorkbenchStore {
     var isAssemblingFixPrompt: Bool = false
     var daemonStatus: DaemonStatus?
     var connectionState: DaemonConnectionState = .offline
+
+    // Wave 2: dynamic capabilities, per-thread context usage, and compaction progress.
+    var capabilitiesByDriver: [String: DriverCapabilities] = [:]
+    var contextByThread: [String: ContextUsageState] = [:]
+    var compactingThreadIDs: Set<String> = []
+    var configSavingThreadIDs: Set<String> = []
+    var pendingConfigTask: Task<Void, Never>?
 
     var themeMode: AppThemeMode = .system
     var localeMode: AppLocaleMode = .system
@@ -247,6 +308,7 @@ final class WorkbenchStore {
     private var failedPromptDrafts: [String: String] = [:]
     private var updatePollTask: Task<Void, Never>?
     private var updateActionErrorGeneration = 0
+    private var compactedCardKeys: Set<String> = []
 
     var onAppearanceChanged: ((AppThemeMode) -> Void)?
     var onLocaleChanged: ((AppLocaleMode) -> Void)?
@@ -342,7 +404,10 @@ final class WorkbenchStore {
                 status: .approvalPending,
                 worktreeEnabled: true,
                 worktreeBranch: "wt/auth-refactor",
-                enforcedByOneAgent: true
+                enforcedByOneAgent: true,
+                model: "claude-opus-5-6",
+                reasoningEffort: "high",
+                permissionMode: "plan"
             ),
             AgentThread(
                 id: "thr_02_worktree",
@@ -352,7 +417,10 @@ final class WorkbenchStore {
                 status: .running,
                 worktreeEnabled: true,
                 worktreeBranch: "wt/worktree-audit",
-                enforcedByOneAgent: true
+                enforcedByOneAgent: true,
+                model: "gpt-5.4-codex",
+                reasoningEffort: "high",
+                permissionMode: "full-auto"
             ),
             AgentThread(
                 id: "thr_03_kimi",
@@ -362,10 +430,40 @@ final class WorkbenchStore {
                 status: .idle,
                 worktreeEnabled: false,
                 worktreeBranch: nil,
-                enforcedByOneAgent: false
+                enforcedByOneAgent: false,
+                model: "kimi-k2.5",
+                reasoningEffort: "",
+                permissionMode: "default"
             ),
         ]
         self.activeThreadID = "thr_01_auth"
+        installDemoCapabilities()
+        self.contextByThread = [
+            "thr_01_auth": ContextUsageState(
+                usedTokens: 174000,
+                window: 200000,
+                percent: 87.0,
+                threshold: 0.85,
+                compacted: false,
+                needsCompaction: true
+            ),
+            "thr_02_worktree": ContextUsageState(
+                usedTokens: 8400,
+                window: 272000,
+                percent: 3.1,
+                threshold: 0.85,
+                compacted: true,
+                needsCompaction: false
+            ),
+            "thr_03_kimi": ContextUsageState(
+                usedTokens: 81920,
+                window: 256000,
+                percent: 32.0,
+                threshold: 0.85,
+                compacted: false,
+                needsCompaction: false
+            ),
+        ]
 
         self.messagesByThread = [
             "thr_01_auth": [
@@ -435,6 +533,70 @@ final class WorkbenchStore {
                 ),
             ],
         ]
+
+        if var list = self.messagesByThread["thr_01_auth"], let idx = list.firstIndex(where: { $0.id == "msg_2" }) {
+            list[idx].metrics = MessageMetrics(
+                inputTokens: 18240,
+                outputTokens: 812,
+                cacheReadTokens: 12000,
+                cacheCreationTokens: 640,
+                contextUsedTokens: 32310,
+                contextWindow: 200000,
+                contextPercent: 16.2,
+                cacheHitPercent: 65.8,
+                ttftMs: 640,
+                genTPS: 42.3,
+                e2eTPS: 12.6,
+                totalDurationMs: 8420,
+                approx: false
+            )
+            self.messagesByThread["thr_01_auth"] = list
+        }
+        if var list = self.messagesByThread["thr_02_worktree"] {
+            if let idx = list.firstIndex(where: { $0.id == "msg_4" }) {
+                list[idx].metrics = MessageMetrics(
+                    inputTokens: 9210,
+                    outputTokens: 438,
+                    cacheReadTokens: 5120,
+                    cacheCreationTokens: 0,
+                    contextUsedTokens: 14580,
+                    contextWindow: 272000,
+                    contextPercent: 5.4,
+                    cacheHitPercent: 55.6,
+                    ttftMs: 410,
+                    genTPS: 38.9,
+                    e2eTPS: 15.2,
+                    totalDurationMs: 4320,
+                    approx: false
+                )
+            }
+            if !list.contains(where: { $0.id == "compact_demo_01" }) {
+                list.append(
+                    ConversationMessage(
+                        id: "compact_demo_01",
+                        role: .compaction,
+                        text: "",
+                        toolSteps: [],
+                        codeFilename: nil,
+                        codeLanguage: nil,
+                        codeBody: nil,
+                        timestamp: "22:16",
+                        compaction: CompactionCardInfo(
+                            method: "core_summary",
+                            focusNote: "Keep worktree lock concurrency evidence",
+                            previousSession: "session_demo_prev",
+                            tokensBefore: 214000,
+                            tokensAfter: 8400,
+                            contextPercent: 3.1,
+                            automatic: true,
+                            compactedAtMs: 1_769_000_000_000,
+                            summary: "# Compacted Conversation Summary\n\n## Original Goal\nVerify concurrent CreateWorktree and RemoveWorktree under -race.\n\n## Recent Assistant Outcomes\n- All 4 parallel goroutines passed under go test -race.\n\n## Focus for Continuation\nKeep worktree lock concurrency evidence"
+                        )
+                    )
+                )
+            }
+            self.messagesByThread["thr_02_worktree"] = list
+        }
 
         self.diffsByThread = [
             "thr_01_auth": ThreadDiffSnapshot(
@@ -533,6 +695,379 @@ final class WorkbenchStore {
             driftFiles: [],
             message: nil
         )
+    }
+
+    private func installDemoCapabilities() {
+        let claude = DriverCapabilities(
+            driverID: "claude",
+            label: L("driver.claude"),
+            available: true,
+            defaultModel: "claude-sonnet-5-6",
+            models: [
+                DriverModelCapability(id: "claude-opus-5-6", label: "Opus 5.6", contextWindow: 200000, supportsEffort: true, defaultEffort: "high"),
+                DriverModelCapability(id: "claude-sonnet-5-6", label: "Sonnet 5.6", contextWindow: 200000, supportsEffort: true, defaultEffort: "medium"),
+                DriverModelCapability(id: "claude-haiku-5-5", label: "Haiku 5.5", contextWindow: 200000, supportsEffort: false, defaultEffort: ""),
+                DriverModelCapability(id: "claude-fable-5-2", label: "Fable 5.2", contextWindow: 200000, supportsEffort: true, defaultEffort: "high"),
+            ],
+            effortLevels: ["low", "medium", "high", "max"],
+            defaultEffort: "medium",
+            permissionModes: [
+                PermissionModeCapability(id: "default", label: "Default"),
+                PermissionModeCapability(id: "plan", label: "Plan"),
+                PermissionModeCapability(id: "acceptEdits", label: "Accept Edits"),
+                PermissionModeCapability(id: "bypassPermissions", label: "Bypass Permissions"),
+            ],
+            defaultPermissionMode: "default",
+            slashCommands: [
+                SlashCommandCapability(name: "/compact", description: "Compact conversation context", argsHint: "[focus_note]", source: "cli_builtin"),
+                SlashCommandCapability(name: "/model", description: "Switch active model", argsHint: "<model_id>", source: "cli_builtin"),
+                SlashCommandCapability(name: "/review", description: "Review current diff", argsHint: "", source: "workspace_skill"),
+                SlashCommandCapability(name: "/deploy", description: "Deploy the app", argsHint: "[env]", source: "workspace_skill"),
+                SlashCommandCapability(name: "/fmt", description: "Format code", argsHint: "", source: "user_skill"),
+            ],
+            contextWindow: 200000,
+            compactionThreshold: 0.85,
+            supportsNativeCompact: true
+        )
+        let codex = DriverCapabilities(
+            driverID: "codex",
+            label: L("driver.codex"),
+            available: true,
+            defaultModel: "gpt-5.4-codex",
+            models: [
+                DriverModelCapability(id: "gpt-5.4-codex", label: "GPT-5.4 Codex", contextWindow: 272000, supportsEffort: true, defaultEffort: "medium"),
+                DriverModelCapability(id: "gpt-5.4", label: "GPT-5.4", contextWindow: 272000, supportsEffort: true, defaultEffort: "medium"),
+                DriverModelCapability(id: "gpt-5.4-mini", label: "GPT-5.4 Mini", contextWindow: 272000, supportsEffort: false, defaultEffort: ""),
+            ],
+            effortLevels: ["low", "medium", "high"],
+            defaultEffort: "medium",
+            permissionModes: [
+                PermissionModeCapability(id: "suggest", label: "Suggest"),
+                PermissionModeCapability(id: "auto-edit", label: "Auto Edit"),
+                PermissionModeCapability(id: "full-auto", label: "Full Auto"),
+            ],
+            defaultPermissionMode: "auto-edit",
+            slashCommands: [
+                SlashCommandCapability(name: "/compact", description: "Compact conversation context", argsHint: "[focus_note]", source: "cli_builtin"),
+                SlashCommandCapability(name: "/approvals", description: "Inspect approval policy", argsHint: "", source: "cli_builtin"),
+                SlashCommandCapability(name: "/review", description: "Review current diff", argsHint: "", source: "cli_builtin"),
+            ],
+            contextWindow: 272000,
+            compactionThreshold: 0.85,
+            supportsNativeCompact: false
+        )
+        let kimi = DriverCapabilities(
+            driverID: "kimi",
+            label: L("driver.kimi"),
+            available: true,
+            defaultModel: "kimi-k2.5",
+            models: [
+                DriverModelCapability(id: "kimi-k2.5", label: "Kimi K2.5", contextWindow: 256000, supportsEffort: false, defaultEffort: ""),
+                DriverModelCapability(id: "kimi-k2-thinking", label: "Kimi K2 Thinking", contextWindow: 256000, supportsEffort: false, defaultEffort: ""),
+                DriverModelCapability(id: "kimi-k2-turbo", label: "Kimi K2 Turbo", contextWindow: 256000, supportsEffort: false, defaultEffort: ""),
+            ],
+            effortLevels: [],
+            defaultEffort: "",
+            permissionModes: [
+                PermissionModeCapability(id: "default", label: "Default"),
+                PermissionModeCapability(id: "plan", label: "Plan"),
+                PermissionModeCapability(id: "yolo", label: "YOLO"),
+            ],
+            defaultPermissionMode: "default",
+            slashCommands: [
+                SlashCommandCapability(name: "/compact", description: "Compact conversation context", argsHint: "[focus_note]", source: "cli_builtin"),
+                SlashCommandCapability(name: "/help", description: "Show Kimi ACP help", argsHint: "", source: "acp_advertised"),
+            ],
+            contextWindow: 256000,
+            compactionThreshold: 0.85,
+            supportsNativeCompact: false
+        )
+        self.capabilitiesByDriver = ["claude": claude, "codex": codex, "kimi": kimi]
+    }
+
+    // MARK: - Wave 2: Capabilities, Config, Context & Slash Completion
+
+    func capabilities(for driver: CLIDriver) -> DriverCapabilities? {
+        capabilitiesByDriver[driver.rawValue]
+    }
+
+    var activeCapabilities: DriverCapabilities? {
+        guard let thread = activeThread else { return nil }
+        return capabilities(for: thread.driver)
+    }
+
+    func effectiveModel(for thread: AgentThread) -> String {
+        if !thread.model.isEmpty { return thread.model }
+        return capabilities(for: thread.driver)?.defaultModel ?? ""
+    }
+
+    func selectedModelCapability(for thread: AgentThread) -> DriverModelCapability? {
+        let modelID = effectiveModel(for: thread)
+        return capabilities(for: thread.driver)?.models.first(where: { $0.id == modelID })
+    }
+
+    func supportsEffort(for thread: AgentThread) -> Bool {
+        guard let caps = capabilities(for: thread.driver), !caps.effortLevels.isEmpty else { return false }
+        if let model = selectedModelCapability(for: thread) {
+            return model.supportsEffort
+        }
+        return false
+    }
+
+    func effectiveEffort(for thread: AgentThread) -> String {
+        if !thread.reasoningEffort.isEmpty { return thread.reasoningEffort }
+        if let model = selectedModelCapability(for: thread), model.supportsEffort {
+            return model.defaultEffort.isEmpty ? (capabilities(for: thread.driver)?.defaultEffort ?? "") : model.defaultEffort
+        }
+        return ""
+    }
+
+    func effectivePermissionMode(for thread: AgentThread) -> String {
+        if !thread.permissionMode.isEmpty { return thread.permissionMode }
+        return capabilities(for: thread.driver)?.defaultPermissionMode ?? ""
+    }
+
+    func permissionModeLabel(_ mode: PermissionModeCapability, locale: String) -> String {
+        let key = "permission_mode.\(mode.id)"
+        let localized = L(key)
+        if localized != key { return localized }
+        return mode.label.isEmpty ? mode.id : mode.label
+    }
+
+    func contextState(for threadID: String) -> ContextUsageState? {
+        contextByThread[threadID]
+    }
+
+    func isCompacting(threadID: String) -> Bool {
+        compactingThreadIDs.contains(threadID)
+    }
+
+    func slashSuggestions(for thread: AgentThread) -> [SlashCommandCapability] {
+        let draft = draftPrompt
+        guard draft.hasPrefix("/") else { return [] }
+        let remainder = draft.dropFirst()
+        if remainder.contains(where: { $0 == " " || $0 == "\n" || $0 == "\t" }) {
+            return []
+        }
+        let query = remainder.lowercased()
+        let commands = capabilities(for: thread.driver)?.slashCommands ?? []
+        func score(_ name: String) -> Int? {
+            let bare = name.hasPrefix("/") ? String(name.dropFirst()).lowercased() : name.lowercased()
+            if query.isEmpty { return 0 }
+            if bare.hasPrefix(query) { return 1 }
+            if bare.contains(query) { return 2 }
+            var qi = query.startIndex
+            for ch in bare {
+                if qi < query.endIndex, ch == query[qi] {
+                    qi = query.index(after: qi)
+                }
+            }
+            return qi == query.endIndex ? 3 : nil
+        }
+        let ranked = commands.compactMap { cmd -> (Int, Int, SlashCommandCapability)? in
+            guard let sc = score(cmd.name) else { return nil }
+            return (sc, commands.firstIndex(where: { $0.name == cmd.name }) ?? 0, cmd)
+        }.sorted { lhs, rhs in
+            if lhs.0 != rhs.0 { return lhs.0 < rhs.0 }
+            return lhs.1 < rhs.1
+        }.map(\.2)
+        return Array(ranked.prefix(12))
+    }
+
+    func applySlashCommand(_ command: SlashCommandCapability) {
+        draftPrompt = command.name + " "
+    }
+
+    private func activeThreadWorkspacePath() -> String {
+        if let thread = activeThread {
+            if let wt = thread.worktreePath, !wt.isEmpty { return wt }
+            if !thread.workspacePath.isEmpty { return thread.workspacePath }
+        }
+        if let project = activeProject, !project.rootPath.isEmpty { return project.rootPath }
+        return ""
+    }
+
+    func loadCapabilities(for driver: CLIDriver, workspacePath: String? = nil) async {
+        guard !isScreenshotMode, let client = daemonClient else { return }
+        let ws = workspacePath ?? activeThreadWorkspacePath()
+        do {
+            let caps = try await client.driverCapabilities(driverID: driver.rawValue, workspacePath: ws)
+            capabilitiesByDriver[driver.rawValue] = caps
+        } catch {
+            if Diagnostics.isEnabled {
+                Diagnostics.recordEvent(
+                    layer: "macos.ui",
+                    op: "driver.capabilities_error",
+                    traceID: nil,
+                    errCode: (error as? IPCError)?.errorCode,
+                    extra: ["driver_id": driver.rawValue]
+                )
+            }
+        }
+    }
+
+    func reloadCapabilitiesForActiveWorkspace() async {
+        guard !isScreenshotMode else { return }
+        let ws = activeThreadWorkspacePath()
+        for driver in CLIDriver.allCases {
+            await loadCapabilities(for: driver, workspacePath: ws)
+        }
+    }
+
+    private func persistConfig(threadID: String, model: String, effort: String, mode: String) {
+        guard !isScreenshotMode, let client = daemonClient else { return }
+        configSavingThreadIDs.insert(threadID)
+        let previous = pendingConfigTask
+        let task = Task { @MainActor [weak self] in
+            await previous?.value
+            do {
+                let updated = try await client.updateThreadConfig(
+                    threadID: threadID,
+                    model: model,
+                    reasoningEffort: effort,
+                    permissionMode: mode
+                )
+                guard let self else { return }
+                if let idx = self.threads.firstIndex(where: { $0.id == threadID }) {
+                    self.threads[idx].model = (updated.model?.isEmpty == false) ? updated.model! : ""
+                    self.threads[idx].reasoningEffort = (updated.reasoningEffort?.isEmpty == false) ? updated.reasoningEffort! : ""
+                    self.threads[idx].permissionMode = (updated.permissionMode?.isEmpty == false) ? updated.permissionMode! : ""
+                }
+            } catch {
+                if let self {
+                    self.reportError(error)
+                    await self.reloadThreads()
+                }
+            }
+            self?.configSavingThreadIDs.remove(threadID)
+        }
+        pendingConfigTask = task
+    }
+
+    func setActiveThreadModel(_ modelID: String) {
+        guard let idx = threads.firstIndex(where: { $0.id == activeThreadID }) else { return }
+        let thread = threads[idx]
+        let caps = capabilities(for: thread.driver)
+        let selected = caps?.models.first(where: { $0.id == modelID })
+        let newModel = (modelID == caps?.defaultModel) ? (modelID) : modelID
+        var newEffort = thread.reasoningEffort
+        if let selected {
+            if !selected.supportsEffort {
+                newEffort = ""
+            } else if newEffort.isEmpty {
+                newEffort = ""
+            } else if let levels = caps?.effortLevels, !levels.contains(newEffort) {
+                newEffort = ""
+            }
+        }
+        threads[idx].model = newModel
+        threads[idx].reasoningEffort = newEffort
+        persistConfig(threadID: thread.id, model: newModel, effort: newEffort, mode: thread.permissionMode)
+    }
+
+    func setActiveThreadEffort(_ effort: String) {
+        guard let idx = threads.firstIndex(where: { $0.id == activeThreadID }) else { return }
+        threads[idx].reasoningEffort = effort
+        let t = threads[idx]
+        persistConfig(threadID: t.id, model: t.model, effort: effort, mode: t.permissionMode)
+    }
+
+    func setActiveThreadPermissionMode(_ mode: String) {
+        guard let idx = threads.firstIndex(where: { $0.id == activeThreadID }) else { return }
+        threads[idx].permissionMode = mode
+        let t = threads[idx]
+        persistConfig(threadID: t.id, model: t.model, effort: t.reasoningEffort, mode: mode)
+    }
+
+    func compactActiveThread(focusNote: String = "") {
+        guard let thread = activeThread else { return }
+        let tid = thread.id
+        let note = focusNote.trimmingCharacters(in: .whitespacesAndNewlines)
+        let caps = capabilities(for: thread.driver)
+        let window = modelContextWindow(for: thread) ?? caps?.contextWindow ?? 200000
+        let threshold = caps?.compactionThreshold ?? 0.85
+        if isScreenshotMode {
+            let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+            let after = max(1200, (contextByThread[tid]?.usedTokens ?? 0) / 12)
+            let summary = "# Compacted Conversation Summary\n\n## Original Goal\n" + thread.title + "\n\n## Focus for Continuation\n" + (note.isEmpty ? "Continue current task" : note)
+            let result = CompactThreadResult(
+                threadID: tid,
+                method: thread.driver == .claude ? "native" : "core_summary",
+                summary: summary,
+                focusNote: note,
+                previousSession: nil,
+                tokensBefore: contextByThread[tid]?.usedTokens ?? 0,
+                tokensAfter: after,
+                contextPercent: round((Double(after) / Double(max(window, 1))) * 1000) / 10,
+                compactedAtMs: nowMs
+            )
+            applyCompactionResult(result, threadID: tid, window: window, threshold: threshold)
+            return
+        }
+        guard let client = daemonClient else { reportError(IPCError.eof); return }
+        compactingThreadIDs.insert(tid)
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            await self.pendingConfigTask?.value
+            do {
+                let result = try await client.compactThread(threadID: tid, focusNote: note)
+                self.applyCompactionResult(result, threadID: tid, window: window, threshold: threshold)
+            } catch {
+                self.reportError(error)
+            }
+            self.compactingThreadIDs.remove(tid)
+        }
+    }
+
+    private func modelContextWindow(for thread: AgentThread) -> Int? {
+        if let model = selectedModelCapability(for: thread), model.contextWindow > 0 {
+            return model.contextWindow
+        }
+        return capabilities(for: thread.driver)?.contextWindow
+    }
+
+    private func applyCompactionResult(_ result: CompactThreadResult, threadID: String, window: Int, threshold: Double) {
+        let w = window > 0 ? window : (contextByThread[threadID]?.window ?? 200000)
+        contextByThread[threadID] = ContextUsageState(
+            usedTokens: result.tokensAfter,
+            window: w,
+            percent: result.contextPercent,
+            threshold: threshold,
+            compacted: true,
+            needsCompaction: false
+        )
+        let key = "compacted_\(result.compactedAtMs)"
+        if !compactedCardKeys.contains(key), result.compactedAtMs > 0 {
+            compactedCardKeys.insert(key)
+            let info = CompactionCardInfo(
+                method: result.method,
+                focusNote: result.focusNote ?? "",
+                previousSession: result.previousSession ?? "",
+                tokensBefore: result.tokensBefore,
+                tokensAfter: result.tokensAfter,
+                contextPercent: result.contextPercent,
+                automatic: false,
+                compactedAtMs: result.compactedAtMs,
+                summary: result.summary
+            )
+            var list = messagesByThread[threadID] ?? []
+            if !list.contains(where: { $0.id == key }) {
+                list.append(
+                    ConversationMessage(
+                        id: key,
+                        role: .compaction,
+                        text: "",
+                        toolSteps: [],
+                        codeFilename: nil,
+                        codeLanguage: nil,
+                        codeBody: nil,
+                        timestamp: currentTimeString(),
+                        compaction: info
+                    )
+                )
+                messagesByThread[threadID] = list
+            }
+        }
     }
 
     // MARK: - Localization Helpers
@@ -690,6 +1225,7 @@ final class WorkbenchStore {
             await subscribeToEvents(client)
             await reloadWorkspaces()
             await reloadThreads()
+            await reloadCapabilitiesForActiveWorkspace()
             await reloadWorktrees(resetMessages: true)
             await refreshApprovals()
             if let tid = activeThread?.id {
@@ -882,6 +1418,7 @@ final class WorkbenchStore {
         refreshSkillSettingsIfNeeded()
         guard !isScreenshotMode else { return }
         Task {
+            await reloadCapabilitiesForActiveWorkspace()
             if (messagesByThread[threadID]?.isEmpty ?? true) {
                 await loadThreadHistory(threadID: threadID)
             }
@@ -1266,12 +1803,18 @@ final class WorkbenchStore {
         let threadID: String?
         let driverID: String?
         let state: String?
+        let model: String?
+        let reasoningEffort: String?
+        let permissionMode: String?
 
         enum CodingKeys: String, CodingKey {
             case turnID = "turn_id"
             case threadID = "thread_id"
             case driverID = "driver_id"
             case state
+            case model
+            case reasoningEffort = "reasoning_effort"
+            case permissionMode = "permission_mode"
         }
     }
 
@@ -1314,6 +1857,22 @@ final class WorkbenchStore {
         let stopReason: String?
         let errorCode: String?
         let error: String?
+        let model: String?
+        let reasoningEffort: String?
+        let permissionMode: String?
+        let inputTokens: Int?
+        let outputTokens: Int?
+        let cacheReadInputTokens: Int?
+        let cacheCreationInputTokens: Int?
+        let contextUsedTokens: Int?
+        let contextWindow: Int?
+        let contextPercent: Double?
+        let cacheHitPercent: Double?
+        let ttftMs: Int64?
+        let genTPS: Double?
+        let e2eTPS: Double?
+        let totalDurationMs: Int64?
+        let approx: Bool?
 
         enum CodingKeys: String, CodingKey {
             case turnID = "turn_id"
@@ -1322,6 +1881,114 @@ final class WorkbenchStore {
             case stopReason = "stop_reason"
             case errorCode = "error_code"
             case error
+            case model
+            case reasoningEffort = "reasoning_effort"
+            case permissionMode = "permission_mode"
+            case inputTokens = "input_tokens"
+            case outputTokens = "output_tokens"
+            case cacheReadInputTokens = "cache_read_input_tokens"
+            case cacheCreationInputTokens = "cache_creation_input_tokens"
+            case contextUsedTokens = "context_used_tokens"
+            case contextWindow = "context_window"
+            case contextPercent = "context_percent"
+            case cacheHitPercent = "cache_hit_percent"
+            case ttftMs = "ttft_ms"
+            case genTPS = "gen_tps"
+            case e2eTPS = "e2e_tps"
+            case totalDurationMs = "total_duration_ms"
+            case approx
+        }
+    }
+
+    private struct ContextUsagePayload: Decodable, Sendable {
+        let threadID: String?
+        let turnID: String?
+        let driverID: String?
+        let model: String?
+        let inputTokens: Int?
+        let outputTokens: Int?
+        let cacheReadInputTokens: Int?
+        let cacheCreationInputTokens: Int?
+        let contextUsedTokens: Int?
+        let contextWindow: Int?
+        let contextPercent: Double?
+        let cacheHitPercent: Double?
+        let ttftMs: Int64?
+        let genTPS: Double?
+        let e2eTPS: Double?
+        let totalDurationMs: Int64?
+        let approx: Bool?
+        let compactionThreshold: Double?
+        let needsCompaction: Bool?
+        let compacted: Bool?
+
+        enum CodingKeys: String, CodingKey {
+            case threadID = "thread_id"
+            case turnID = "turn_id"
+            case driverID = "driver_id"
+            case model
+            case inputTokens = "input_tokens"
+            case outputTokens = "output_tokens"
+            case cacheReadInputTokens = "cache_read_input_tokens"
+            case cacheCreationInputTokens = "cache_creation_input_tokens"
+            case contextUsedTokens = "context_used_tokens"
+            case contextWindow = "context_window"
+            case contextPercent = "context_percent"
+            case cacheHitPercent = "cache_hit_percent"
+            case ttftMs = "ttft_ms"
+            case genTPS = "gen_tps"
+            case e2eTPS = "e2e_tps"
+            case totalDurationMs = "total_duration_ms"
+            case approx
+            case compactionThreshold = "compaction_threshold"
+            case needsCompaction = "needs_compaction"
+            case compacted
+        }
+
+        var messageMetrics: MessageMetrics {
+            MessageMetrics(
+                inputTokens: inputTokens ?? 0,
+                outputTokens: outputTokens ?? 0,
+                cacheReadTokens: cacheReadInputTokens ?? 0,
+                cacheCreationTokens: cacheCreationInputTokens ?? 0,
+                contextUsedTokens: contextUsedTokens ?? 0,
+                contextWindow: contextWindow ?? 0,
+                contextPercent: contextPercent ?? 0,
+                cacheHitPercent: cacheHitPercent ?? 0,
+                ttftMs: ttftMs ?? 0,
+                genTPS: genTPS ?? 0,
+                e2eTPS: e2eTPS ?? 0,
+                totalDurationMs: totalDurationMs ?? 0,
+                approx: approx ?? false
+            )
+        }
+    }
+
+    private struct ContextCompactedPayload: Decodable, Sendable {
+        let threadID: String?
+        let compactedAtMs: Int64?
+        let method: String?
+        let focusNote: String?
+        let summary: String?
+        let previousSessionID: String?
+        let tokensBefore: Int?
+        let tokensAfter: Int?
+        let contextPercent: Double?
+        let contextWindow: Int?
+        let automatic: Bool?
+
+        enum CodingKeys: String, CodingKey {
+            case threadID = "thread_id"
+            case compactedAtMs = "compacted_at_ms"
+            case method
+            case focusNote = "focus_note"
+            case summary
+            case previousSessionID = "previous_session_id"
+            case tokensBefore = "tokens_before"
+            case tokensAfter = "tokens_after"
+            case contextPercent = "context_percent"
+            case contextWindow = "context_window"
+            case automatic
         }
     }
 
@@ -1399,7 +2066,25 @@ final class WorkbenchStore {
             if let turnID = d.turnID { activeTurnIDs[tid] = turnID }
             if let idx = threads.firstIndex(where: { $0.id == tid }) {
                 threads[idx].status = .running
+                if let model = d.model, !model.isEmpty { threads[idx].model = model }
+                if let effort = d.reasoningEffort, !effort.isEmpty { threads[idx].reasoningEffort = effort }
+                if let mode = d.permissionMode, !mode.isEmpty { threads[idx].permissionMode = mode }
             }
+
+        case "context.usage":
+            guard let d = ev.decodeData(ContextUsagePayload.self) else { return }
+            let tid = d.threadID ?? ev.threadID ?? ""
+            guard !tid.isEmpty else { return }
+            applyContextUsage(d, threadID: tid)
+            if let turnID = d.turnID, !turnID.isEmpty {
+                attachMetrics(d.messageMetrics, threadID: tid, turnID: turnID, live: live, preferExistingFinal: true)
+            }
+
+        case "context.compacted":
+            guard let d = ev.decodeData(ContextCompactedPayload.self) else { return }
+            let tid = d.threadID ?? ev.threadID ?? ""
+            guard !tid.isEmpty else { return }
+            applyContextCompacted(d, threadID: tid)
 
         case "turn.delta":
             guard let d = ev.decodeData(TurnDeltaPayload.self) else { return }
@@ -1459,11 +2144,42 @@ final class WorkbenchStore {
 
         case "turn.completed", "turn.failed":
             guard let d = ev.decodeData(TurnCompletedPayload.self) else { return }
-            guard live else { return }
             let tid = d.threadID ?? ev.threadID ?? ""
-            if let activeTurn = activeTurnIDs[tid], let completedTurn = d.turnID, !completedTurn.isEmpty, activeTurn != completedTurn {
+            if live, let activeTurn = activeTurnIDs[tid], let completedTurn = d.turnID, !completedTurn.isEmpty, activeTurn != completedTurn {
                 return
             }
+            let hasMetrics = (d.inputTokens ?? 0) > 0 || (d.outputTokens ?? 0) > 0 || (d.genTPS ?? 0) > 0 || (d.contextUsedTokens ?? 0) > 0
+            if hasMetrics, let turnID = d.turnID, !turnID.isEmpty {
+                let metrics = MessageMetrics(
+                    inputTokens: d.inputTokens ?? 0,
+                    outputTokens: d.outputTokens ?? 0,
+                    cacheReadTokens: d.cacheReadInputTokens ?? 0,
+                    cacheCreationTokens: d.cacheCreationInputTokens ?? 0,
+                    contextUsedTokens: d.contextUsedTokens ?? 0,
+                    contextWindow: d.contextWindow ?? 0,
+                    contextPercent: d.contextPercent ?? 0,
+                    cacheHitPercent: d.cacheHitPercent ?? 0,
+                    ttftMs: d.ttftMs ?? 0,
+                    genTPS: d.genTPS ?? 0,
+                    e2eTPS: d.e2eTPS ?? 0,
+                    totalDurationMs: d.totalDurationMs ?? 0,
+                    approx: d.approx ?? false
+                )
+                attachMetrics(metrics, threadID: tid, turnID: turnID, live: live, preferExistingFinal: false)
+                if (d.contextWindow ?? 0) > 0 {
+                    let threshold = contextByThread[tid]?.threshold ?? (capabilities(for: threads.first(where: { $0.id == tid })?.driver ?? .claude)?.compactionThreshold ?? 0.85)
+                    let pct = d.contextPercent ?? 0
+                    contextByThread[tid] = ContextUsageState(
+                        usedTokens: d.contextUsedTokens ?? 0,
+                        window: d.contextWindow ?? 200000,
+                        percent: pct,
+                        threshold: threshold,
+                        compacted: false,
+                        needsCompaction: pct >= threshold * 100
+                    )
+                }
+            }
+            guard live else { return }
             if let completedTurn = d.turnID, !completedTurn.isEmpty {
                 completedTurnIDs.insert(completedTurn)
             }
@@ -1480,6 +2196,12 @@ final class WorkbenchStore {
             Task { await refreshApprovals() }
 
         case "thread.updated":
+            if let info = ev.decodeData(ThreadInfo.self), let idx = threads.firstIndex(where: { $0.id == info.id }) {
+                if let model = info.model { threads[idx].model = model }
+                if let effort = info.reasoningEffort { threads[idx].reasoningEffort = effort }
+                if let mode = info.permissionMode { threads[idx].permissionMode = mode }
+                if let driver = CLIDriver(rawValue: info.driverID) { threads[idx].driver = driver }
+            }
             if live {
                 Task { await reloadThreads() }
             }
@@ -1487,6 +2209,114 @@ final class WorkbenchStore {
         default:
             break
         }
+    }
+
+    private func applyContextUsage(_ d: ContextUsagePayload, threadID tid: String) {
+        let approx = d.approx ?? false
+        if approx { return }
+        let window = d.contextWindow ?? 0
+        guard window > 0 || (d.compacted ?? false) else { return }
+        let existing = contextByThread[tid]
+        let threshold = d.compactionThreshold ?? existing?.threshold ?? 0.85
+        let used = d.contextUsedTokens ?? 0
+        let pct = d.contextPercent ?? (window > 0 ? (Double(used) / Double(window)) * 100.0 : 0)
+        contextByThread[tid] = ContextUsageState(
+            usedTokens: used,
+            window: window > 0 ? window : (existing?.window ?? 200000),
+            percent: pct,
+            threshold: threshold,
+            compacted: d.compacted ?? false,
+            needsCompaction: d.needsCompaction ?? (pct >= threshold * 100.0)
+        )
+    }
+
+    private func applyContextCompacted(_ d: ContextCompactedPayload, threadID tid: String) {
+        let compactedAt = d.compactedAtMs ?? 0
+        let key = "compacted_\(compactedAt)"
+        let method = d.method ?? "core_summary"
+        let before = d.tokensBefore ?? 0
+        let after = d.tokensAfter ?? 0
+        let pct = d.contextPercent ?? 0
+        let window = d.contextWindow ?? (contextByThread[tid]?.window ?? 200000)
+        let existing = contextByThread[tid]
+        contextByThread[tid] = ContextUsageState(
+            usedTokens: after,
+            window: window,
+            percent: pct,
+            threshold: existing?.threshold ?? 0.85,
+            compacted: true,
+            needsCompaction: false
+        )
+        if compactedAt > 0, !compactedCardKeys.contains(key) {
+            compactedCardKeys.insert(key)
+            let info = CompactionCardInfo(
+                method: method,
+                focusNote: d.focusNote ?? "",
+                previousSession: d.previousSessionID ?? "",
+                tokensBefore: before,
+                tokensAfter: after,
+                contextPercent: pct,
+                automatic: d.automatic ?? false,
+                compactedAtMs: compactedAt,
+                summary: d.summary ?? ""
+            )
+            var list = messagesByThread[tid] ?? []
+            if !list.contains(where: { $0.id == key }) {
+                list.append(
+                    ConversationMessage(
+                        id: key,
+                        role: .compaction,
+                        text: "",
+                        toolSteps: [],
+                        codeFilename: nil,
+                        codeLanguage: nil,
+                        codeBody: nil,
+                        timestamp: currentTimeString(),
+                        compaction: info
+                    )
+                )
+                messagesByThread[tid] = list
+            }
+        }
+    }
+
+    private func attachMetrics(_ metrics: MessageMetrics, threadID: String, turnID: String, live: Bool, preferExistingFinal: Bool) {
+        let msgID = "stream_\(turnID)"
+        var list = messagesByThread[threadID] ?? []
+        if let idx = list.firstIndex(where: { $0.id == msgID }) {
+            if preferExistingFinal, let existing = list[idx].metrics, !existing.approx, metrics.approx {
+                return
+            }
+            var merged = metrics
+            if metrics.approx, let existing = list[idx].metrics {
+                merged.inputTokens = existing.inputTokens
+                merged.cacheReadTokens = existing.cacheReadTokens
+                merged.cacheCreationTokens = existing.cacheCreationTokens
+                merged.contextUsedTokens = existing.contextUsedTokens
+                merged.contextWindow = existing.contextWindow
+                merged.contextPercent = existing.contextPercent
+                merged.cacheHitPercent = existing.cacheHitPercent
+                merged.totalDurationMs = existing.totalDurationMs
+            }
+            list[idx].metrics = merged
+            messagesByThread[threadID] = list
+        } else if !metrics.approx && (metrics.outputTokens > 0 || metrics.genTPS > 0) {
+            list.append(
+                ConversationMessage(
+                    id: msgID,
+                    role: .assistant,
+                    text: "",
+                    toolSteps: [],
+                    codeFilename: nil,
+                    codeLanguage: nil,
+                    codeBody: nil,
+                    timestamp: currentTimeString(),
+                    metrics: metrics
+                )
+            )
+            messagesByThread[threadID] = list
+        }
+        _ = live
     }
 
     private func appendDelta(threadID: String, turnID: String, text: String, thought: Bool, traceID: String?, live: Bool) {
@@ -2495,6 +3325,21 @@ final class WorkbenchStore {
         guard !text.isEmpty, let thread = activeThread else { return }
         let tid = thread.id
 
+        if text == "/compact" || text.hasPrefix("/compact ") {
+            let focus = String(text.dropFirst("/compact".count)).trimmingCharacters(in: .whitespacesAndNewlines)
+            draftPrompt = ""
+            compactActiveThread(focusNote: focus)
+            return
+        }
+        if text.hasPrefix("/model ") {
+            let requested = String(text.dropFirst("/model ".count)).trimmingCharacters(in: .whitespacesAndNewlines)
+            if let caps = capabilities(for: thread.driver), caps.models.contains(where: { $0.id == requested }) {
+                draftPrompt = ""
+                setActiveThreadModel(requested)
+                return
+            }
+        }
+
         if isScreenshotMode {
             flushMessagesBatch(threadID: tid, newMessages: [
                 ConversationMessage(
@@ -2546,13 +3391,20 @@ final class WorkbenchStore {
             threads[idx].status = .running
         }
         let driverID = thread.driver.rawValue
+        let cfgModel = thread.model
+        let cfgEffort = thread.reasoningEffort
+        let cfgMode = thread.permissionMode
         Task {
             do {
+                await self.pendingConfigTask?.value
                 let res = try await client.startTurn(
                     threadID: tid,
                     prompt: text,
                     driverID: driverID,
-                    secretEnv: secretEnv
+                    secretEnv: secretEnv,
+                    model: cfgModel,
+                    reasoningEffort: cfgEffort,
+                    permissionMode: cfgMode
                 )
                 // A very fast turn may complete before this response continuation runs; do not
                 // resurrect the Stop button for an already-completed turn.
@@ -2687,8 +3539,18 @@ final class WorkbenchStore {
 
     func setActiveThreadDriver(_ driver: CLIDriver) {
         guard let idx = threads.firstIndex(where: { $0.id == activeThreadID }) else { return }
+        let threadID = threads[idx].id
         threads[idx].driver = driver
         threads[idx].enforcedByOneAgent = driver.enforcedByOneAgent
+        // Driver-specific model/effort/permission IDs are not portable across drivers; clear the
+        // persisted overrides so the new driver falls back to its own advertised defaults.
+        threads[idx].model = ""
+        threads[idx].reasoningEffort = ""
+        threads[idx].permissionMode = ""
+        persistConfig(threadID: threadID, model: "", effort: "", mode: "")
+        if !isScreenshotMode {
+            Task { await loadCapabilities(for: driver) }
+        }
     }
 
     func setLocale(_ mode: AppLocaleMode) {

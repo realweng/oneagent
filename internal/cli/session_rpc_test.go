@@ -199,3 +199,108 @@ func TestDaemonSessionAndPushRPCs(t *testing.T) {
 		t.Fatalf("expected NOT_FOUND for missing thread, got %v", err)
 	}
 }
+
+func TestDaemonDriverCapabilitiesConfigAndCompactRPCs(t *testing.T) {
+	client, _, _, cleanup := startDaemonForTest(t)
+	defer cleanup()
+	var status struct {
+		Capabilities []string `json:"capabilities"`
+	}
+	if err := client.Call("daemon.status", nil, &status); err != nil {
+		t.Fatalf("daemon.status: %v", err)
+	}
+	capSet := map[string]bool{}
+	for _, c := range status.Capabilities {
+		capSet[c] = true
+	}
+	for _, want := range []string{"driver.capabilities", "thread.update_config", "thread.compact", "context.usage"} {
+		if !capSet[want] {
+			t.Fatalf("daemon.status capabilities missing %q: %v", want, status.Capabilities)
+		}
+	}
+
+	var caps map[string]any
+	if err := client.Call("driver.capabilities", map[string]any{"driver_id": "claude"}, &caps); err != nil {
+		t.Fatalf("driver.capabilities: %v", err)
+	}
+	if caps["driver_id"] != "claude" {
+		t.Fatalf("unexpected capabilities driver_id: %+v", caps)
+	}
+	models, _ := caps["models"].([]any)
+	if len(models) == 0 {
+		t.Fatalf("driver.capabilities missing models: %+v", caps)
+	}
+	modes, _ := caps["permission_modes"].([]any)
+	if len(modes) != 4 {
+		t.Fatalf("driver.capabilities permission_modes = %d, want 4", len(modes))
+	}
+	cmds, _ := caps["slash_commands"].([]any)
+	if len(cmds) == 0 {
+		t.Fatalf("driver.capabilities missing slash_commands: %+v", caps)
+	}
+	if err := client.Call("driver.capabilities", map[string]any{}, nil); err == nil {
+		t.Fatal("driver.capabilities without driver_id should fail")
+	}
+
+	repo := t.TempDir()
+	var ws struct {
+		ID string `json:"id"`
+	}
+	if err := client.Call("workspace.add", map[string]any{"name": "caps", "root_path": repo}, &ws); err != nil {
+		t.Fatalf("workspace.add: %v", err)
+	}
+	var thr struct {
+		ID              string `json:"id"`
+		Model           string `json:"model"`
+		ReasoningEffort string `json:"reasoning_effort"`
+		PermissionMode  string `json:"permission_mode"`
+	}
+	if err := client.Call("thread.create", map[string]any{
+		"project_id": ws.ID, "title": "caps thread", "driver_id": "claude",
+		"model": "claude-opus-5-6", "reasoning_effort": "high", "permission_mode": "plan",
+	}, &thr); err != nil {
+		t.Fatalf("thread.create with config: %v", err)
+	}
+	if thr.Model != "claude-opus-5-6" || thr.ReasoningEffort != "high" || thr.PermissionMode != "plan" {
+		t.Fatalf("thread.create config not reflected: %+v", thr)
+	}
+	var updated struct {
+		Model           string `json:"model"`
+		ReasoningEffort string `json:"reasoning_effort"`
+		PermissionMode  string `json:"permission_mode"`
+	}
+	if err := client.Call("thread.update_config", map[string]any{
+		"thread_id": thr.ID, "reasoning_effort": "max", "permission_mode": "acceptEdits",
+	}, &updated); err != nil {
+		t.Fatalf("thread.update_config: %v", err)
+	}
+	if updated.Model != "claude-opus-5-6" || updated.ReasoningEffort != "max" || updated.PermissionMode != "acceptEdits" {
+		t.Fatalf("thread.update_config response unexpected: %+v", updated)
+	}
+	err := client.Call("thread.update_config", map[string]any{"thread_id": thr.ID, "model": "bogus-model"}, nil)
+	var rpcErr *transport.RPCErrorObj
+	if !errors.As(err, &rpcErr) || rpcErr.ErrorCode != transport.ErrCodeInvalidParams {
+		t.Fatalf("expected ERR_INVALID_PARAMS for bad model, got %v", err)
+	}
+
+	var compacted struct {
+		ThreadID        string  `json:"thread_id"`
+		Method          string  `json:"method"`
+		Summary         string  `json:"summary"`
+		FocusNote       string  `json:"focus_note"`
+		CompactedAtMs   int64   `json:"compacted_at_ms"`
+		TokensBefore    int     `json:"tokens_before"`
+		TokensAfter     int     `json:"tokens_after"`
+		ContextPercent  float64 `json:"context_percent"`
+		PreviousSession string  `json:"previous_session_id"`
+	}
+	if err := client.Call("thread.compact", map[string]any{"thread_id": thr.ID, "focus_note": "keep RPC work"}, &compacted); err != nil {
+		t.Fatalf("thread.compact: %v", err)
+	}
+	if compacted.ThreadID != thr.ID || compacted.Method != "core_summary" || compacted.CompactedAtMs == 0 || compacted.TokensAfter == 0 {
+		t.Fatalf("thread.compact response unexpected: %+v", compacted)
+	}
+	if compacted.FocusNote != "keep RPC work" || compacted.Summary == "" {
+		t.Fatalf("thread.compact focus/summary missing: %+v", compacted)
+	}
+}

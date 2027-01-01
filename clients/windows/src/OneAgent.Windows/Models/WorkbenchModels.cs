@@ -129,6 +129,9 @@ public sealed class ThreadItem : ObservableObject
     public string DriverId { get; init; } = "claude";
     public string WorktreeBranch { get; init; } = "";
     public string WorktreePath { get; init; } = "";
+    public string Model { get; init; } = "";
+    public string ReasoningEffort { get; init; } = "";
+    public string PermissionMode { get; init; } = "";
 
     public string DisplayTitle => string.IsNullOrWhiteSpace(Title) ? Localization.Get("NewThreadDefault") : Title;
     public string DriverLabel => DriverLabels.LabelFor(DriverId);
@@ -509,10 +512,18 @@ public sealed class TimelineItem
     public string ToolTitle { get; init; } = "";
     public string ToolStatus { get; init; } = "";
     public bool Streaming { get; init; }
+    public string MetricsSummary { get; init; } = "";
+    public string MetricsDetail { get; init; } = "";
+    public string CompactionHeader { get; init; } = "";
+    public string CompactionSummary { get; init; } = "";
 
     public Visibility UserVisibility => Kind == "user" ? Visibility.Visible : Visibility.Collapsed;
     public Visibility AssistantVisibility => Kind == "assistant" ? Visibility.Visible : Visibility.Collapsed;
     public Visibility ToolVisibility => Kind == "tool" ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility MetricsVisibility =>
+        !string.IsNullOrEmpty(MetricsSummary) ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility CompactionVisibility =>
+        Kind == "compaction" ? Visibility.Visible : Visibility.Collapsed;
     public Visibility ThoughtVisibility =>
         !string.IsNullOrEmpty(Thought) ? Visibility.Visible : Visibility.Collapsed;
     public Visibility StreamingVisibility => Streaming ? Visibility.Visible : Visibility.Collapsed;

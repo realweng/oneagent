@@ -16,6 +16,9 @@
 #include <QTimer>
 #include <QTranslator>
 #include <QUuid>
+#include <QVector>
+
+#include <algorithm>
 
 namespace {
 constexpr int kReconnectDelayMs = 3000;
@@ -23,6 +26,131 @@ constexpr int kConnectTimeoutMs = 5000;
 constexpr int kMemorySampleIntervalMs = 10000;
 constexpr int kUpdatePollIntervalMs = 800;
 constexpr int kReplayLimit = 500;
+
+int jsonInt(const QJsonObject &obj, const QString &key) {
+    const QJsonValue value = obj.value(key);
+    if (value.isDouble()) {
+        return static_cast<int>(value.toDouble());
+    }
+    if (value.isString()) {
+        return value.toString().toInt();
+    }
+    return 0;
+}
+
+qint64 jsonInt64(const QJsonObject &obj, const QString &key) {
+    const QJsonValue value = obj.value(key);
+    if (value.isDouble()) {
+        return static_cast<qint64>(value.toDouble());
+    }
+    if (value.isString()) {
+        return value.toString().toLongLong();
+    }
+    return 0;
+}
+
+double jsonDouble(const QJsonObject &obj, const QString &key) {
+    const QJsonValue value = obj.value(key);
+    if (value.isDouble()) {
+        return value.toDouble();
+    }
+    if (value.isString()) {
+        return value.toString().toDouble();
+    }
+    return 0.0;
+}
+
+bool hasUsageMetrics(const QJsonObject &data) {
+    return jsonInt(data, QStringLiteral("input_tokens")) > 0
+        || jsonInt(data, QStringLiteral("output_tokens")) > 0
+        || jsonDouble(data, QStringLiteral("gen_tps")) > 0.0;
+}
+
+QVariantMap metricsFromUsageData(const QJsonObject &data, bool approx) {
+    QVariantMap m;
+    m.insert(QStringLiteral("approx"), approx);
+    m.insert(QStringLiteral("input_tokens"), jsonInt(data, QStringLiteral("input_tokens")));
+    m.insert(QStringLiteral("output_tokens"), jsonInt(data, QStringLiteral("output_tokens")));
+    m.insert(QStringLiteral("cache_read_input_tokens"),
+             jsonInt(data, QStringLiteral("cache_read_input_tokens")));
+    m.insert(QStringLiteral("cache_creation_input_tokens"),
+             jsonInt(data, QStringLiteral("cache_creation_input_tokens")));
+    m.insert(QStringLiteral("cache_hit_percent"),
+             jsonDouble(data, QStringLiteral("cache_hit_percent")));
+    m.insert(QStringLiteral("ttft_ms"), jsonInt64(data, QStringLiteral("ttft_ms")));
+    m.insert(QStringLiteral("gen_tps"), jsonDouble(data, QStringLiteral("gen_tps")));
+    m.insert(QStringLiteral("e2e_tps"), jsonDouble(data, QStringLiteral("e2e_tps")));
+    m.insert(QStringLiteral("total_duration_ms"),
+             jsonInt64(data, QStringLiteral("total_duration_ms")));
+    return m;
+}
+
+QVariantMap normalizeCapabilities(const QString &driverId, const QJsonObject &obj) {
+    QVariantList models;
+    for (const QJsonValue &value : obj.value(QStringLiteral("models")).toArray()) {
+        const QJsonObject m = value.toObject();
+        QVariantMap item;
+        item.insert(QStringLiteral("id"), m.value(QStringLiteral("id")).toString());
+        item.insert(QStringLiteral("label"), m.value(QStringLiteral("label")).toString());
+        item.insert(QStringLiteral("context_window"), jsonInt(m, QStringLiteral("context_window")));
+        item.insert(QStringLiteral("supports_effort"),
+                    m.value(QStringLiteral("supports_effort")).toBool());
+        item.insert(QStringLiteral("default_effort"),
+                    m.value(QStringLiteral("default_effort")).toString());
+        models.append(item);
+    }
+    QVariantList levels;
+    for (const QJsonValue &value : obj.value(QStringLiteral("effort_levels")).toArray()) {
+        levels.append(value.toString());
+    }
+    QVariantList modes;
+    for (const QJsonValue &value : obj.value(QStringLiteral("permission_modes")).toArray()) {
+        const QJsonObject p = value.toObject();
+        QVariantMap item;
+        item.insert(QStringLiteral("id"), p.value(QStringLiteral("id")).toString());
+        item.insert(QStringLiteral("label"), p.value(QStringLiteral("label")).toString());
+        item.insert(QStringLiteral("description"), p.value(QStringLiteral("description")).toString());
+        modes.append(item);
+    }
+    QVariantList commands;
+    for (const QJsonValue &value : obj.value(QStringLiteral("slash_commands")).toArray()) {
+        const QJsonObject c = value.toObject();
+        QVariantMap item;
+        item.insert(QStringLiteral("name"), c.value(QStringLiteral("name")).toString());
+        item.insert(QStringLiteral("description"), c.value(QStringLiteral("description")).toString());
+        item.insert(QStringLiteral("args_hint"), c.value(QStringLiteral("args_hint")).toString());
+        item.insert(QStringLiteral("source"), c.value(QStringLiteral("source")).toString());
+        commands.append(item);
+    }
+    QVariantMap out;
+    const QString id = obj.value(QStringLiteral("driver_id")).toString();
+    out.insert(QStringLiteral("driver_id"), id.isEmpty() ? driverId : id);
+    out.insert(QStringLiteral("label"), obj.value(QStringLiteral("label")).toString());
+    out.insert(QStringLiteral("available"), obj.value(QStringLiteral("available")).toBool());
+    out.insert(QStringLiteral("default_model"),
+               obj.value(QStringLiteral("default_model")).toString());
+    out.insert(QStringLiteral("models"), models);
+    out.insert(QStringLiteral("effort_levels"), levels);
+    out.insert(QStringLiteral("default_effort"),
+               obj.value(QStringLiteral("default_effort")).toString());
+    out.insert(QStringLiteral("permission_modes"), modes);
+    out.insert(QStringLiteral("default_permission_mode"),
+               obj.value(QStringLiteral("default_permission_mode")).toString());
+    out.insert(QStringLiteral("slash_commands"), commands);
+    int window = jsonInt(obj, QStringLiteral("context_window"));
+    if (window <= 0) {
+        window = 200000;
+    }
+    out.insert(QStringLiteral("context_window"), window);
+    double threshold = jsonDouble(obj, QStringLiteral("compaction_threshold"));
+    if (threshold <= 0.0) {
+        threshold = 0.85;
+    }
+    out.insert(QStringLiteral("compaction_threshold"), threshold);
+    out.insert(QStringLiteral("supports_native_compact"),
+               obj.value(QStringLiteral("supports_native_compact")).toBool());
+    return out;
+}
 
 // The daemon omits empty optional fields (Go omitempty); normalize the status
 // contract into a deterministic map so QML never dereferences missing keys.
@@ -490,6 +618,7 @@ void AppController::refreshAll() {
     refreshWorktrees();
     refreshSubscription();
     refreshUpdateStatus();
+    refreshCapabilities();
 }
 
 void AppController::refreshDaemonStatus() {
@@ -547,6 +676,8 @@ void AppController::refreshThreads() {
                 return;
             }
             Q_EMIT threadsChanged();
+            Q_EMIT threadConfigChanged();
+            Q_EMIT contextChanged();
             Q_EMIT activeThreadIdChanged();
             Q_EMIT activeWorkspaceChanged();
         });
@@ -586,6 +717,8 @@ void AppController::selectThread(const QString &threadId) {
     m_activeThreadId = threadId;
     Q_EMIT activeThreadIdChanged();
     Q_EMIT timelineChanged();
+    Q_EMIT threadConfigChanged();
+    Q_EMIT contextChanged();
     Q_EMIT activeWorkspaceChanged();
     m_diffText.clear();
     m_diffSummary.clear();
@@ -594,6 +727,7 @@ void AppController::selectThread(const QString &threadId) {
         replayThread(threadId);
         refreshDiff();
         refreshApprovals();
+        refreshCapabilities();
     }
 }
 
@@ -649,6 +783,36 @@ void AppController::replayThread(const QString &threadId) {
                                    msg.value(QStringLiteral("text")).toString() + delta);
                     }
                     replayed[idx] = msg;
+                } else if (kind == QLatin1String("turn.completed")
+                           || kind == QLatin1String("turn.failed")) {
+                    const QString id = QStringLiteral("stream_") + turnId;
+                    const int idx = findTimelineIndex(replayed, id);
+                    if (idx >= 0) {
+                        QVariantMap msg = replayed.at(idx).toMap();
+                        msg.insert(QStringLiteral("streaming"), false);
+                        if (hasUsageMetrics(payload)) {
+                            msg.insert(QStringLiteral("metrics"), metricsFromUsageData(payload, false));
+                        }
+                        replayed[idx] = msg;
+                    }
+                } else if (kind == QLatin1String("context.usage")) {
+                    const bool approx = payload.value(QStringLiteral("approx")).toBool();
+                    if (approx) {
+                        continue;
+                    }
+                    const QString usageTurnId = payload.value(QStringLiteral("turn_id")).toString();
+                    if (!usageTurnId.isEmpty() && hasUsageMetrics(payload)) {
+                        const QString id = QStringLiteral("stream_") + usageTurnId;
+                        const int idx = findTimelineIndex(replayed, id);
+                        if (idx >= 0) {
+                            QVariantMap msg = replayed.at(idx).toMap();
+                            msg.insert(QStringLiteral("metrics"), metricsFromUsageData(payload, false));
+                            replayed[idx] = msg;
+                        }
+                    }
+                    applyContextUsage(threadId, payload);
+                } else if (kind == QLatin1String("context.compacted")) {
+                    attachCompaction(threadId, payload, &replayed);
                 } else if (kind == QLatin1String("tool.update")) {
                     const QString toolId = payload.value(QStringLiteral("tool_call_id")).toString();
                     if (toolId.isEmpty()) {
@@ -689,6 +853,7 @@ void AppController::replayThread(const QString &threadId) {
                 m_timelineByThread.insert(threadId, replayed);
                 if (threadId == m_activeThreadId) {
                     Q_EMIT timelineChanged();
+                    Q_EMIT contextChanged();
                 }
             }
         });
@@ -796,6 +961,7 @@ void AppController::selectWorkspace(const QString &workspaceId) {
     if (m_connected) {
         refreshWorktrees();
         refreshDiff();
+        refreshCapabilities();
     }
 }
 
@@ -1043,6 +1209,24 @@ void AppController::sendPrompt(const QString &prompt) {
         return;
     }
     const QString threadId = m_activeThreadId;
+    if (trimmed == QLatin1String("/compact")
+        || trimmed.startsWith(QStringLiteral("/compact "))) {
+        const QString focus = trimmed.length() > 8 ? trimmed.mid(8).trimmed() : QString();
+        compactActiveThread(focus);
+        return;
+    }
+    if (trimmed.startsWith(QStringLiteral("/model "))) {
+        const QString requested = trimmed.mid(7).trimmed();
+        const QVariantMap caps = capabilities();
+        for (const QVariant &value : caps.value(QStringLiteral("models")).toList()) {
+            const QVariantMap model = value.toMap();
+            if (requested == model.value(QStringLiteral("id")).toString()) {
+                selectThreadModel(requested);
+                return;
+            }
+        }
+    }
+    const QVariantMap thread = activeThreadMap();
     QVariantList &list = m_timelineByThread[threadId];
     QVariantMap userMsg;
     userMsg.insert(QStringLiteral("id"),
@@ -1057,6 +1241,17 @@ void AppController::sendPrompt(const QString &prompt) {
     QJsonObject params;
     params.insert(QStringLiteral("thread_id"), threadId);
     params.insert(QStringLiteral("prompt"), trimmed);
+    if (!thread.value(QStringLiteral("model")).toString().isEmpty()) {
+        params.insert(QStringLiteral("model"), thread.value(QStringLiteral("model")).toString());
+    }
+    if (!thread.value(QStringLiteral("reasoning_effort")).toString().isEmpty()) {
+        params.insert(QStringLiteral("reasoning_effort"),
+                      thread.value(QStringLiteral("reasoning_effort")).toString());
+    }
+    if (!thread.value(QStringLiteral("permission_mode")).toString().isEmpty()) {
+        params.insert(QStringLiteral("permission_mode"),
+                      thread.value(QStringLiteral("permission_mode")).toString());
+    }
     m_client->call(
         QStringLiteral("turn.start"), params,
         [this, threadId](const QJsonValue &result, const IpcError &error) {
@@ -1622,6 +1817,572 @@ QString AppController::terminalWorkingDirectory() const {
     return path.isEmpty() ? QDir::homePath() : path;
 }
 
+QVariantMap AppController::activeThreadMap() const {
+    if (m_activeThreadId.isEmpty()) {
+        return QVariantMap();
+    }
+    for (const QVariant &item : m_threads) {
+        const QVariantMap thread = item.toMap();
+        if (thread.value(QStringLiteral("id")).toString() == m_activeThreadId) {
+            return thread;
+        }
+    }
+    return QVariantMap();
+}
+
+QVariantMap AppController::threadConfig() const {
+    QVariantMap cfg;
+    const QVariantMap thread = activeThreadMap();
+    if (thread.isEmpty()) {
+        return cfg;
+    }
+    QString driver = thread.value(QStringLiteral("driver_id")).toString();
+    if (driver.isEmpty()) {
+        driver = QStringLiteral("claude");
+    }
+    cfg.insert(QStringLiteral("thread_id"), m_activeThreadId);
+    cfg.insert(QStringLiteral("driver_id"), driver);
+    cfg.insert(QStringLiteral("model"), thread.value(QStringLiteral("model")).toString());
+    cfg.insert(QStringLiteral("reasoning_effort"),
+               thread.value(QStringLiteral("reasoning_effort")).toString());
+    cfg.insert(QStringLiteral("permission_mode"),
+               thread.value(QStringLiteral("permission_mode")).toString());
+    return cfg;
+}
+
+QVariantMap AppController::capabilities() const {
+    const QVariantMap thread = activeThreadMap();
+    QString driver = thread.isEmpty() ? QStringLiteral("claude")
+                                      : thread.value(QStringLiteral("driver_id")).toString();
+    if (driver.isEmpty()) {
+        driver = QStringLiteral("claude");
+    }
+    return m_capabilitiesByDriver.value(driver);
+}
+
+QVariantMap AppController::contextState() const {
+    if (m_activeThreadId.isEmpty()) {
+        return QVariantMap();
+    }
+    QVariantMap ctx = m_contextByThread.value(m_activeThreadId);
+    const QVariantMap caps = capabilities();
+    if (ctx.isEmpty()) {
+        ctx.insert(QStringLiteral("used_tokens"), 0);
+        int window = caps.value(QStringLiteral("context_window")).toInt();
+        if (window <= 0) {
+            window = 200000;
+        }
+        ctx.insert(QStringLiteral("context_window"), window);
+        ctx.insert(QStringLiteral("context_percent"), 0.0);
+        double threshold = caps.value(QStringLiteral("compaction_threshold")).toDouble();
+        if (threshold <= 0.0) {
+            threshold = 0.85;
+        }
+        ctx.insert(QStringLiteral("compaction_threshold"), threshold);
+        ctx.insert(QStringLiteral("needs_compaction"), false);
+        ctx.insert(QStringLiteral("compacted"), false);
+    }
+    ctx.insert(QStringLiteral("compacting"), m_compactingThreadId == m_activeThreadId);
+    ctx.insert(QStringLiteral("warning"),
+               ctx.value(QStringLiteral("context_percent")).toDouble() >= 80.0);
+    return ctx;
+}
+
+void AppController::refreshCapabilities() {
+    if (!m_connected) {
+        return;
+    }
+    const QString workspacePath = activeWorkspacePath();
+    const QString drivers[] = {QStringLiteral("claude"), QStringLiteral("codex"),
+                               QStringLiteral("kimi")};
+    for (const QString &driverId : drivers) {
+        QJsonObject params;
+        params.insert(QStringLiteral("driver_id"), driverId);
+        if (!workspacePath.isEmpty()) {
+            params.insert(QStringLiteral("workspace_path"), workspacePath);
+        }
+        m_client->call(
+            QStringLiteral("driver.capabilities"), params,
+            [this, driverId](const QJsonValue &result, const IpcError &error) {
+                if (!error.ok()) {
+                    return;
+                }
+                m_capabilitiesByDriver.insert(driverId,
+                                              normalizeCapabilities(driverId, result.toObject()));
+                Q_EMIT capabilitiesChanged();
+                Q_EMIT threadConfigChanged();
+                Q_EMIT contextChanged();
+            });
+    }
+}
+
+void AppController::updateThreadConfigLocal(const QString &threadId, const QVariantMap &changes) {
+    if (threadId.isEmpty()) {
+        return;
+    }
+    bool changed = false;
+    for (int i = 0; i < m_threads.size(); ++i) {
+        QVariantMap thread = m_threads.at(i).toMap();
+        if (thread.value(QStringLiteral("id")).toString() == threadId) {
+            for (auto it = changes.constBegin(); it != changes.constEnd(); ++it) {
+                thread.insert(it.key(), it.value());
+            }
+            m_threads[i] = thread;
+            changed = true;
+            break;
+        }
+    }
+    if (!changed) {
+        return;
+    }
+    Q_EMIT threadsChanged();
+    if (threadId == m_activeThreadId) {
+        Q_EMIT threadConfigChanged();
+        Q_EMIT capabilitiesChanged();
+        Q_EMIT contextChanged();
+    }
+}
+
+void AppController::persistThreadConfig(const QString &threadId,
+                                        const QString &model,
+                                        const QString &effort,
+                                        const QString &permissionMode) {
+    if (!m_connected || threadId.isEmpty()) {
+        return;
+    }
+    const int seq = ++m_configSeq[threadId];
+    QJsonObject params;
+    params.insert(QStringLiteral("thread_id"), threadId);
+    params.insert(QStringLiteral("model"), model);
+    params.insert(QStringLiteral("reasoning_effort"), effort);
+    params.insert(QStringLiteral("permission_mode"), permissionMode);
+    m_client->call(
+        QStringLiteral("thread.update_config"), params,
+        [this, threadId, seq](const QJsonValue &result, const IpcError &error) {
+            if (!error.ok()) {
+                setError(error);
+                refreshThreads();
+                return;
+            }
+            if (m_configSeq.value(threadId) != seq) {
+                return;
+            }
+            const QJsonObject obj = result.toObject();
+            QVariantMap changes;
+            changes.insert(QStringLiteral("model"), obj.value(QStringLiteral("model")).toString());
+            changes.insert(QStringLiteral("reasoning_effort"),
+                           obj.value(QStringLiteral("reasoning_effort")).toString());
+            changes.insert(QStringLiteral("permission_mode"),
+                           obj.value(QStringLiteral("permission_mode")).toString());
+            updateThreadConfigLocal(threadId, changes);
+        });
+}
+
+void AppController::selectThreadDriver(const QString &driverId) {
+    const QVariantMap thread = activeThreadMap();
+    if (thread.isEmpty()) {
+        return;
+    }
+    QString driver = driverId.trimmed();
+    if (driver.isEmpty()) {
+        driver = QStringLiteral("claude");
+    }
+    if (driver == thread.value(QStringLiteral("driver_id")).toString()) {
+        return;
+    }
+    QVariantMap changes;
+    changes.insert(QStringLiteral("driver_id"), driver);
+    changes.insert(QStringLiteral("model"), QString());
+    changes.insert(QStringLiteral("reasoning_effort"), QString());
+    changes.insert(QStringLiteral("permission_mode"), QString());
+    updateThreadConfigLocal(m_activeThreadId, changes);
+    persistThreadConfig(m_activeThreadId, QString(), QString(), QString());
+    if (!m_capabilitiesByDriver.contains(driver)) {
+        refreshCapabilities();
+    }
+}
+
+void AppController::selectThreadModel(const QString &modelId) {
+    const QVariantMap thread = activeThreadMap();
+    if (thread.isEmpty()) {
+        return;
+    }
+    QString effort = thread.value(QStringLiteral("reasoning_effort")).toString();
+    const QVariantMap caps = capabilities();
+    for (const QVariant &value : caps.value(QStringLiteral("models")).toList()) {
+        const QVariantMap model = value.toMap();
+        if (model.value(QStringLiteral("id")).toString() == modelId) {
+            if (!model.value(QStringLiteral("supports_effort")).toBool()) {
+                effort.clear();
+            }
+            break;
+        }
+    }
+    const QString mode = thread.value(QStringLiteral("permission_mode")).toString();
+    QVariantMap changes;
+    changes.insert(QStringLiteral("model"), modelId);
+    changes.insert(QStringLiteral("reasoning_effort"), effort);
+    updateThreadConfigLocal(m_activeThreadId, changes);
+    persistThreadConfig(m_activeThreadId, modelId, effort, mode);
+}
+
+void AppController::selectThreadEffort(const QString &effort) {
+    const QVariantMap thread = activeThreadMap();
+    if (thread.isEmpty()) {
+        return;
+    }
+    const QString model = thread.value(QStringLiteral("model")).toString();
+    const QString mode = thread.value(QStringLiteral("permission_mode")).toString();
+    QVariantMap changes;
+    changes.insert(QStringLiteral("reasoning_effort"), effort);
+    updateThreadConfigLocal(m_activeThreadId, changes);
+    persistThreadConfig(m_activeThreadId, model, effort, mode);
+}
+
+void AppController::selectThreadPermissionMode(const QString &mode) {
+    const QVariantMap thread = activeThreadMap();
+    if (thread.isEmpty()) {
+        return;
+    }
+    const QString model = thread.value(QStringLiteral("model")).toString();
+    const QString effort = thread.value(QStringLiteral("reasoning_effort")).toString();
+    QVariantMap changes;
+    changes.insert(QStringLiteral("permission_mode"), mode);
+    updateThreadConfigLocal(m_activeThreadId, changes);
+    persistThreadConfig(m_activeThreadId, model, effort, mode);
+}
+
+void AppController::applyContextUsage(const QString &threadId, const QJsonObject &data) {
+    if (threadId.isEmpty() || data.value(QStringLiteral("approx")).toBool()) {
+        return;
+    }
+    int window = jsonInt(data, QStringLiteral("context_window"));
+    const bool compacted = data.value(QStringLiteral("compacted")).toBool();
+    if (window <= 0 && !compacted) {
+        return;
+    }
+    const QVariantMap existing = m_contextByThread.value(threadId);
+    const QVariantMap caps = capabilities();
+    if (window <= 0) {
+        window = existing.value(QStringLiteral("context_window")).toInt();
+    }
+    if (window <= 0) {
+        window = caps.value(QStringLiteral("context_window")).toInt();
+    }
+    if (window <= 0) {
+        window = 200000;
+    }
+    const int used = jsonInt(data, QStringLiteral("context_used_tokens"));
+    double threshold = jsonDouble(data, QStringLiteral("compaction_threshold"));
+    if (threshold <= 0.0) {
+        threshold = existing.value(QStringLiteral("compaction_threshold")).toDouble();
+    }
+    if (threshold <= 0.0) {
+        threshold = 0.85;
+    }
+    double percent = jsonDouble(data, QStringLiteral("context_percent"));
+    if (percent <= 0.0 && window > 0) {
+        percent = static_cast<double>(used) * 100.0 / static_cast<double>(window);
+    }
+    QVariantMap ctx;
+    ctx.insert(QStringLiteral("used_tokens"), used);
+    ctx.insert(QStringLiteral("context_window"), window);
+    ctx.insert(QStringLiteral("context_percent"), percent);
+    ctx.insert(QStringLiteral("compaction_threshold"), threshold);
+    ctx.insert(QStringLiteral("needs_compaction"),
+               data.value(QStringLiteral("needs_compaction")).toBool()
+                   || percent >= threshold * 100.0);
+    ctx.insert(QStringLiteral("compacted"), compacted);
+    m_contextByThread.insert(threadId, ctx);
+    if (threadId == m_activeThreadId) {
+        Q_EMIT contextChanged();
+    }
+}
+
+void AppController::attachUsageMetrics(const QString &threadId,
+                                       const QString &turnId,
+                                       const QJsonObject &data,
+                                       bool approx) {
+    if (threadId.isEmpty() || turnId.isEmpty() || !hasUsageMetrics(data)) {
+        return;
+    }
+    QVariantList &list = m_timelineByThread[threadId];
+    const QString id = QStringLiteral("stream_") + turnId;
+    const int idx = findTimelineIndex(list, id);
+    if (idx < 0) {
+        return;
+    }
+    QVariantMap msg = list.at(idx).toMap();
+    const QVariantMap existing = msg.value(QStringLiteral("metrics")).toMap();
+    if (approx && !existing.isEmpty() && !existing.value(QStringLiteral("approx")).toBool()) {
+        return;
+    }
+    msg.insert(QStringLiteral("metrics"), metricsFromUsageData(data, approx));
+    list[idx] = msg;
+    if (threadId == m_activeThreadId) {
+        Q_EMIT timelineChanged();
+    }
+}
+
+void AppController::attachCompaction(const QString &threadId,
+                                     const QJsonObject &data,
+                                     QVariantList *replayList) {
+    if (threadId.isEmpty()) {
+        return;
+    }
+    const qint64 compactedAt = jsonInt64(data, QStringLiteral("compacted_at_ms"));
+    if (compactedAt <= 0 || m_compactedCardKeys.contains(compactedAt)) {
+        return;
+    }
+    m_compactedCardKeys.insert(compactedAt);
+    const int after = jsonInt(data, QStringLiteral("tokens_after"));
+    const int window = jsonInt(data, QStringLiteral("context_window"));
+    const double percent = jsonDouble(data, QStringLiteral("context_percent"));
+    const QVariantMap existing = m_contextByThread.value(threadId);
+    const QVariantMap caps = capabilities();
+    int effectiveWindow = window;
+    if (effectiveWindow <= 0) {
+        effectiveWindow = existing.value(QStringLiteral("context_window")).toInt();
+    }
+    if (effectiveWindow <= 0) {
+        effectiveWindow = caps.value(QStringLiteral("context_window")).toInt();
+    }
+    if (effectiveWindow <= 0) {
+        effectiveWindow = 200000;
+    }
+    double threshold = existing.value(QStringLiteral("compaction_threshold")).toDouble();
+    if (threshold <= 0.0) {
+        threshold = 0.85;
+    }
+    QVariantMap ctx;
+    ctx.insert(QStringLiteral("used_tokens"), after);
+    ctx.insert(QStringLiteral("context_window"), effectiveWindow);
+    ctx.insert(QStringLiteral("context_percent"), percent);
+    ctx.insert(QStringLiteral("compaction_threshold"), threshold);
+    ctx.insert(QStringLiteral("needs_compaction"), false);
+    ctx.insert(QStringLiteral("compacted"), true);
+    m_contextByThread.insert(threadId, ctx);
+
+    QVariantMap card;
+    card.insert(QStringLiteral("id"),
+                QStringLiteral("compacted_") + QString::number(compactedAt));
+    card.insert(QStringLiteral("kind"), QStringLiteral("compaction"));
+    card.insert(QStringLiteral("method"), data.value(QStringLiteral("method")).toString());
+    card.insert(QStringLiteral("summary"), data.value(QStringLiteral("summary")).toString());
+    card.insert(QStringLiteral("focus_note"),
+                data.value(QStringLiteral("focus_note")).toString());
+    card.insert(QStringLiteral("tokens_before"), jsonInt(data, QStringLiteral("tokens_before")));
+    card.insert(QStringLiteral("tokens_after"), after);
+    card.insert(QStringLiteral("context_percent"), percent);
+    card.insert(QStringLiteral("automatic"), data.value(QStringLiteral("automatic")).toBool());
+    card.insert(QStringLiteral("compacted_at_ms"), compactedAt);
+    card.insert(QStringLiteral("time"), displayTimeNow());
+    if (replayList != nullptr) {
+        replayList->append(card);
+    } else {
+        m_timelineByThread[threadId].append(card);
+        if (threadId == m_activeThreadId) {
+            Q_EMIT timelineChanged();
+        }
+    }
+    if (threadId == m_activeThreadId) {
+        Q_EMIT contextChanged();
+    }
+}
+
+void AppController::compactActiveThread(const QString &focusNote) {
+    const QVariantMap thread = activeThreadMap();
+    if (thread.isEmpty() || !m_connected) {
+        return;
+    }
+    const QString threadId = m_activeThreadId;
+    const QVariantMap caps = capabilities();
+    const QString effectiveModel = thread.value(QStringLiteral("model")).toString().isEmpty()
+                                       ? caps.value(QStringLiteral("default_model")).toString()
+                                       : thread.value(QStringLiteral("model")).toString();
+    int window = 0;
+    for (const QVariant &value : caps.value(QStringLiteral("models")).toList()) {
+        const QVariantMap model = value.toMap();
+        if (model.value(QStringLiteral("id")).toString() == effectiveModel) {
+            window = model.value(QStringLiteral("context_window")).toInt();
+            break;
+        }
+    }
+    if (window <= 0) {
+        window = caps.value(QStringLiteral("context_window")).toInt();
+    }
+    if (window <= 0) {
+        window = 200000;
+    }
+    double threshold = caps.value(QStringLiteral("compaction_threshold")).toDouble();
+    if (threshold <= 0.0) {
+        threshold = 0.85;
+    }
+    m_compactingThreadId = threadId;
+    Q_EMIT contextChanged();
+    QJsonObject params;
+    params.insert(QStringLiteral("thread_id"), threadId);
+    params.insert(QStringLiteral("automatic"), false);
+    const QString focus = focusNote.trimmed();
+    if (!focus.isEmpty()) {
+        params.insert(QStringLiteral("focus_note"), focus);
+    }
+    m_client->call(
+        QStringLiteral("thread.compact"), params,
+        [this, threadId, window, threshold](const QJsonValue &result, const IpcError &error) {
+            if (m_compactingThreadId == threadId) {
+                m_compactingThreadId.clear();
+            }
+            if (!error.ok()) {
+                setError(error);
+                Q_EMIT contextChanged();
+                return;
+            }
+            const QJsonObject obj = result.toObject();
+            const int after = jsonInt(obj, QStringLiteral("tokens_after"));
+            const double percent = jsonDouble(obj, QStringLiteral("context_percent"));
+            QVariantMap ctx;
+            ctx.insert(QStringLiteral("used_tokens"), after);
+            ctx.insert(QStringLiteral("context_window"), window);
+            ctx.insert(QStringLiteral("context_percent"), percent);
+            ctx.insert(QStringLiteral("compaction_threshold"), threshold);
+            ctx.insert(QStringLiteral("needs_compaction"), false);
+            ctx.insert(QStringLiteral("compacted"), true);
+            m_contextByThread.insert(threadId, ctx);
+            const qint64 compactedAt = jsonInt64(obj, QStringLiteral("compacted_at_ms"));
+            if (compactedAt > 0 && !m_compactedCardKeys.contains(compactedAt)) {
+                m_compactedCardKeys.insert(compactedAt);
+                QVariantMap card;
+                card.insert(QStringLiteral("id"),
+                            QStringLiteral("compacted_") + QString::number(compactedAt));
+                card.insert(QStringLiteral("kind"), QStringLiteral("compaction"));
+                card.insert(QStringLiteral("method"),
+                            obj.value(QStringLiteral("method")).toString());
+                card.insert(QStringLiteral("summary"),
+                            obj.value(QStringLiteral("summary")).toString());
+                card.insert(QStringLiteral("focus_note"),
+                            obj.value(QStringLiteral("focus_note")).toString());
+                card.insert(QStringLiteral("tokens_before"),
+                            jsonInt(obj, QStringLiteral("tokens_before")));
+                card.insert(QStringLiteral("tokens_after"), after);
+                card.insert(QStringLiteral("context_percent"), percent);
+                card.insert(QStringLiteral("automatic"),
+                            obj.value(QStringLiteral("automatic")).toBool());
+                card.insert(QStringLiteral("compacted_at_ms"), compactedAt);
+                card.insert(QStringLiteral("time"), displayTimeNow());
+                m_timelineByThread[threadId].append(card);
+                if (threadId == m_activeThreadId) {
+                    Q_EMIT timelineChanged();
+                }
+            }
+            if (threadId == m_activeThreadId) {
+                Q_EMIT contextChanged();
+            }
+        });
+}
+
+QVariantList AppController::slashSuggestions(const QString &queryRaw) const {
+    const QVariantMap caps = capabilities();
+    const QVariantList commands = caps.value(QStringLiteral("slash_commands")).toList();
+    QString query = queryRaw.trimmed().toLower();
+    if (query.startsWith(QLatin1Char('/'))) {
+        query = query.mid(1);
+    }
+    struct Candidate {
+        QVariantMap command;
+        int score;
+        int index;
+    };
+    QVector<Candidate> candidates;
+    int index = 0;
+    for (const QVariant &value : commands) {
+        const QVariantMap cmd = value.toMap();
+        const QString name = cmd.value(QStringLiteral("name")).toString();
+        if (name.isEmpty()) {
+            ++index;
+            continue;
+        }
+        const QString bare = name.trimmed().toLower().startsWith(QLatin1Char('/'))
+                                 ? name.trimmed().mid(1).toLower()
+                                 : name.trimmed().toLower();
+        int score = -1;
+        if (query.isEmpty()) {
+            score = 0;
+        } else if (bare.startsWith(query)) {
+            score = 1;
+        } else if (bare.contains(query)) {
+            score = 2;
+        } else {
+            int qi = 0;
+            for (const QChar ch : bare) {
+                if (qi < query.size() && ch == query.at(qi)) {
+                    ++qi;
+                }
+            }
+            if (qi == query.size()) {
+                score = 3;
+            }
+        }
+        if (score >= 0) {
+            candidates.append(Candidate{cmd, score, index});
+        }
+        ++index;
+    }
+    std::stable_sort(candidates.begin(), candidates.end(),
+                     [](const Candidate &a, const Candidate &b) {
+                         if (a.score != b.score) {
+                             return a.score < b.score;
+                         }
+                         return a.index < b.index;
+                     });
+    QVariantList out;
+    for (int i = 0; i < candidates.size() && i < 12; ++i) {
+        out.append(candidates.at(i).command);
+    }
+    return out;
+}
+
+QString AppController::permissionModeLabel(const QString &id, const QString &fallback) const {
+    if (id == QLatin1String("default")) {
+        return tr("Default");
+    }
+    if (id == QLatin1String("plan")) {
+        return tr("Plan");
+    }
+    if (id == QLatin1String("acceptEdits")) {
+        return tr("Accept Edits");
+    }
+    if (id == QLatin1String("bypassPermissions")) {
+        return tr("Bypass Permissions");
+    }
+    if (id == QLatin1String("suggest")) {
+        return tr("Suggest");
+    }
+    if (id == QLatin1String("auto-edit")) {
+        return tr("Auto Edit");
+    }
+    if (id == QLatin1String("full-auto")) {
+        return tr("Full Auto");
+    }
+    if (id == QLatin1String("yolo")) {
+        return tr("YOLO");
+    }
+    return fallback.isEmpty() ? id : fallback;
+}
+
+QString AppController::slashSourceLabel(const QString &source) const {
+    if (source == QLatin1String("acp_advertised")) {
+        return tr("ACP");
+    }
+    if (source == QLatin1String("workspace_skill")) {
+        return tr("Workspace skill");
+    }
+    if (source == QLatin1String("user_skill")) {
+        return tr("User skill");
+    }
+    return tr("CLI builtin");
+}
+
 void AppController::updateThreadStatus(const QString &threadId, const QString &status) {
     if (threadId.isEmpty()) {
         return;
@@ -1732,6 +2493,15 @@ void AppController::onEventReceived(const QJsonObject &event) {
         if (!text.isEmpty()) {
             appendDelta(tid, turnId, text, isThought);
         }
+    } else if (eventName == QLatin1String("context.usage")) {
+        const QString tid = data.value(QStringLiteral("thread_id")).toString(threadId);
+        const QString turnId = data.value(QStringLiteral("turn_id")).toString();
+        const bool approx = data.value(QStringLiteral("approx")).toBool();
+        attachUsageMetrics(tid, turnId, data, approx);
+        applyContextUsage(tid, data);
+    } else if (eventName == QLatin1String("context.compacted")) {
+        const QString tid = data.value(QStringLiteral("thread_id")).toString(threadId);
+        attachCompaction(tid, data);
     } else if (eventName == QLatin1String("tool.update")) {
         const QString tid = data.value(QStringLiteral("thread_id")).toString(threadId);
         const QString turnId = data.value(QStringLiteral("turn_id")).toString();
@@ -1794,6 +2564,9 @@ void AppController::onEventReceived(const QJsonObject &event) {
             if (idx >= 0) {
                 QVariantMap msg = list.at(idx).toMap();
                 msg.insert(QStringLiteral("streaming"), false);
+                if (hasUsageMetrics(data)) {
+                    msg.insert(QStringLiteral("metrics"), metricsFromUsageData(data, false));
+                }
                 list[idx] = msg;
             }
             if (tid == m_activeThreadId) {

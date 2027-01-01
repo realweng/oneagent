@@ -111,7 +111,55 @@
             <source>Updates are not supported on this system.</source>
             <translation>当前系统不支持更新。</translation>
         </message>
-    </context>
+            <message>
+            <source>ACP</source>
+            <translation>ACP</translation>
+        </message>
+        <message>
+            <source>Accept Edits</source>
+            <translation>自动接受编辑</translation>
+        </message>
+        <message>
+            <source>Auto Edit</source>
+            <translation>自动编辑</translation>
+        </message>
+        <message>
+            <source>Bypass Permissions</source>
+            <translation>跳过权限</translation>
+        </message>
+        <message>
+            <source>CLI builtin</source>
+            <translation>CLI 内置</translation>
+        </message>
+        <message>
+            <source>Default</source>
+            <translation>默认</translation>
+        </message>
+        <message>
+            <source>Full Auto</source>
+            <translation>全自动</translation>
+        </message>
+        <message>
+            <source>Plan</source>
+            <translation>计划</translation>
+        </message>
+        <message>
+            <source>Suggest</source>
+            <translation>建议</translation>
+        </message>
+        <message>
+            <source>User skill</source>
+            <translation>用户技能</translation>
+        </message>
+        <message>
+            <source>Workspace skill</source>
+            <translation>项目技能</translation>
+        </message>
+        <message>
+            <source>YOLO</source>
+            <translation>YOLO</translation>
+        </message>
+</context>
     <context>
         <name>ApprovalCard</name>
         <message>
@@ -280,7 +328,23 @@
             <source>Send</source>
             <translation>发送</translation>
         </message>
-    </context>
+            <message>
+            <source>Compacting…</source>
+            <translation>压缩中…</translation>
+        </message>
+        <message>
+            <source>Context %1% (above 80% warning) · %2 / %3 tokens · click to compact</source>
+            <translation>上下文 %1%（超过 80% 告警）· %2 / %3 tokens · 点击压缩</translation>
+        </message>
+        <message>
+            <source>Context %1% · %2 / %3 tokens · click to compact</source>
+            <translation>上下文 %1% · %2 / %3 tokens · 点击压缩</translation>
+        </message>
+        <message>
+            <source>Default effort</source>
+            <translation>默认强度</translation>
+        </message>
+</context>
     <context>
         <name>Conversation</name>
         <message>
@@ -343,7 +407,51 @@
             <source>Send a prompt below to start a new turn.</source>
             <translation>在下方输入提示词以开始新一轮对话。</translation>
         </message>
-    </context>
+            <message>
+            <source>%1 tok/s · %2s TTFT · %3 out</source>
+            <translation>%1 tok/s · %2s TTFT · %3 输出</translation>
+        </message>
+        <message>
+            <source>Cache hit: %1% (%2 read / %3 write)</source>
+            <translation>缓存命中：%1%（读取 %2 / 写入 %3）</translation>
+        </message>
+        <message>
+            <source>Context compacted · %1 · %2 → %3 tokens · %4% context</source>
+            <translation>上下文已压缩 · %1 · %2 → %3 tokens · 上下文 %4%</translation>
+        </message>
+        <message>
+            <source>Focus: %1</source>
+            <translation>关注点：%1</translation>
+        </message>
+        <message>
+            <source>Go core summary</source>
+            <translation>Go 核心摘要</translation>
+        </message>
+        <message>
+            <source>Hide summary</source>
+            <translation>收起摘要</translation>
+        </message>
+        <message>
+            <source>Input: %1 tokens</source>
+            <translation>输入：%1 tokens</translation>
+        </message>
+        <message>
+            <source>Show summary</source>
+            <translation>展开摘要</translation>
+        </message>
+        <message>
+            <source>Total: %1s · E2E %2 tok/s</source>
+            <translation>总耗时：%1s · 端到端 %2 tok/s</translation>
+        </message>
+        <message>
+            <source>auto</source>
+            <translation>自动</translation>
+        </message>
+        <message>
+            <source>native CLI /compact</source>
+            <translation>原生 CLI /compact</translation>
+        </message>
+</context>
     <context>
         <name>DaemonLauncher</name>
         <message>

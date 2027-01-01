@@ -437,3 +437,128 @@ func TestCodexAdapterReturnsErrorWhenChildExitsWithoutResult(t *testing.T) {
 		}
 	}
 }
+
+func TestCodexAdapterConfigOptionsPolicyAndUsage(t *testing.T) {
+	fakePath, outFile := writeFakeCodex(t)
+	t.Setenv("FAKE_CODEX_OUT", outFile)
+	reqFile := filepath.Join(t.TempDir(), "codex-requests.jsonl")
+	t.Setenv("FAKE_CODEX_REQ_OUT", reqFile)
+
+	inR, inW := io.Pipe()
+	outR, outW := io.Pipe()
+	ad := &codex.Adapter{CodexPath: fakePath, In: inR, Out: outW}
+	runDone := make(chan error, 1)
+	go func() { runDone <- ad.Run(context.Background()) }()
+	defer func() {
+		_ = inW.Close()
+		<-runDone
+	}()
+
+	frames := make(chan map[string]any, 64)
+	go func() {
+		sc := bufio.NewScanner(outR)
+		sc.Buffer(make([]byte, 64*1024), 4*1024*1024)
+		for sc.Scan() {
+			var m map[string]any
+			if err := json.Unmarshal(sc.Bytes(), &m); err == nil {
+				frames <- m
+			}
+		}
+		close(frames)
+	}()
+	send := func(v any) {
+		b, _ := json.Marshal(v)
+		if _, err := inW.Write(append(b, '\n')); err != nil {
+			t.Fatalf("write adapter: %v", err)
+		}
+	}
+	next := func() map[string]any {
+		select {
+		case m, ok := <-frames:
+			if !ok {
+				t.Fatal("adapter output closed early")
+			}
+			return m
+		case <-time.After(5 * time.Second):
+			t.Fatal("timed out waiting for adapter frame")
+			return nil
+		}
+	}
+	send(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "session/new", "params": map[string]any{"cwd": t.TempDir()}})
+	if m := next(); m["id"] == nil {
+		t.Fatalf("expected session/new response, got %v", m)
+	}
+	for _, cfg := range []map[string]any{
+		{"sessionId": "x", "configId": "model", "value": "gpt-5.4-codex"},
+		{"sessionId": "x", "configId": "reasoning_effort", "value": "high"},
+		{"sessionId": "x", "configId": "permission_mode", "value": "suggest"},
+	} {
+		id := cfg["configId"]
+		_ = id
+		send(map[string]any{"jsonrpc": "2.0", "id": 2, "method": "session/set_config_option", "params": cfg})
+		m := next()
+		if fmt.Sprint(m["id"]) != "2" {
+			t.Fatalf("expected set_config_option response, got %v", m)
+		}
+	}
+	send(map[string]any{"jsonrpc": "2.0", "id": 3, "method": "session/prompt", "params": map[string]any{
+		"sessionId": "conv-cfg",
+		"prompt":    []map[string]any{{"type": "text", "text": "hello"}},
+	}})
+	var final map[string]any
+	for {
+		m := next()
+		if m["method"] == "session/request_permission" {
+			idRaw, _ := json.Marshal(m["id"])
+			send(map[string]any{"jsonrpc": "2.0", "id": json.RawMessage(idRaw), "result": map[string]any{
+				"outcome": map[string]any{"outcome": "selected", "optionId": "allow_once"},
+			}})
+			continue
+		}
+		if fmt.Sprint(m["id"]) == "3" {
+			final = m
+			break
+		}
+	}
+	res, _ := final["result"].(map[string]any)
+	usage, _ := res["usage"].(map[string]any)
+	if usage == nil || usage["input_tokens"] != float64(90) || usage["output_tokens"] != float64(15) {
+		t.Fatalf("codex result missing normalized usage: %+v", final)
+	}
+	raw, err := os.ReadFile(reqFile)
+	if err != nil {
+		t.Fatalf("read codex requests: %v", err)
+	}
+	var sawNew, sawSend bool
+	for _, line := range strings.Split(strings.TrimSpace(string(raw)), "\n") {
+		if line == "" {
+			continue
+		}
+		var rec struct {
+			Method string         `json:"method"`
+			Params map[string]any `json:"params"`
+		}
+		if json.Unmarshal([]byte(line), &rec) != nil {
+			continue
+		}
+		check := func() {
+			if rec.Params["approvalPolicy"] != "untrusted" || rec.Params["sandbox"] != "read-only" {
+				t.Fatalf("%s missing suggest policy mapping: %+v", rec.Method, rec.Params)
+			}
+			if rec.Params["model"] != "gpt-5.4-codex" || rec.Params["effort"] != "high" {
+				t.Fatalf("%s missing model/effort: %+v", rec.Method, rec.Params)
+			}
+		}
+		if rec.Method == "newConversation" {
+			sawNew = true
+			check()
+		}
+		if rec.Method == "sendUserTurn" {
+			sawSend = true
+			check()
+		}
+	}
+	if !sawNew || !sawSend {
+		t.Fatalf("expected newConversation and sendUserTurn params in log: %s", string(raw))
+	}
+}

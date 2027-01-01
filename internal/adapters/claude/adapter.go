@@ -42,7 +42,10 @@ type Adapter struct {
 	permSeq atomic.Uint64
 	pending map[string]chan acpResponse
 
-	stateMu sync.Mutex
+	stateMu         sync.Mutex
+	model           string
+	reasoningEffort string
+	permissionMode  string
 }
 
 type acpResponse struct {
@@ -220,6 +223,32 @@ func (a *Adapter) Run(ctx context.Context) error {
 					})
 				}
 			}()
+		case "session/set_config_option":
+			end := diag.StartSpan(ctx, "adapter.claude", "session/set_config_option")
+			var p struct {
+				ConfigID string `json:"configId"`
+				Value    string `json:"value"`
+			}
+			_ = json.Unmarshal(req.Params, &p)
+			applied := true
+			a.stateMu.Lock()
+			switch strings.ToLower(strings.TrimSpace(p.ConfigID)) {
+			case "model", "model_id":
+				a.model = strings.TrimSpace(p.Value)
+			case "reasoning_effort", "effort":
+				a.reasoningEffort = strings.TrimSpace(p.Value)
+			case "permission_mode", "mode", "approval_policy":
+				a.permissionMode = strings.TrimSpace(p.Value)
+			default:
+				applied = false
+			}
+			a.stateMu.Unlock()
+			n, _ := a.writeACPBytes(map[string]any{
+				"jsonrpc": "2.0",
+				"id":      req.ID,
+				"result":  map[string]any{"ok": applied},
+			})
+			end(slog.Int("bytes_in", len(line)), slog.Int("bytes_out", n))
 		case "session/cancel":
 			a.cancelActiveTurn()
 		}
@@ -230,6 +259,11 @@ func (a *Adapter) Run(ctx context.Context) error {
 // BuildArgs constructs the spike-verified Claude Code CLI arguments.
 // Always includes --strict-mcp-config to prevent hanging third-party user MCP servers.
 func BuildArgs(resumeSessionID string) []string {
+	return BuildArgsWithConfig(resumeSessionID, "", "", "")
+}
+
+// BuildArgsWithConfig appends per-turn model, reasoning effort, and permission mode flags.
+func BuildArgsWithConfig(resumeSessionID, model, reasoningEffort, permissionMode string) []string {
 	args := []string{
 		"-p",
 		"--verbose",
@@ -242,6 +276,15 @@ func BuildArgs(resumeSessionID string) []string {
 	}
 	if resumeSessionID != "" {
 		args = append(args, "--resume", resumeSessionID)
+	}
+	if model = strings.TrimSpace(model); model != "" {
+		args = append(args, "--model", model)
+	}
+	if reasoningEffort = strings.TrimSpace(reasoningEffort); reasoningEffort != "" {
+		args = append(args, "--effort", reasoningEffort)
+	}
+	if permissionMode = strings.TrimSpace(permissionMode); permissionMode != "" {
+		args = append(args, "--permission-mode", permissionMode)
 	}
 	return args
 }
@@ -261,6 +304,9 @@ func (a *Adapter) runTurn(turnCtx context.Context, acpReqID json.RawMessage, pro
 	resumeSID := a.driverSessionID
 	pendingSID := a.pendingSessionID
 	cwd := a.cwd
+	cfgModel := a.model
+	cfgEffort := a.reasoningEffort
+	cfgMode := a.permissionMode
 	a.stateMu.Unlock()
 	if resumeSID == "" && isRealClaudeSessionID(promptSessionID) {
 		resumeSID = promptSessionID
@@ -295,7 +341,7 @@ func (a *Adapter) runTurn(turnCtx context.Context, acpReqID json.RawMessage, pro
 		return nil
 	}
 
-	args := BuildArgs(resumeSID)
+	args := BuildArgsWithConfig(resumeSID, cfgModel, cfgEffort, cfgMode)
 	// Not using CommandContext: a session/cancel must first try the graceful interrupt control
 	// request and only fall back to Kill after 3s, while turnCtx cancellation unblocks pending
 	// permission waits.
@@ -396,6 +442,7 @@ func (a *Adapter) runTurn(turnCtx context.Context, acpReqID json.RawMessage, pro
 
 	seenTools := map[string]bool{}
 	sawTextDelta := false
+	var lastUsage any
 	// emitTextChunk splits text into ACP agent_message_chunk updates.
 	emitTextChunk := func(text string) {
 		if text == "" {
@@ -480,6 +527,9 @@ func (a *Adapter) runTurn(turnCtx context.Context, acpReqID json.RawMessage, pro
 				hasTTFB = true
 			}
 			msg, _ := frame["message"].(map[string]any)
+			if msg != nil && msg["usage"] != nil {
+				lastUsage = msg["usage"]
+			}
 			blocks, _ := msg["content"].([]any)
 			var textBuf strings.Builder
 			for _, blk := range blocks {
@@ -543,14 +593,20 @@ func (a *Adapter) runTurn(turnCtx context.Context, acpReqID json.RawMessage, pro
 				ttfb = time.Since(turnStart)
 				hasTTFB = true
 			}
+			resultPayload := map[string]any{
+				"sessionId":  activeSID,
+				"stopReason": frame["stop_reason"],
+				"result":     frame["result"],
+			}
+			if u, ok := frame["usage"]; ok && u != nil {
+				resultPayload["usage"] = u
+			} else if lastUsage != nil {
+				resultPayload["usage"] = lastUsage
+			}
 			n, _ := a.writeACPBytes(map[string]any{
 				"jsonrpc": "2.0",
 				"id":      acpReqID,
-				"result": map[string]any{
-					"sessionId":  activeSID,
-					"stopReason": frame["stop_reason"],
-					"result":     frame["result"],
-				},
+				"result":  resultPayload,
 			})
 			bytesOutTotal += n
 			if debugOn {

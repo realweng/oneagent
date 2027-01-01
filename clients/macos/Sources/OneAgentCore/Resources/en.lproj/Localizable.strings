@@ -290,3 +290,39 @@
 "error.ERR_UPDATE_NOT_STAGED" = "No verified update is staged for installation.";
 "error.ERR_UPDATE_UNSUPPORTED" = "Automatic update installation is not supported on this platform.";
 "error.ERR_UPDATE_INSTALL_FAILED" = "Failed to launch the update installer.";
+
+"composer.model_tooltip" = "Model";
+"composer.model_default" = "Default model";
+"composer.effort_tooltip" = "Reasoning effort";
+"composer.effort_default" = "Default effort";
+"composer.permission_tooltip" = "Permission mode";
+"composer.permission_default" = "Default permissions";
+"composer.context_tooltip" = "Context %.0f%% · %d / %d tokens · click to compact";
+"composer.context_tooltip_warning" = "Context %.0f%% (above 80%% warning) · %d / %d tokens · click to compact";
+"composer.context_compacting" = "Compacting…";
+
+"permission_mode.default" = "Default";
+"permission_mode.plan" = "Plan";
+"permission_mode.acceptEdits" = "Accept Edits";
+"permission_mode.bypassPermissions" = "Bypass Permissions";
+"permission_mode.suggest" = "Suggest";
+"permission_mode.auto-edit" = "Auto Edit";
+"permission_mode.full-auto" = "Full Auto";
+"permission_mode.yolo" = "YOLO";
+
+"slash.source.cli_builtin" = "CLI";
+"slash.source.acp_advertised" = "ACP";
+"slash.source.workspace_skill" = "Workspace";
+"slash.source.user_skill" = "User";
+
+"chat.metrics_input" = "Input: %d tokens";
+"chat.metrics_cache" = "Cache hit: %.1f%% (%d read / %d write)";
+"chat.metrics_total" = "Total: %.1fs · E2E %.1f tok/s";
+"chat.compacted_title" = "Context compacted";
+"chat.compacted_automatic" = "auto";
+"chat.compacted_method.native" = "native CLI /compact";
+"chat.compacted_method.core_summary" = "Go core summary";
+"chat.compacted_tokens" = "%d → %d tokens · context %.1f%%";
+"chat.compacted_focus" = "Focus: %@";
+"chat.compacted_expand" = "Show summary";
+"chat.compacted_collapse" = "Hide summary";

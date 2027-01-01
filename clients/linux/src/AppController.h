@@ -2,6 +2,7 @@
 
 #include <QHash>
 #include <QJsonObject>
+#include <QSet>
 #include <QJsonValue>
 #include <QObject>
 #include <QString>
@@ -63,6 +64,9 @@ class AppController : public QObject {
     Q_PROPERTY(QVariantList drivers READ drivers NOTIFY driversChanged)
     Q_PROPERTY(QVariantList leases READ leases NOTIFY leasesChanged)
     Q_PROPERTY(QString activeSection READ activeSection WRITE setActiveSection NOTIFY activeSectionChanged)
+    Q_PROPERTY(QVariantMap threadConfig READ threadConfig NOTIFY threadConfigChanged)
+    Q_PROPERTY(QVariantMap capabilities READ capabilities NOTIFY capabilitiesChanged)
+    Q_PROPERTY(QVariantMap contextState READ contextState NOTIFY contextChanged)
 
 public:
     explicit AppController(QObject *parent = nullptr);
@@ -114,6 +118,9 @@ public:
     QVariantList drivers() const { return m_drivers; }
     QVariantList leases() const { return m_leases; }
     QString activeSection() const { return m_activeSection; }
+    QVariantMap threadConfig() const;
+    QVariantMap capabilities() const;
+    QVariantMap contextState() const;
 
     Q_INVOKABLE void connectDaemon();
     Q_INVOKABLE void refreshAll();
@@ -134,6 +141,14 @@ public:
     Q_INVOKABLE void issueLease(const QString &threadId, const QString &scope, int ttlSeconds);
     Q_INVOKABLE void revokeLease(const QString &leaseId);
     Q_INVOKABLE void sendPrompt(const QString &prompt);
+    Q_INVOKABLE void selectThreadDriver(const QString &driverId);
+    Q_INVOKABLE void selectThreadModel(const QString &modelId);
+    Q_INVOKABLE void selectThreadEffort(const QString &effort);
+    Q_INVOKABLE void selectThreadPermissionMode(const QString &mode);
+    Q_INVOKABLE void compactActiveThread(const QString &focusNote);
+    Q_INVOKABLE QVariantList slashSuggestions(const QString &query) const;
+    Q_INVOKABLE QString permissionModeLabel(const QString &id, const QString &fallback) const;
+    Q_INVOKABLE QString slashSourceLabel(const QString &source) const;
     Q_INVOKABLE void cancelTurn();
     Q_INVOKABLE void resolveApproval(const QString &approvalId, bool allow);
     Q_INVOKABLE void refreshApprovals();
@@ -185,6 +200,9 @@ Q_SIGNALS:
     void driversChanged();
     void leasesChanged();
     void activeSectionChanged();
+    void threadConfigChanged();
+    void capabilitiesChanged();
+    void contextChanged();
     void terminalVisibilityRequested(bool visible);
     void windowMaximizedChanged();
     void windowMinimizeRequested();
@@ -208,8 +226,21 @@ private:
     void refreshThreads();
     void refreshDaemonStatus();
     void refreshSubscription();
+    void refreshCapabilities();
     void replayThread(const QString &threadId);
     void updateThreadStatus(const QString &threadId, const QString &status);
+    QVariantMap activeThreadMap() const;
+    void updateThreadConfigLocal(const QString &threadId, const QVariantMap &changes);
+    void persistThreadConfig(const QString &threadId,
+                             const QString &model,
+                             const QString &effort,
+                             const QString &permissionMode);
+    void applyContextUsage(const QString &threadId, const QJsonObject &data);
+    void attachUsageMetrics(const QString &threadId,
+                            const QString &turnId,
+                            const QJsonObject &data,
+                            bool approx);
+    void attachCompaction(const QString &threadId, const QJsonObject &data, QVariantList *replayList = nullptr);
     void applyUpdateStatus(const QJsonObject &status, bool clearActionError = true);
     void fetchUpdateStatus(bool clearActionError);
     void updateUpdatePollTimer();
@@ -266,6 +297,11 @@ private:
     QString m_activeSection = QStringLiteral("workbench");
     QHash<QString, QVariantList> m_timelineByThread;
     QHash<QString, QString> m_activeTurns;
+    QHash<QString, QVariantMap> m_capabilitiesByDriver;
+    QHash<QString, QVariantMap> m_contextByThread;
+    QHash<QString, int> m_configSeq;
+    QSet<qint64> m_compactedCardKeys;
+    QString m_compactingThreadId;
     QString m_activeThreadId;
     QString m_activeWorkspaceId;
     QString m_errorBanner;

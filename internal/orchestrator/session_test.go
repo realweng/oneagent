@@ -25,6 +25,7 @@ func TestFakeACPHelperProcess(t *testing.T) {
 	sc.Buffer(make([]byte, 64*1024), 4*1024*1024)
 	enc := json.NewEncoder(os.Stdout)
 	write := func(v any) { _ = enc.Encode(v) }
+	reqOut := os.Getenv("FAKE_ACP_REQ_OUT")
 
 	for sc.Scan() {
 		line := sc.Bytes()
@@ -41,6 +42,14 @@ func TestFakeACPHelperProcess(t *testing.T) {
 		if err := json.Unmarshal(line, &req); err != nil {
 			continue
 		}
+		if reqOut != "" && req.Method != "" {
+			if b, merr := json.Marshal(map[string]any{"method": req.Method, "params": json.RawMessage(req.Params)}); merr == nil {
+				if f, ferr := os.OpenFile(reqOut, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600); ferr == nil {
+					_, _ = f.Write(append(b, '\n'))
+					_ = f.Close()
+				}
+			}
+		}
 		switch req.Method {
 		case "initialize":
 			write(map[string]any{
@@ -56,6 +65,27 @@ func TestFakeACPHelperProcess(t *testing.T) {
 				"jsonrpc": "2.0",
 				"id":      req.ID,
 				"result":  map[string]any{"sessionId": "session_fake_001"},
+			})
+			if os.Getenv("FAKE_ACP_ADVERTISE_COMMANDS") == "1" {
+				write(map[string]any{
+					"jsonrpc": "2.0",
+					"method":  "session/update",
+					"params": map[string]any{
+						"sessionId": "session_fake_001",
+						"update": map[string]any{
+							"sessionUpdate": "available_commands_update",
+							"availableCommands": []map[string]any{
+								{"name": "deploy-acp", "description": "Deploy via ACP", "args_hint": "[env]"},
+							},
+						},
+					},
+				})
+			}
+		case "session/set_config_option":
+			write(map[string]any{
+				"jsonrpc": "2.0",
+				"id":      req.ID,
+				"result":  map[string]any{"ok": true},
 			})
 		case "session/load":
 			write(map[string]any{
@@ -98,6 +128,33 @@ func TestFakeACPHelperProcess(t *testing.T) {
 			}
 			if strings.Contains(text, "slow") {
 				time.Sleep(30 * time.Second)
+				continue
+			}
+			if strings.Contains(text, "no-approval") {
+				write(map[string]any{
+					"jsonrpc": "2.0",
+					"method":  "session/update",
+					"params": map[string]any{
+						"sessionId": "session_fake_001",
+						"update": map[string]any{
+							"sessionUpdate": "agent_message_chunk",
+							"content":       map[string]any{"type": "text", "text": "quick reply"},
+						},
+					},
+				})
+				write(map[string]any{
+					"jsonrpc": "2.0",
+					"id":      req.ID,
+					"result": map[string]any{
+						"stopReason": "end_turn",
+						"usage": map[string]any{
+							"input_tokens":                120,
+							"output_tokens":               40,
+							"cache_read_input_tokens":     60,
+							"cache_creation_input_tokens": 10,
+						},
+					},
+				})
 				continue
 			}
 			write(map[string]any{

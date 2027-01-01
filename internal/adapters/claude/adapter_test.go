@@ -333,3 +333,123 @@ func TestAdapterReturnsErrorWhenClaudeExitsWithoutResult(t *testing.T) {
 		}
 	}
 }
+
+func TestBuildArgsWithConfigIncludesModelEffortAndPermissionMode(t *testing.T) {
+	args := claude.BuildArgsWithConfig("sess_cfg", "claude-opus-5-6", "high", "acceptEdits")
+	checks := map[string]string{
+		"--model":           "claude-opus-5-6",
+		"--effort":          "high",
+		"--permission-mode": "acceptEdits",
+		"--resume":          "sess_cfg",
+	}
+	for flag, want := range checks {
+		idx := slices.Index(args, flag)
+		if idx < 0 || idx+1 >= len(args) || args[idx+1] != want {
+			t.Fatalf("expected %s %s in %v", flag, want, args)
+		}
+	}
+}
+
+func TestAdapterSessionConfigOptionAndUsageForwarding(t *testing.T) {
+	fakePath, outFile := writeFakeClaude(t)
+	t.Setenv("FAKE_CLAUDE_OUT", outFile)
+	argsFile := filepath.Join(t.TempDir(), "claude-args.log")
+	t.Setenv("FAKE_CLAUDE_ARGS_OUT", argsFile)
+
+	inR, inW := io.Pipe()
+	outR, outW := io.Pipe()
+	ad := &claude.Adapter{ClaudePath: fakePath, In: inR, Out: outW}
+	runDone := make(chan error, 1)
+	go func() { runDone <- ad.Run(context.Background()) }()
+	defer func() {
+		_ = inW.Close()
+		<-runDone
+	}()
+
+	frames := make(chan map[string]any, 64)
+	go func() {
+		sc := bufio.NewScanner(outR)
+		sc.Buffer(make([]byte, 64*1024), 4*1024*1024)
+		for sc.Scan() {
+			var m map[string]any
+			if err := json.Unmarshal(sc.Bytes(), &m); err == nil {
+				frames <- m
+			}
+		}
+		close(frames)
+	}()
+	send := func(v any) {
+		b, _ := json.Marshal(v)
+		if _, err := inW.Write(append(b, '\n')); err != nil {
+			t.Fatalf("write adapter input: %v", err)
+		}
+	}
+	next := func() map[string]any {
+		select {
+		case m, ok := <-frames:
+			if !ok {
+				t.Fatal("adapter output closed early")
+			}
+			return m
+		case <-time.After(5 * time.Second):
+			t.Fatal("timed out waiting for adapter frame")
+			return nil
+		}
+	}
+	send(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "session/new", "params": map[string]any{"cwd": t.TempDir()}})
+	if m := next(); m["id"] == nil {
+		t.Fatalf("expected session/new response, got %v", m)
+	}
+	send(map[string]any{"jsonrpc": "2.0", "id": 2, "method": "session/set_config_option", "params": map[string]any{
+		"sessionId": "claude-pending-x", "configId": "model", "value": "claude-opus-5-6",
+	}})
+	if m := next(); fmt.Sprint(m["id"]) != "2" {
+		t.Fatalf("expected set_config_option response id=2, got %v", m)
+	}
+	send(map[string]any{"jsonrpc": "2.0", "id": 3, "method": "session/set_config_option", "params": map[string]any{
+		"sessionId": "claude-pending-x", "configId": "reasoning_effort", "value": "high",
+	}})
+	if m := next(); fmt.Sprint(m["id"]) != "3" {
+		t.Fatalf("expected set_config_option response id=3, got %v", m)
+	}
+	send(map[string]any{"jsonrpc": "2.0", "id": 4, "method": "session/set_config_option", "params": map[string]any{
+		"sessionId": "claude-pending-x", "configId": "permission_mode", "value": "plan",
+	}})
+	if m := next(); fmt.Sprint(m["id"]) != "4" {
+		t.Fatalf("expected set_config_option response id=4, got %v", m)
+	}
+	send(map[string]any{"jsonrpc": "2.0", "id": 5, "method": "session/prompt", "params": map[string]any{
+		"sessionId": "claude-pending-x",
+		"prompt":    []map[string]any{{"type": "text", "text": "hello"}},
+	}})
+	var final map[string]any
+	for {
+		m := next()
+		if m["method"] == "session/request_permission" {
+			idRaw, _ := json.Marshal(m["id"])
+			send(map[string]any{"jsonrpc": "2.0", "id": json.RawMessage(idRaw), "result": map[string]any{
+				"outcome": map[string]any{"outcome": "selected", "optionId": "allow_once"},
+			}})
+			continue
+		}
+		if fmt.Sprint(m["id"]) == "5" {
+			final = m
+			break
+		}
+	}
+	res, _ := final["result"].(map[string]any)
+	usage, _ := res["usage"].(map[string]any)
+	if usage == nil || usage["input_tokens"] != float64(100) || usage["output_tokens"] != float64(20) {
+		t.Fatalf("ACP result missing forwarded usage: %+v", final)
+	}
+	raw, err := os.ReadFile(argsFile)
+	if err != nil {
+		t.Fatalf("read claude args: %v", err)
+	}
+	argLine := string(raw)
+	for _, want := range []string{"--model claude-opus-5-6", "--effort high", "--permission-mode plan"} {
+		if !strings.Contains(argLine, want) {
+			t.Fatalf("claude argv %q missing %q", argLine, want)
+		}
+	}
+}

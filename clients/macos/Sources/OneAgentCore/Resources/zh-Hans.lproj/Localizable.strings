@@ -290,3 +290,39 @@
 "error.ERR_UPDATE_NOT_STAGED" = "没有已校验的更新可供安装。";
 "error.ERR_UPDATE_UNSUPPORTED" = "当前平台不支持自动安装更新。";
 "error.ERR_UPDATE_INSTALL_FAILED" = "启动更新安装程序失败。";
+
+"composer.model_tooltip" = "模型";
+"composer.model_default" = "默认模型";
+"composer.effort_tooltip" = "推理强度";
+"composer.effort_default" = "默认强度";
+"composer.permission_tooltip" = "权限模式";
+"composer.permission_default" = "默认权限";
+"composer.context_tooltip" = "上下文 %.0f%% · %d / %d tokens · 点击压缩";
+"composer.context_tooltip_warning" = "上下文 %.0f%%（超过 80%% 告警）· %d / %d tokens · 点击压缩";
+"composer.context_compacting" = "压缩中…";
+
+"permission_mode.default" = "默认";
+"permission_mode.plan" = "计划";
+"permission_mode.acceptEdits" = "自动接受编辑";
+"permission_mode.bypassPermissions" = "跳过权限";
+"permission_mode.suggest" = "建议";
+"permission_mode.auto-edit" = "自动编辑";
+"permission_mode.full-auto" = "全自动";
+"permission_mode.yolo" = "YOLO";
+
+"slash.source.cli_builtin" = "CLI 内置";
+"slash.source.acp_advertised" = "ACP 声明";
+"slash.source.workspace_skill" = "项目技能";
+"slash.source.user_skill" = "用户技能";
+
+"chat.metrics_input" = "输入：%d tokens";
+"chat.metrics_cache" = "缓存命中：%.1f%%（读取 %d / 写入 %d）";
+"chat.metrics_total" = "总耗时：%.1fs · 端到端 %.1f tok/s";
+"chat.compacted_title" = "上下文已压缩";
+"chat.compacted_automatic" = "自动";
+"chat.compacted_method.native" = "原生 CLI /compact";
+"chat.compacted_method.core_summary" = "Go 核心摘要";
+"chat.compacted_tokens" = "%d → %d tokens · 上下文 %.1f%%";
+"chat.compacted_focus" = "聚焦：%@";
+"chat.compacted_expand" = "展开摘要";
+"chat.compacted_collapse" = "收起摘要";
