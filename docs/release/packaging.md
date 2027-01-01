@@ -229,7 +229,7 @@ clients/linux/scripts/build_packages.sh --format deb,rpm --arch amd64 \
 architectures (including the source-built arm64 Qt 6.8.3), bundled libraries
 require at most glibc 2.28, targeting UOS/Deepin 20.x, Debian 10+, and newer
 desktop distributions with GLVND/Mesa installed. (The earlier v0.2.0 release was
-built on Ubuntu 24.04 and required glibc 2.38; use v0.2.3 or newer for
+built on Ubuntu 24.04 and required glibc 2.38; use v0.2.4 or newer for
 Debian 12/UOS/Deepin 20.x compatibility on both amd64 and arm64.)
 
 The existing AppImage script remains available for single-file distribution:
@@ -325,15 +325,18 @@ rpm -qip dist/linux/amd64/oneagent-0.1.0-1.x86_64.rpm
   `GLIBCXX_3.4.21`, and `CXXABI_1.3.11`; the resulting deb bundled only the
   required Qt modules (Basic Quick Controls style), installed and launched under
   Xvfb with the workbench and terminal panel rendering correctly
-  (`terminal.start`, `/bin/bash` child, no QML/scheme errors). Actual arm64 CI
-  package artifacts are validated by the `v0.2.3` release workflow run.
+  (`terminal.start`, `/bin/bash` child, no QML/scheme errors). The GitHub
+  Actions `v0.2.3` run (`53161629039`) built and packaged the arm64 Linux
+  artifacts successfully with this source-built Qt configuration; `v0.2.4` is
+  the published release containing the arm64 packages and the Windows
+  single-instance compile fix.
 - macOS `arm64`: the v0.2.0 DMG artifact was installed on the local Mac
   (`ditto`, quarantine removal, `codesign --verify --deep --strict`), launched,
   and verified in zh-CN/en-US/dark screenshots; live `update.status`/
   `update.check` reported `0.2.0` up to date, and a simulated `0.1.0` daemon
   completed download, SHA-256 verification, staging, and `update.install` handoff
   to the mounted DMG. The traffic-light buttons are now vertically centered in
-  the custom 44 pt title bar (fix included in v0.2.3; verify the final DMG).
+  the custom 44 pt title bar (fix included in v0.2.4; verify the final DMG).
 - Windows `x64`: the v0.2.0 MSIX artifact was extracted and run unpackaged on
   Windows 11 (`winbox`); the client connected to the named-pipe daemon and the
   Settings update card reported `v0.2.0` up to date. Unsigned MSIX
@@ -343,11 +346,15 @@ rpm -qip dist/linux/amd64/oneagent-0.1.0-1.x86_64.rpm
   `github.com` are blocked in that test environment, so `update.download` was
   not exercised there.
 - The updated Linux workflow has been syntax-checked as valid YAML and its
-  embedded shell scripts pass `bash -n`; v0.2.3 is the workflow validation run
-  for the arm64 source-built Qt fix (v0.2.1 failed at `dnf install` because
-  `xcb-util-cursor` lives in EPEL 8; v0.2.2 Linux amd64 succeeded but arm64
-  failed because official arm64 Qt requires glibc 2.30+; no v0.2.1/v0.2.2
-  release was published).
+  embedded shell scripts pass `bash -n`. Workflow run `53161629039` (tag
+  `v0.2.3`) validated the arm64 source-built Qt pipeline: Validate, Linux amd64,
+  Linux arm64 (deb + rpm), macOS arm64, and macOS x86_64 all succeeded. Both
+  Windows jobs failed in that run on a C# compile error in `App.xaml.cs`
+  (`RedirectActivationToAsync` was passed an `AppInstance` instead of the
+  activation arguments); commit `821fbb1` fixes it, so the `v0.2.4` tag is the
+  release validation run for all six artifacts. No v0.2.1/v0.2.2/v0.2.3 release
+  was published (v0.2.1 failed dnf `xcb-util-cursor` from EPEL 8; v0.2.2/v0.2.3
+  arm64/macOS/Linux results are noted above).
 
 ## Repository
 

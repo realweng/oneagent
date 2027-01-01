@@ -168,9 +168,9 @@ flow (Qt 6.8.3, QTermWidget 2.4.0, amd64), 2027-01-01:
    Controls style only) was validated locally with the same configuration as the
    release workflow: staged libraries require max `GLIBC_2.28` and
    `GLIBCXX_3.4.21`, and the package launches the workbench and terminal under
-   Xvfb. Final `arm64` packages and the GitHub Actions workflow are validated by
-   the `v0.2.3` release run; the workflow embeds the same manylinux_2_28
-   container steps for amd64 and arm64.
+   Xvfb. The GitHub Actions `v0.2.3` run (`53161629039`) built and packaged the
+   arm64 Linux artifacts successfully with this configuration; `v0.2.4` is the
+   published release with the same manylinux_2_28 pipeline for amd64 and arm64.
 5. Static checks (`python3 clients/linux/scripts/static_check.py`) pass, with
    zh_CN/en_US translation parity across 300 messages.
 
