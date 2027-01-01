@@ -28,6 +28,11 @@ class AppController : public QObject {
     Q_PROPERTY(QVariantList approvals READ approvals NOTIFY approvalsChanged)
     Q_PROPERTY(QVariantMap daemonInfo READ daemonInfo NOTIFY daemonInfoChanged)
     Q_PROPERTY(QVariantMap skillStatus READ skillStatus NOTIFY skillStatusChanged)
+    Q_PROPERTY(QVariantMap updateStatus READ updateStatus NOTIFY updateStatusChanged)
+    Q_PROPERTY(bool updateBusy READ updateBusy NOTIFY updateStatusChanged)
+    Q_PROPERTY(bool updatePending READ updatePending NOTIFY updateStatusChanged)
+    Q_PROPERTY(QString updateErrorText READ updateErrorText NOTIFY updateStatusChanged)
+    Q_PROPERTY(QString updateAssetErrorText READ updateAssetErrorText NOTIFY updateStatusChanged)
     Q_PROPERTY(QString activeThreadId READ activeThreadId WRITE setActiveThreadId NOTIFY activeThreadIdChanged)
     Q_PROPERTY(QString activeThreadTitle READ activeThreadTitle NOTIFY activeThreadIdChanged)
     Q_PROPERTY(QString activeWorkspaceId READ activeWorkspaceId NOTIFY activeWorkspaceChanged)
@@ -74,6 +79,11 @@ public:
     QVariantList approvals() const { return m_approvals; }
     QVariantMap daemonInfo() const { return m_daemonInfo; }
     QVariantMap skillStatus() const { return m_skillStatus; }
+    QVariantMap updateStatus() const { return m_updateStatus; }
+    bool updateBusy() const;
+    bool updatePending() const { return m_updateRpcPending; }
+    QString updateErrorText() const;
+    QString updateAssetErrorText() const;
     QString activeThreadId() const { return m_activeThreadId; }
     QString activeThreadTitle() const;
     QString activeWorkspaceId() const { return m_activeWorkspaceId; }
@@ -131,6 +141,11 @@ public:
     Q_INVOKABLE void refreshSkillStatus();
     Q_INVOKABLE void lockSkills();
     Q_INVOKABLE void verifySkills();
+    Q_INVOKABLE void refreshUpdateStatus();
+    Q_INVOKABLE void checkForUpdate();
+    Q_INVOKABLE void downloadUpdate();
+    Q_INVOKABLE void cancelUpdate();
+    Q_INVOKABLE void installUpdate();
     Q_INVOKABLE void setThemeMode(const QString &mode);
     Q_INVOKABLE void setLanguage(const QString &languageCode);
     Q_INVOKABLE void setDebugEnabled(bool enabled);
@@ -155,6 +170,7 @@ Q_SIGNALS:
     void approvalsChanged();
     void daemonInfoChanged();
     void skillStatusChanged();
+    void updateStatusChanged();
     void activeThreadIdChanged();
     void activeWorkspaceChanged();
     void errorBannerChanged();
@@ -194,6 +210,13 @@ private:
     void refreshSubscription();
     void replayThread(const QString &threadId);
     void updateThreadStatus(const QString &threadId, const QString &status);
+    void applyUpdateStatus(const QJsonObject &status, bool clearActionError = true);
+    void fetchUpdateStatus(bool clearActionError);
+    void updateUpdatePollTimer();
+    void handleUpdateRpcError(const IpcError &error);
+    void clearUpdateActionError();
+    QString localizeUpdateError(const QString &code, const QString &fallback) const;
+    bool updateStateIsBusy() const;
     QString currentSkillWorkspacePath() const;
     int findTimelineIndex(const QVariantList &list, const QString &id) const;
     void appendDelta(const QString &threadId,
@@ -215,6 +238,7 @@ private:
     QTimer *m_reconnectTimer = nullptr;
     QTimer *m_memoryTimer = nullptr;
     QTimer *m_connectTimeout = nullptr;
+    QTimer *m_updatePollTimer = nullptr;
     QTranslator *m_translator = nullptr;
 
     bool m_connected = false;
@@ -224,6 +248,12 @@ private:
     QVariantList m_approvals;
     QVariantMap m_daemonInfo;
     QVariantMap m_skillStatus;
+    QVariantMap m_updateStatus;
+    QString m_updateActionErrorCode;
+    QString m_updateActionErrorMessage;
+    int m_updateActionErrorGeneration = 0;
+    bool m_updateRpcPending = false;
+    bool m_updateStatusInFlight = false;
     QVariantList m_worktrees;
     QString m_worktreeRepoPath;
     QString m_worktreeCurrentBranch;

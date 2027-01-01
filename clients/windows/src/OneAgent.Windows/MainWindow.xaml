@@ -980,6 +980,32 @@
                                     <TextBlock x:Name="LocSettingsDaemonZeroTcpNote" x:Uid="SettingsDaemonZeroTcpNote" Foreground="{ThemeResource TextMutedBrush}" FontSize="12" TextWrapping="Wrap" />
                                 </StackPanel>
                             </Border>
+                            <Border x:Name="SettingsUpdateCard" Background="{ThemeResource CardBgBrush}" BorderBrush="{ThemeResource HairlineStrongBrush}" BorderThickness="1" CornerRadius="12" Padding="16">
+                                <StackPanel Spacing="10">
+                                    <StackPanel Spacing="4">
+                                        <TextBlock x:Name="LocSettingsUpdateLabel" x:Uid="SettingsUpdateLabel" Foreground="{ThemeResource TextPrimaryBrush}" FontSize="13" FontWeight="SemiBold" />
+                                        <Border x:Name="SettingsUpdateStateChip" HorizontalAlignment="Left" Background="{ThemeResource WellBgBrush}" CornerRadius="6" Padding="7,2">
+                                            <TextBlock x:Name="SettingsUpdateStateChipText" Foreground="{ThemeResource TextSecondaryBrush}" FontSize="10" FontWeight="SemiBold" />
+                                        </Border>
+                                    </StackPanel>
+                                    <TextBlock x:Name="SettingsUpdateCurrentVersionText" Foreground="{ThemeResource TextSecondaryBrush}" FontSize="12" FontFamily="Cascadia Mono, Consolas" TextWrapping="Wrap" />
+                                    <TextBlock x:Name="SettingsUpdateStateText" Foreground="{ThemeResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" />
+                                    <TextBlock x:Name="SettingsUpdateLatestVersionText" Visibility="Collapsed" Foreground="{ThemeResource TextPrimaryBrush}" FontSize="12" TextWrapping="Wrap" />
+                                    <TextBlock x:Name="SettingsUpdateNotesText" Visibility="Collapsed" Foreground="{ThemeResource TextMutedBrush}" FontSize="11" TextWrapping="Wrap" />
+                                    <TextBlock x:Name="SettingsUpdateAssetErrorText" Visibility="Collapsed" Foreground="{ThemeResource WarningBrush}" FontSize="12" TextWrapping="Wrap" />
+                                    <TextBlock x:Name="SettingsUpdatePublisherNoticeText" Visibility="Collapsed" Foreground="{ThemeResource WarningBrush}" FontSize="11" TextWrapping="Wrap" />
+                                    <TextBlock x:Name="SettingsUpdateProgressText" Visibility="Collapsed" Foreground="{ThemeResource TextSecondaryBrush}" FontSize="11" FontFamily="Cascadia Mono, Consolas" />
+                                    <TextBlock x:Name="SettingsUpdateErrorText" Visibility="Collapsed" Foreground="{ThemeResource DangerBrush}" FontSize="12" TextWrapping="Wrap" />
+                                    <TextBlock x:Name="SettingsUpdateLastInstallText" Visibility="Collapsed" Foreground="{ThemeResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap" />
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <Button x:Name="SettingsUpdateCheckButton" x:Uid="SettingsUpdateCheckButton" AutomationProperties.AutomationId="SettingsUpdateCheckButton" Click="SettingsUpdateCheckButton_Click" />
+                                        <Button x:Name="SettingsUpdateDownloadButton" x:Uid="SettingsUpdateDownloadButton" AutomationProperties.AutomationId="SettingsUpdateDownloadButton" Click="SettingsUpdateDownloadButton_Click" Visibility="Collapsed" />
+                                        <Button x:Name="SettingsUpdateCancelButton" x:Uid="SettingsUpdateCancelButton" AutomationProperties.AutomationId="SettingsUpdateCancelButton" Click="SettingsUpdateCancelButton_Click" Visibility="Collapsed" />
+                                        <Button x:Name="SettingsUpdateInstallButton" x:Uid="SettingsUpdateInstallButton" AutomationProperties.AutomationId="SettingsUpdateInstallButton" Click="SettingsUpdateInstallButton_Click" Visibility="Collapsed" Background="{ThemeResource AccentBrush}" Foreground="{ThemeResource OnAccentBrush}" />
+                                    </StackPanel>
+                                    <TextBlock x:Name="LocSettingsUpdateHint" x:Uid="SettingsUpdateHint" Foreground="{ThemeResource TextMutedBrush}" FontSize="11" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Border>
                         </StackPanel>
 
                         <!-- Appearance -->

@@ -366,6 +366,9 @@ def main() -> int:
         "events.push",
         "ConnectionChanged",
         "ProtocolError",
+        "CleanWindowsPath",
+        "trimmed.Contains(':')",
+        "Fnv1a32(trimmed)",
     ]:
         check(needle in named_pipe, f"NamedPipeIpcClient.cs missing marker: {needle}")
 
@@ -379,6 +382,9 @@ def main() -> int:
         "daemon --debug",
         "PipeReachableAsync",
         "WindowsIdentity.GetCurrent",
+        "NamedPipeIpcClient.ToPipeName(endpoint)",
+        "string.IsNullOrEmpty(overrideDir)",
+        "JoinWindowsPath",
     ]:
         check(needle in launcher, f"DaemonLauncher.cs missing marker: {needle}")
 
@@ -481,6 +487,7 @@ def main() -> int:
         "CGO_ENABLED", "GOOS", "GOARCH", "go build", "18 * 1024 * 1024",
         "dotnet restore", "dotnet publish", "MakeAppx.exe", "signtool.exe", "Package.appxmanifest",
         "oneagent.exe", "RequireMakeAppx", "CertThumbprint",
+        "ConvertTo-MsixVersion", "MsixVersion", "Identity\\b",
     ]:
         check(needle in ps1, f"build_windows.ps1 missing marker: {needle}")
     check("WebView" not in ps1, "build_windows.ps1 must not mention WebView")

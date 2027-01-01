@@ -63,6 +63,54 @@
             <source>%1 added · %2 removed</source>
             <translation>%1 added · %2 removed</translation>
         </message>
+        <message>
+            <source>Another update operation is already in progress.</source>
+            <translation>Another update operation is already in progress.</translation>
+        </message>
+        <message>
+            <source>Check for updates before downloading.</source>
+            <translation>Check for updates before downloading.</translation>
+        </message>
+        <message>
+            <source>Failed to check for updates.</source>
+            <translation>Failed to check for updates.</translation>
+        </message>
+        <message>
+            <source>Failed to download the update.</source>
+            <translation>Failed to download the update.</translation>
+        </message>
+        <message>
+            <source>Failed to open the installer.</source>
+            <translation>Failed to open the installer.</translation>
+        </message>
+        <message>
+            <source>The request was cancelled.</source>
+            <translation>The request was cancelled.</translation>
+        </message>
+        <message>
+            <source>No installer package matches this system.</source>
+            <translation>No installer package matches this system.</translation>
+        </message>
+        <message>
+            <source>No update is available.</source>
+            <translation>No update is available.</translation>
+        </message>
+        <message>
+            <source>No verified update package is staged.</source>
+            <translation>No verified update package is staged.</translation>
+        </message>
+        <message>
+            <source>The downloaded file failed checksum verification.</source>
+            <translation>The downloaded file failed checksum verification.</translation>
+        </message>
+        <message>
+            <source>The release checksum file is missing or invalid.</source>
+            <translation>The release checksum file is missing or invalid.</translation>
+        </message>
+        <message>
+            <source>Updates are not supported on this system.</source>
+            <translation>Updates are not supported on this system.</translation>
+        </message>
     </context>
     <context>
         <name>ApprovalCard</name>
@@ -892,6 +940,94 @@
             <message>
             <source>Scope</source>
             <translation>Scope</translation>
+        </message>
+        <message>
+            <source>Application updates</source>
+            <translation>Application updates</translation>
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation>Cancel</translation>
+        </message>
+        <message>
+            <source>Check for updates</source>
+            <translation>Check for updates</translation>
+        </message>
+        <message>
+            <source>Checking…</source>
+            <translation>Checking…</translation>
+        </message>
+        <message>
+            <source>Checksum verified — publisher signature not configured.</source>
+            <translation>Checksum verified — publisher signature not configured.</translation>
+        </message>
+        <message>
+            <source>Download</source>
+            <translation>Download</translation>
+        </message>
+        <message>
+            <source>Downloading</source>
+            <translation>Downloading</translation>
+        </message>
+        <message>
+            <source>Downloading… %1%</source>
+            <translation>Downloading… %1%</translation>
+        </message>
+        <message>
+            <source>Error</source>
+            <translation>Error</translation>
+        </message>
+        <message>
+            <source>Idle</source>
+            <translation>Idle</translation>
+        </message>
+        <message>
+            <source>Install / Open Installer</source>
+            <translation>Install / Open Installer</translation>
+        </message>
+        <message>
+            <source>Installed version: %1</source>
+            <translation>Installed version: %1</translation>
+        </message>
+        <message>
+            <source>Installing</source>
+            <translation>Installing</translation>
+        </message>
+        <message>
+            <source>Latest version: %1 · up to date</source>
+            <translation>Latest version: %1 · up to date</translation>
+        </message>
+        <message>
+            <source>Latest version: %1 · update available</source>
+            <translation>Latest version: %1 · update available</translation>
+        </message>
+        <message>
+            <source>Publisher signature is not configured for this release.</source>
+            <translation>Publisher signature is not configured for this release.</translation>
+        </message>
+        <message>
+            <source>Ready to install</source>
+            <translation>Ready to install</translation>
+        </message>
+        <message>
+            <source>The installer could not be opened. Run the command below manually to install the update.</source>
+            <translation>The installer could not be opened. Run the command below manually to install the update.</translation>
+        </message>
+        <message>
+            <source>The installer was opened. Finish the installation manually, then restart OneAgent.</source>
+            <translation>The installer was opened. Finish the installation manually, then restart OneAgent.</translation>
+        </message>
+        <message>
+            <source>The update was installed. Restart OneAgent to use the new version.</source>
+            <translation>The update was installed. Restart OneAgent to use the new version.</translation>
+        </message>
+        <message>
+            <source>Verified package ready to install: %1</source>
+            <translation>Verified package ready to install: %1</translation>
+        </message>
+        <message>
+            <source>Verifying downloaded file…</source>
+            <translation>Verifying downloaded file…</translation>
         </message>
 </context>
     <context>

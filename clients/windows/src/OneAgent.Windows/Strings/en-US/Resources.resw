@@ -861,4 +861,151 @@
   <data name="WindowClose" xml:space="preserve">
     <value>Close</value>
   </data>
+  <data name="SettingsUpdateLabel.Text" xml:space="preserve">
+    <value>Update</value>
+  </data>
+  <data name="SettingsUpdateHint.Text" xml:space="preserve">
+    <value>Update checks use the stable release channel only. The daemon verifies the SHA-256 checksum before staging; publisher signatures are not configured in this version.</value>
+  </data>
+  <data name="SettingsUpdateCheckButton.Content" xml:space="preserve">
+    <value>Check for updates</value>
+  </data>
+  <data name="SettingsUpdateDownloadButton.Content" xml:space="preserve">
+    <value>Download update</value>
+  </data>
+  <data name="SettingsUpdateCancelButton.Content" xml:space="preserve">
+    <value>Cancel download</value>
+  </data>
+  <data name="SettingsUpdateInstallButton.Content" xml:space="preserve">
+    <value>Install update</value>
+  </data>
+  <data name="UpdateStateIdle" xml:space="preserve">
+    <value>Idle</value>
+  </data>
+  <data name="UpdateStateChecking" xml:space="preserve">
+    <value>Checking</value>
+  </data>
+  <data name="UpdateStateDownloading" xml:space="preserve">
+    <value>Downloading</value>
+  </data>
+  <data name="UpdateStateReady" xml:space="preserve">
+    <value>Ready</value>
+  </data>
+  <data name="UpdateStateInstalling" xml:space="preserve">
+    <value>Installing</value>
+  </data>
+  <data name="UpdateStateError" xml:space="preserve">
+    <value>Error</value>
+  </data>
+  <data name="UpdateStateUnknown" xml:space="preserve">
+    <value>Unknown</value>
+  </data>
+  <data name="UpdateStateIdleDetail" xml:space="preserve">
+    <value>Check for updates to see if a newer version is available.</value>
+  </data>
+  <data name="UpdateStateCheckingDetail" xml:space="preserve">
+    <value>Checking the release channel…</value>
+  </data>
+  <data name="UpdateStateDownloadingDetail" xml:space="preserve">
+    <value>Downloading and verifying the update package…</value>
+  </data>
+  <data name="UpdateStateReadyDetail" xml:space="preserve">
+    <value>A verified update package is staged and ready to install.</value>
+  </data>
+  <data name="UpdateStateInstallingDetail" xml:space="preserve">
+    <value>Handing off to the system installer…</value>
+  </data>
+  <data name="UpdateStateErrorDetail" xml:space="preserve">
+    <value>The last update operation failed.</value>
+  </data>
+  <data name="UpdateStateUnknownDetail" xml:space="preserve">
+    <value>Update status is not available.</value>
+  </data>
+  <data name="UpdateDisconnectedLabel" xml:space="preserve">
+    <value>Local daemon is offline. Reconnect to manage updates.</value>
+  </data>
+  <data name="UpdateStatusUnavailable" xml:space="preserve">
+    <value>Loading update status…</value>
+  </data>
+  <data name="UpdateCurrentVersionFormat" xml:space="preserve">
+    <value>Current version: {0}</value>
+  </data>
+  <data name="UpdateLatestAvailableFormat" xml:space="preserve">
+    <value>Update available: {0}</value>
+  </data>
+  <data name="UpdateUpToDateFormat" xml:space="preserve">
+    <value>Up to date (latest: {0})</value>
+  </data>
+  <data name="UpdateAssetErrorFormat" xml:space="preserve">
+    <value>Update package unavailable: {0}</value>
+  </data>
+  <data name="UpdatePublisherUnverifiedNoChecksumNotice" xml:space="preserve">
+    <value>Publisher signature is not configured for this release. Only install packages you trust.</value>
+  </data>
+  <data name="UpdatePublisherUnverifiedNotice" xml:space="preserve">
+    <value>Checksum verified, but publisher signature verification is not configured in this version. Only install packages you trust.</value>
+  </data>
+  <data name="UpdateProgressFormat" xml:space="preserve">
+    <value>{0}% · {1} / {2}</value>
+  </data>
+  <data name="UpdateLastInstallHeader" xml:space="preserve">
+    <value>Last install result:</value>
+  </data>
+  <data name="UpdateInstallLaunchedFormat" xml:space="preserve">
+    <value>Opened the installer for OneAgent {0}. Follow the system prompts, then restart OneAgent.</value>
+  </data>
+  <data name="UpdateInstallStagedFormat" xml:space="preserve">
+    <value>Update {0} is staged. Run the package manually to install.</value>
+  </data>
+  <data name="UpdateInstallCompletedFormat" xml:space="preserve">
+    <value>OneAgent {0} was installed.</value>
+  </data>
+  <data name="UpdateInstallOtherFormat" xml:space="preserve">
+    <value>Install result: {0}</value>
+  </data>
+  <data name="UpdateInstallManualRequired" xml:space="preserve">
+    <value>Manual installation is required.</value>
+  </data>
+  <data name="UpdateInstallRestartRequired" xml:space="preserve">
+    <value>Restart OneAgent to finish updating.</value>
+  </data>
+  <data name="UpdateInstallCommandHintFormat" xml:space="preserve">
+    <value>Command: {0}</value>
+  </data>
+  <data name="error.ERR_UPDATE_CHECK_FAILED" xml:space="preserve">
+    <value>Could not check for updates. Check your connection and try again.</value>
+  </data>
+  <data name="error.ERR_UPDATE_NO_ASSET" xml:space="preserve">
+    <value>This release has no matching update package for this device.</value>
+  </data>
+  <data name="error.ERR_UPDATE_NO_CHECKSUM" xml:space="preserve">
+    <value>The release checksum information is missing or invalid, so the update cannot be verified.</value>
+  </data>
+  <data name="error.ERR_UPDATE_NOT_CHECKED" xml:space="preserve">
+    <value>Check for updates before downloading.</value>
+  </data>
+  <data name="error.ERR_UPDATE_NOT_AVAILABLE" xml:space="preserve">
+    <value>No update is available to download.</value>
+  </data>
+  <data name="error.ERR_UPDATE_DOWNLOAD_FAILED" xml:space="preserve">
+    <value>The update download failed. Please try again.</value>
+  </data>
+  <data name="error.ERR_UPDATE_CHECKSUM_MISMATCH" xml:space="preserve">
+    <value>The downloaded update did not match its checksum and was discarded.</value>
+  </data>
+  <data name="error.ERR_UPDATE_BUSY" xml:space="preserve">
+    <value>Another update operation is already in progress.</value>
+  </data>
+  <data name="error.ERR_UPDATE_NOT_STAGED" xml:space="preserve">
+    <value>No verified update package is staged for installation.</value>
+  </data>
+  <data name="error.ERR_UPDATE_UNSUPPORTED" xml:space="preserve">
+    <value>Updates are not supported on this device.</value>
+  </data>
+  <data name="error.ERR_CANCELLED" xml:space="preserve">
+    <value>The request was cancelled.</value>
+  </data>
+  <data name="error.ERR_UPDATE_INSTALL_FAILED" xml:space="preserve">
+    <value>Could not launch the update installer.</value>
+  </data>
 </root>

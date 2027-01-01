@@ -76,11 +76,339 @@ public sealed class NamedPipeIpcClient : IAsyncDisposable
         {
             return trimmed[prefix.Length..];
         }
-        if (trimmed.Contains('\\') || trimmed.Contains('/'))
+        if (trimmed.Contains('\\') || trimmed.Contains('/') || trimmed.Contains(':'))
         {
+            // Callers pass JoinWindowsPath output, matching Go's
+            // platform.PathsFromRoot filepath.Join cleaning. Go's
+            // normalizePipeName trims and hashes the endpoint without another
+            // clean, so hash the trimmed endpoint directly as well.
             return "oneagentd-test-" + Fnv1a32(trimmed).ToString("x8");
         }
         return trimmed;
+    }
+
+    /// <summary>
+    /// Lexical Windows path join mirroring Go 1.26 filepath.Join on Windows
+    /// (separator rules, drive-relative colon, device prefixes, then Clean).
+    /// </summary>
+    public static string JoinWindowsPath(params string[] elem)
+    {
+        var b = new StringBuilder();
+        var lastChar = '\0';
+        foreach (var raw in elem)
+        {
+            var e = raw ?? "";
+            if (b.Length == 0)
+            {
+                // Add the first non-empty path element unchanged.
+            }
+            else if (IsWindowsSeparator(lastChar))
+            {
+                var start = 0;
+                while (start < e.Length && IsWindowsSeparator(e[start]))
+                {
+                    start++;
+                }
+                e = e[start..];
+                if (b.Length == 1 && e.StartsWith("??", StringComparison.Ordinal) && (e.Length == 2 || IsWindowsSeparator(e[2])))
+                {
+                    b.Append(".\\");
+                }
+            }
+            else if (lastChar == ':')
+            {
+                // Keep the path relative to the current directory on a drive.
+            }
+            else
+            {
+                b.Append('\\');
+                lastChar = '\\';
+            }
+            if (e.Length > 0)
+            {
+                b.Append(e);
+                lastChar = e[^1];
+            }
+        }
+        if (b.Length == 0)
+        {
+            return "";
+        }
+        return CleanWindowsPath(b.ToString());
+    }
+
+    /// <summary>
+    /// Lexical Windows path clean mirroring Go 1.26 filepath.Clean (backslash output,
+    /// duplicate/`.` elimination, `..` folding, drive, UNC and device prefixes).
+    /// Does not resolve paths against the current directory. Go 1.27 changed some
+    /// pathological device/UNC volume edge cases; this mirrors the Go 1.26
+    /// toolchain used by go.mod/CI.
+    /// </summary>
+    public static string CleanWindowsPath(string path)
+    {
+        path ??= "";
+        var originalPath = path;
+        var volLen = WindowsVolumeNameLen(path);
+        var rest = path[volLen..];
+        if (rest.Length == 0)
+        {
+            if (volLen > 1 && IsWindowsSeparator(originalPath[0]) && IsWindowsSeparator(originalPath[1]))
+            {
+                return originalPath.Replace('/', '\\');
+            }
+            return originalPath + ".";
+        }
+        var rooted = IsWindowsSeparator(rest[0]);
+        var b = new CleanBuffer(rest);
+        var n = rest.Length;
+        var r = 0;
+        var dotdot = 0;
+        if (rooted)
+        {
+            b.Append('\\');
+            r = 1;
+            dotdot = 1;
+        }
+        while (r < n)
+        {
+            if (IsWindowsSeparator(rest[r]))
+            {
+                r++;
+            }
+            else if (rest[r] == '.' && (r + 1 == n || IsWindowsSeparator(rest[r + 1])))
+            {
+                r++;
+            }
+            else if (rest[r] == '.' && rest[r + 1] == '.' && (r + 2 == n || IsWindowsSeparator(rest[r + 2])))
+            {
+                r += 2;
+                if (b.Length > dotdot)
+                {
+                    b.Back();
+                    while (b.Length > dotdot && !IsWindowsSeparator(b.Index(b.Length)))
+                    {
+                        b.Back();
+                    }
+                }
+                else if (!rooted)
+                {
+                    if (b.Length > 0)
+                    {
+                        b.Append('\\');
+                    }
+                    b.Append('.');
+                    b.Append('.');
+                    dotdot = b.Length;
+                }
+            }
+            else
+            {
+                if ((rooted && b.Length != 1) || (!rooted && b.Length != 0))
+                {
+                    b.Append('\\');
+                }
+                while (r < n && !IsWindowsSeparator(rest[r]))
+                {
+                    b.Append(rest[r]);
+                    r++;
+                }
+            }
+        }
+        if (b.Length == 0)
+        {
+            b.Append('.');
+        }
+        if (volLen == 0 && b.Diverged)
+        {
+            var hasColon = false;
+            for (var k = 0; k < b.Length; k++)
+            {
+                var c = b.Index(k);
+                if (IsWindowsSeparator(c))
+                {
+                    break;
+                }
+                if (c == ':')
+                {
+                    hasColon = true;
+                    break;
+                }
+            }
+            if (hasColon)
+            {
+                b.Prepend(".\\");
+            }
+            else if (b.Length >= 3 && IsWindowsSeparator(b.Index(0)) && b.Index(1) == '?' && b.Index(2) == '?')
+            {
+                b.Prepend("\\.");
+            }
+        }
+        var body = b.Materialize();
+        var result = originalPath[..volLen] + body;
+        return result.Replace('/', '\\');
+    }
+
+    private sealed class CleanBuffer
+    {
+        private readonly string _path;
+        private char[]? _buf;
+        private int _w;
+
+        public CleanBuffer(string path)
+        {
+            _path = path;
+        }
+
+        public int Length => _w;
+
+        public bool Diverged => _buf != null;
+
+        public char Index(int i) => _buf != null ? _buf[i] : _path[i];
+
+        public void Append(char c)
+        {
+            if (_buf == null)
+            {
+                if (_w < _path.Length && _path[_w] == c)
+                {
+                    _w++;
+                    return;
+                }
+                _buf = new char[Math.Max(_path.Length, 1)];
+                _path.AsSpan(0, _w).CopyTo(_buf);
+            }
+            if (_w == _buf.Length)
+            {
+                Array.Resize(ref _buf, _buf.Length * 2 + 1);
+            }
+            _buf[_w++] = c;
+        }
+
+        public void Back()
+        {
+            if (_w > 0)
+            {
+                _w--;
+            }
+        }
+
+        public void Prepend(string prefix)
+        {
+            if (_buf == null)
+            {
+                return;
+            }
+            var next = new char[prefix.Length + _w];
+            prefix.AsSpan().CopyTo(next);
+            _buf.AsSpan(0, _w).CopyTo(next.AsSpan(prefix.Length));
+            _buf = next;
+            _w += prefix.Length;
+        }
+
+        public string Materialize()
+        {
+            if (_buf == null)
+            {
+                return _path[.._w];
+            }
+            return new string(_buf, 0, _w);
+        }
+    }
+
+    private static bool IsWindowsSeparator(char c) => c == '\\' || c == '/';
+
+    private static char AsciiUpper(char c) => c >= 'a' && c <= 'z' ? (char)(c - ('a' - 'A')) : c;
+
+    private static bool PathHasPrefixFold(string s, string prefix)
+    {
+        if (s.Length < prefix.Length)
+        {
+            return false;
+        }
+        for (var i = 0; i < prefix.Length; i++)
+        {
+            if (IsWindowsSeparator(prefix[i]))
+            {
+                if (!IsWindowsSeparator(s[i]))
+                {
+                    return false;
+                }
+            }
+            else if (AsciiUpper(prefix[i]) != AsciiUpper(s[i]))
+            {
+                return false;
+            }
+        }
+        if (s.Length > prefix.Length && !IsWindowsSeparator(s[prefix.Length]))
+        {
+            return false;
+        }
+        return true;
+    }
+
+    private static int WindowsVolumeNameLen(string path)
+    {
+        if (path.Length >= 2 && path[1] == ':')
+        {
+            return 2;
+        }
+        if (path.Length == 0 || !IsWindowsSeparator(path[0]))
+        {
+            return 0;
+        }
+        if (PathHasPrefixFold(path, @"\\.\UNC"))
+        {
+            return UncLen(path, @"\\.\UNC\".Length);
+        }
+        if (PathHasPrefixFold(path, @"\\.") ||
+            PathHasPrefixFold(path, @"\\?") ||
+            PathHasPrefixFold(path, @"\??"))
+        {
+            if (path.Length == 3)
+            {
+                return 3;
+            }
+            var cut = CutWindowsPath(path[4..]);
+            if (!cut.found)
+            {
+                return path.Length;
+            }
+            return path.Length - cut.after.Length - 1;
+        }
+        if (path.Length >= 2 && IsWindowsSeparator(path[1]))
+        {
+            return UncLen(path, 2);
+        }
+        return 0;
+    }
+
+    private static (string before, string after, bool found) CutWindowsPath(string path)
+    {
+        for (var i = 0; i < path.Length; i++)
+        {
+            if (IsWindowsSeparator(path[i]))
+            {
+                return (path[..i], path[(i + 1)..], true);
+            }
+        }
+        return (path, "", false);
+    }
+
+    private static int UncLen(string path, int prefixLen)
+    {
+        var count = 0;
+        for (var i = prefixLen; i < path.Length; i++)
+        {
+            if (IsWindowsSeparator(path[i]))
+            {
+                count++;
+                if (count == 2)
+                {
+                    return i;
+                }
+            }
+        }
+        return path.Length;
     }
 
     public async Task ConnectAsync(string endpoint, string bootToken, CancellationToken ct = default)

@@ -16,6 +16,8 @@ public sealed class DaemonPaths
     public static DaemonPaths Resolve()
     {
         var overrideDir = Environment.GetEnvironmentVariable("ONEAGENT_DATA_DIR");
+        // Go treats any non-empty override (including whitespace-only) as set.
+        var hasOverride = !string.IsNullOrEmpty(overrideDir);
         var localAppData = Environment.GetEnvironmentVariable("LOCALAPPDATA");
         if (string.IsNullOrWhiteSpace(localAppData))
         {
@@ -24,29 +26,47 @@ public sealed class DaemonPaths
                 "AppData",
                 "Local");
         }
-        var dataDir = string.IsNullOrWhiteSpace(overrideDir)
+        var dataDir = !hasOverride
             ? Path.Combine(localAppData, "OneAgent")
             : overrideDir!;
-        var runDir = Path.Combine(dataDir, "run");
-        var sid = "";
-        try
+        var runDir = hasOverride
+            ? NamedPipeIpcClient.JoinWindowsPath(overrideDir!, "run")
+            : Path.Combine(dataDir, "run");
+        string pipePath;
+        if (hasOverride)
         {
-            sid = WindowsIdentity.GetCurrent().User?.Value ?? "";
+            // Match Go's platform.DefaultRuntimePaths override contract: the daemon
+            // maps the cleaned data-dir socket path through normalizePipeName into a
+            // deterministic per-data-dir test pipe instead of the per-user SID pipe.
+            var endpoint = NamedPipeIpcClient.JoinWindowsPath(runDir, "oneagentd.sock");
+            pipePath = @"\\.\pipe\" + NamedPipeIpcClient.ToPipeName(endpoint);
         }
-        catch
+        else
         {
-            sid = "";
+            var sid = "";
+            try
+            {
+                sid = WindowsIdentity.GetCurrent().User?.Value ?? "";
+            }
+            catch
+            {
+                sid = "";
+            }
+            pipePath = string.IsNullOrEmpty(sid)
+                ? @"\\.\pipe\oneagentd"
+                : @"\\.\pipe\oneagentd-" + sid;
         }
-        var pipePath = string.IsNullOrEmpty(sid)
-            ? @"\\.\pipe\oneagentd"
-            : @"\\.\pipe\oneagentd-" + sid;
         return new DaemonPaths
         {
             DataDir = dataDir,
             RunDir = runDir,
             PipePath = pipePath,
-            BootTokenPath = Path.Combine(runDir, "ipc_boot_token"),
-            LockPath = Path.Combine(runDir, "oneagentd.lock"),
+            BootTokenPath = hasOverride
+                ? NamedPipeIpcClient.JoinWindowsPath(runDir, "ipc_boot_token")
+                : Path.Combine(runDir, "ipc_boot_token"),
+            LockPath = hasOverride
+                ? NamedPipeIpcClient.JoinWindowsPath(runDir, "oneagentd.lock")
+                : Path.Combine(runDir, "oneagentd.lock"),
         };
     }
 }

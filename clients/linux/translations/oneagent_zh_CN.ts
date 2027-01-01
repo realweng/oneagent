@@ -63,6 +63,54 @@
             <source>%1 added · %2 removed</source>
             <translation>新增 %1 行 · 删除 %2 行</translation>
         </message>
+        <message>
+            <source>Another update operation is already in progress.</source>
+            <translation>另一个更新操作正在进行中。</translation>
+        </message>
+        <message>
+            <source>Check for updates before downloading.</source>
+            <translation>请先检查更新再下载。</translation>
+        </message>
+        <message>
+            <source>Failed to check for updates.</source>
+            <translation>检查更新失败。</translation>
+        </message>
+        <message>
+            <source>Failed to download the update.</source>
+            <translation>下载更新失败。</translation>
+        </message>
+        <message>
+            <source>Failed to open the installer.</source>
+            <translation>无法打开安装程序。</translation>
+        </message>
+        <message>
+            <source>The request was cancelled.</source>
+            <translation>请求已取消。</translation>
+        </message>
+        <message>
+            <source>No installer package matches this system.</source>
+            <translation>没有适用于当前系统的安装包。</translation>
+        </message>
+        <message>
+            <source>No update is available.</source>
+            <translation>当前没有可用更新。</translation>
+        </message>
+        <message>
+            <source>No verified update package is staged.</source>
+            <translation>尚未暂存经过校验的更新包。</translation>
+        </message>
+        <message>
+            <source>The downloaded file failed checksum verification.</source>
+            <translation>下载的文件未通过校验和验证。</translation>
+        </message>
+        <message>
+            <source>The release checksum file is missing or invalid.</source>
+            <translation>发布版本的校验和文件缺失或无效。</translation>
+        </message>
+        <message>
+            <source>Updates are not supported on this system.</source>
+            <translation>当前系统不支持更新。</translation>
+        </message>
     </context>
     <context>
         <name>ApprovalCard</name>
@@ -892,6 +940,94 @@
             <message>
             <source>Scope</source>
             <translation>范围</translation>
+        </message>
+        <message>
+            <source>Application updates</source>
+            <translation>应用更新</translation>
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation>取消</translation>
+        </message>
+        <message>
+            <source>Check for updates</source>
+            <translation>检查更新</translation>
+        </message>
+        <message>
+            <source>Checking…</source>
+            <translation>正在检查…</translation>
+        </message>
+        <message>
+            <source>Checksum verified — publisher signature not configured.</source>
+            <translation>校验和已验证 — 未配置发布者签名。</translation>
+        </message>
+        <message>
+            <source>Download</source>
+            <translation>下载</translation>
+        </message>
+        <message>
+            <source>Downloading</source>
+            <translation>下载中</translation>
+        </message>
+        <message>
+            <source>Downloading… %1%</source>
+            <translation>正在下载… %1%</translation>
+        </message>
+        <message>
+            <source>Error</source>
+            <translation>错误</translation>
+        </message>
+        <message>
+            <source>Idle</source>
+            <translation>空闲</translation>
+        </message>
+        <message>
+            <source>Install / Open Installer</source>
+            <translation>安装 / 打开安装程序</translation>
+        </message>
+        <message>
+            <source>Installed version: %1</source>
+            <translation>已安装版本：%1</translation>
+        </message>
+        <message>
+            <source>Installing</source>
+            <translation>正在安装</translation>
+        </message>
+        <message>
+            <source>Latest version: %1 · up to date</source>
+            <translation>最新版本：%1 · 已是最新</translation>
+        </message>
+        <message>
+            <source>Latest version: %1 · update available</source>
+            <translation>最新版本：%1 · 有可用更新</translation>
+        </message>
+        <message>
+            <source>Publisher signature is not configured for this release.</source>
+            <translation>此版本未配置发布者签名。</translation>
+        </message>
+        <message>
+            <source>Ready to install</source>
+            <translation>可安装</translation>
+        </message>
+        <message>
+            <source>The installer could not be opened. Run the command below manually to install the update.</source>
+            <translation>无法打开安装程序。请手动运行下方命令以安装更新。</translation>
+        </message>
+        <message>
+            <source>The installer was opened. Finish the installation manually, then restart OneAgent.</source>
+            <translation>已打开安装程序。请手动完成安装，然后重启 OneAgent。</translation>
+        </message>
+        <message>
+            <source>The update was installed. Restart OneAgent to use the new version.</source>
+            <translation>更新已安装。请重启 OneAgent 以使用新版本。</translation>
+        </message>
+        <message>
+            <source>Verified package ready to install: %1</source>
+            <translation>已验证的安装包可供安装：%1</translation>
+        </message>
+        <message>
+            <source>Verifying downloaded file…</source>
+            <translation>正在校验下载的文件…</translation>
         </message>
 </context>
     <context>

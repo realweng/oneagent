@@ -16,7 +16,9 @@ Debug or Release (default Release).
 x64 or ARM64 (default x64).
 
 .PARAMETER Version
-Version string embedded in the Go daemon (default: $env:VERSION or 0.1.0-dev).
+Version string embedded in the Go daemon (default: $env:VERSION or 0.1.0-dev). When an MSIX
+is packed, its numeric X.Y.Z core also derives the four-part MSIX Identity Version (X.Y.Z.0)
+and MSIX file name; with -NoMsix any valid version string is accepted.
 
 .PARAMETER CertThumbprint
 Optional SHA-1 thumbprint of a code-signing certificate for signtool.
@@ -57,7 +59,6 @@ $DaemonPath = if ($Platform -eq 'ARM64') {
 } else {
     Join-Path $RepoRoot 'bin\windows\oneagent.exe'
 }
-$MsixPath = Join-Path $DistDir "OneAgent.Windows_0.1.0.0_$Platform.msix"
 $MaxDaemonBytes = 18 * 1024 * 1024
 
 if ([string]::IsNullOrWhiteSpace($Version)) {
@@ -69,6 +70,21 @@ if ([string]::IsNullOrWhiteSpace($Version)) {
 }
 if ($Version -notmatch '^[A-Za-z0-9._+-]+$') {
     throw "Invalid Version string: $Version"
+}
+
+function ConvertTo-MsixVersion {
+    param([Parameter(Mandatory = $true)][string]$InputVersion)
+    $core = ($InputVersion -split '[+-]', 2)[0]
+    if ($core -notmatch '^([0-9]+)\.([0-9]+)\.([0-9]+)$') {
+        throw "Version '$InputVersion' must start with numeric X.Y.Z to derive the MSIX Identity Version."
+    }
+    $parts = @([int64]$Matches[1], [int64]$Matches[2], [int64]$Matches[3], [int64]0)
+    foreach ($part in $parts) {
+        if ($part -lt 0 -or $part -gt 65535) {
+            throw "Version '$InputVersion' has a component outside the MSIX 0..65535 range: $part"
+        }
+    }
+    return ($parts -join '.')
 }
 
 if ($Platform -eq 'ARM64') {
@@ -188,6 +204,9 @@ if ($NoMsix) {
     exit 0
 }
 
+$MsixVersion = ConvertTo-MsixVersion -InputVersion $Version
+$MsixPath = Join-Path $DistDir "OneAgent.Windows_${MsixVersion}_$Platform.msix"
+
 $clientExe = Join-Path $PublishDir 'OneAgent.Windows.exe'
 if (-not (Test-Path $clientExe)) {
     throw "Published client executable not found at $clientExe"
@@ -198,11 +217,15 @@ if (Test-Path $StageDir) {
 New-Item -ItemType Directory -Force -Path $StageDir | Out-Null
 Copy-Item -Recurse -Force (Join-Path $PublishDir '*') $StageDir
 Copy-Item -Force $ManifestPath (Join-Path $StageDir 'AppxManifest.xml')
-# Package.appxmanifest is checked in with x64 as the placeholder architecture;
-# rewrite the Identity architecture for the selected target before packing.
+# Package.appxmanifest is checked in with x64 and 0.1.0.0 placeholders; rewrite
+# the Identity architecture and version for the selected target before packing.
 $manifestArch = if ($Platform -eq 'ARM64') { 'arm64' } else { 'x64' }
 $manifestXml = Get-Content -Raw -Encoding UTF8 $ManifestPath
 $manifestXml = [regex]::Replace($manifestXml, 'ProcessorArchitecture="[^"]*"', "ProcessorArchitecture=`"$manifestArch`"")
+$manifestXml = [regex]::Replace(
+    $manifestXml,
+    '(<Identity\b[^>]*\bVersion=")[^"]*(")',
+    ('${1}' + $MsixVersion + '${2}'))
 $manifestDest = Join-Path $StageDir 'AppxManifest.xml'
 [System.IO.File]::WriteAllText($manifestDest, $manifestXml, (New-Object System.Text.UTF8Encoding($false)))
 if (-not (Test-Path (Join-Path $StageDir 'oneagent.exe'))) {

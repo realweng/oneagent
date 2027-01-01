@@ -79,7 +79,18 @@ Rectangle {
         }
     }
 
-    onPageChanged: prefillLeaseThreadId()
+    onPageChanged: {
+        prefillLeaseThreadId()
+        if (root.page === "general") {
+            app.refreshUpdateStatus()
+        }
+    }
+
+    onVisibleChanged: {
+        if (root.visible && root.page === "general") {
+            app.refreshUpdateStatus()
+        }
+    }
 
     Connections {
         target: app
@@ -389,6 +400,273 @@ Rectangle {
                                 color: t.textMuted
                                 font.pixelSize: t.fontSizeSmall
                                 wrapMode: Text.Wrap
+                            }
+                        }
+
+                        SettingsCard {
+                            id: updateCard
+
+                            readonly property var updateState: app.updateStatus
+                            readonly property var check: updateState.check || ({})
+                            readonly property var download: updateState.download || ({})
+                            readonly property var staged: updateState.staged || ({})
+                            readonly property var lastInstall: updateState.last_install || ({})
+                            readonly property string phase: updateState.state || ""
+                            readonly property bool hasCheck: !!(check.latest_version && check.latest_version.length > 0)
+                            readonly property bool hasTitle: !!(check.title && check.title.length > 0)
+                            readonly property bool hasNotes: !!(check.notes && check.notes.length > 0)
+                            readonly property bool hasAsset: !!(check.asset && check.asset.name && check.asset.name.length > 0)
+                            readonly property bool canStart: app.connected && !app.updateBusy
+                                                              && (phase === "idle" || phase === "ready" || phase === "error")
+
+                            function phaseLabel(value) {
+                                if (value === "checking") {
+                                    return qsTr("Checking…")
+                                }
+                                if (value === "downloading") {
+                                    return qsTr("Downloading")
+                                }
+                                if (value === "ready") {
+                                    return qsTr("Ready to install")
+                                }
+                                if (value === "installing") {
+                                    return qsTr("Installing")
+                                }
+                                if (value === "error") {
+                                    return qsTr("Error")
+                                }
+                                return qsTr("Idle")
+                            }
+
+                            function installNotice(install) {
+                                if (!install || !install.status) {
+                                    return ""
+                                }
+                                if (install.status === "installer_launched") {
+                                    return qsTr("The installer was opened. Finish the installation manually, then restart OneAgent.")
+                                }
+                                if (install.status === "staged") {
+                                    return qsTr("The installer could not be opened. Run the command below manually to install the update.")
+                                }
+                                if (install.status === "installed") {
+                                    return qsTr("The update was installed. Restart OneAgent to use the new version.")
+                                }
+                                return install.message || ""
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: t.spaceSm
+                                Icon {
+                                    name: "refresh"
+                                    iconSize: 16
+                                    color: t.accent
+                                }
+                                Text {
+                                    text: qsTr("Application updates")
+                                    color: t.textPrimary
+                                    font.pixelSize: t.fontSizeBody
+                                    font.weight: Font.Medium
+                                }
+                                Item {
+                                    Layout.fillWidth: true
+                                }
+                                Chip {
+                                    label: updateCard.phaseLabel(updateCard.phase, app.language)
+                                    fg: updateCard.phase === "error"
+                                        ? t.danger
+                                        : (updateCard.phase === "ready"
+                                           ? t.success
+                                           : (updateCard.phase === "idle" || updateCard.phase === ""
+                                              ? t.textSecondary : t.accent))
+                                    bg: updateCard.phase === "error"
+                                        ? t.dangerSoft
+                                        : (updateCard.phase === "ready"
+                                           ? t.successSoft
+                                           : (updateCard.phase === "idle" || updateCard.phase === ""
+                                              ? t.wellBg : t.accentSoft))
+                                }
+                            }
+
+                            Text {
+                                Layout.fillWidth: true
+                                text: qsTr("Installed version: %1")
+                                      .arg(updateCard.updateState.current_version
+                                           && updateCard.updateState.current_version.length > 0
+                                           ? updateCard.updateState.current_version
+                                           : app.appVersion)
+                                color: t.textSecondary
+                                font.pixelSize: t.fontSizeSmall
+                                font.family: "monospace"
+                            }
+
+                            Text {
+                                visible: updateCard.hasCheck
+                                Layout.fillWidth: true
+                                text: updateCard.check.update_available === true
+                                      ? qsTr("Latest version: %1 · update available").arg(updateCard.check.latest_version || "")
+                                      : qsTr("Latest version: %1 · up to date").arg(updateCard.check.latest_version || "")
+                                color: updateCard.check.update_available === true ? t.accent : t.textSecondary
+                                font.pixelSize: t.fontSizeSmall
+                                font.family: "monospace"
+                            }
+
+                            Text {
+                                visible: updateCard.hasCheck && updateCard.hasTitle
+                                Layout.fillWidth: true
+                                text: updateCard.check.title || ""
+                                color: t.textPrimary
+                                font.pixelSize: t.fontSizeSmall
+                                font.weight: Font.Medium
+                                wrapMode: Text.Wrap
+                                maximumLineCount: 1
+                                elide: Text.ElideRight
+                                textFormat: Text.PlainText
+                            }
+
+                            Text {
+                                visible: updateCard.hasCheck && updateCard.hasNotes
+                                Layout.fillWidth: true
+                                text: updateCard.check.notes || ""
+                                color: t.textMuted
+                                font.pixelSize: t.fontSizeCaption
+                                wrapMode: Text.Wrap
+                                maximumLineCount: 6
+                                elide: Text.ElideRight
+                                textFormat: Text.PlainText
+                            }
+
+                            Text {
+                                visible: updateCard.hasCheck && updateCard.check.publisher_verified !== true
+                                Layout.fillWidth: true
+                                text: updateCard.check.checksum_verified === true
+                                      ? qsTr("Checksum verified — publisher signature not configured.")
+                                      : qsTr("Publisher signature is not configured for this release.")
+                                color: t.warning
+                                font.pixelSize: t.fontSizeCaption
+                                wrapMode: Text.Wrap
+                                textFormat: Text.PlainText
+                            }
+
+                            Text {
+                                visible: app.updateAssetErrorText.length > 0
+                                Layout.fillWidth: true
+                                text: app.updateAssetErrorText
+                                color: t.danger
+                                font.pixelSize: t.fontSizeCaption
+                                wrapMode: Text.Wrap
+                                textFormat: Text.PlainText
+                            }
+
+                            Text {
+                                visible: app.updateErrorText.length > 0
+                                Layout.fillWidth: true
+                                text: app.updateErrorText
+                                color: t.danger
+                                font.pixelSize: t.fontSizeCaption
+                                wrapMode: Text.Wrap
+                                textFormat: Text.PlainText
+                            }
+
+                            ColumnLayout {
+                                visible: updateCard.phase === "downloading"
+                                Layout.fillWidth: true
+                                spacing: 4
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: updateCard.download.state === "verifying"
+                                          ? qsTr("Verifying downloaded file…")
+                                          : qsTr("Downloading… %1%").arg(updateCard.download.percent || 0)
+                                    color: t.textSecondary
+                                    font.pixelSize: t.fontSizeCaption
+                                }
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    implicitHeight: 6
+                                    radius: 3
+                                    color: t.wellBg
+                                    Rectangle {
+                                        width: parent.width * Math.max(0, Math.min(100, updateCard.download.percent || 0)) / 100
+                                        height: parent.height
+                                        radius: 3
+                                        color: t.accent
+                                    }
+                                }
+                            }
+
+                            Text {
+                                visible: updateCard.staged.verified === true
+                                Layout.fillWidth: true
+                                text: qsTr("Verified package ready to install: %1").arg(updateCard.staged.name || "")
+                                color: t.textSecondary
+                                font.pixelSize: t.fontSizeCaption
+                                font.family: "monospace"
+                                elide: Text.ElideMiddle
+                            }
+
+                            Text {
+                                visible: updateCard.installNotice(updateCard.lastInstall, app.language).length > 0
+                                Layout.fillWidth: true
+                                text: updateCard.installNotice(updateCard.lastInstall, app.language)
+                                color: t.textSecondary
+                                font.pixelSize: t.fontSizeCaption
+                                wrapMode: Text.Wrap
+                                textFormat: Text.PlainText
+                            }
+
+                            Text {
+                                visible: !!updateCard.lastInstall.command_hint
+                                         && updateCard.lastInstall.command_hint.length > 0
+                                Layout.fillWidth: true
+                                text: updateCard.lastInstall.command_hint || ""
+                                color: t.textPrimary
+                                font.pixelSize: t.fontSizeCaption
+                                font.family: "monospace"
+                                wrapMode: Text.WrapAnywhere
+                                textFormat: Text.PlainText
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: t.spaceSm
+                                ActionButton {
+                                    text: qsTr("Check for updates")
+                                    compact: true
+                                    variant: "primary"
+                                    iconName: "refresh"
+                                    enabled: updateCard.canStart
+                                    onClicked: app.checkForUpdate()
+                                }
+                                ActionButton {
+                                    text: qsTr("Download")
+                                    compact: true
+                                    variant: "secondary"
+                                    iconName: "arrowRight"
+                                    visible: updateCard.check.update_available === true && updateCard.hasAsset
+                                    enabled: updateCard.canStart
+                                    onClicked: app.downloadUpdate()
+                                }
+                                ActionButton {
+                                    text: qsTr("Cancel")
+                                    compact: true
+                                    variant: "danger"
+                                    iconName: "close"
+                                    visible: updateCard.phase === "downloading"
+                                    enabled: app.connected && !app.updatePending
+                                    onClicked: app.cancelUpdate()
+                                }
+                                ActionButton {
+                                    text: qsTr("Install / Open Installer")
+                                    compact: true
+                                    variant: "primary"
+                                    iconName: "play"
+                                    visible: updateCard.staged.verified === true
+                                    enabled: app.connected && !app.updateBusy
+                                    onClicked: app.installUpdate()
+                                }
+                                Item {
+                                    Layout.fillWidth: true
+                                }
                             }
                         }
                     }

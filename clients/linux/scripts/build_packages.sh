@@ -121,6 +121,9 @@ esac
 case "$VERSION" in
     *[!A-Za-z0-9.+~]*|"") die "invalid package version: '$VERSION' (use letters, digits, dot, plus, tilde)" ;;
 esac
+# deb/rpm package metadata uses '~' for pre-release ordering, while the embedded
+# daemon/UI version stays SemVer 2.0 ('-') so update.check can parse it.
+SEMVER="${VERSION//\~/-}"
 
 if [ -z "$BUILD_DIR" ]; then
     BUILD_DIR="$LINUX_DIR/build/$DEB_ARCH"
@@ -152,7 +155,7 @@ if [ "$DO_BUILD" -eq 1 ]; then
     [ "$host_norm" = "$HOST_ARCH" ] || die "Qt client must be built on a native $ARCH host (current host: $host_norm); pass a prebuilt --client to package cross-arch"
     command -v cmake >/dev/null 2>&1 || die "cmake not found; install CMake and the Qt 6 / QTermWidget dev packages"
     log "Configuring Qt 6 client ($ARCH) in $BUILD_DIR"
-    cmake_args=(-S "$LINUX_DIR" -B "$BUILD_DIR" -DCMAKE_BUILD_TYPE=Release "-DONEAGENT_VERSION=$VERSION")
+    cmake_args=(-S "$LINUX_DIR" -B "$BUILD_DIR" -DCMAKE_BUILD_TYPE=Release "-DONEAGENT_VERSION=$SEMVER")
     if command -v ninja >/dev/null 2>&1; then cmake_args+=(-G Ninja); fi
     cmake "${cmake_args[@]}"
     log "Building Qt 6 client"
@@ -171,13 +174,13 @@ if [ -z "${DAEMON_BIN:-}" ]; then
 fi
 if [ "$SKIP_DAEMON" -eq 0 ]; then
     command -v go >/dev/null 2>&1 || die "go toolchain not found; install Go or pass --skip-daemon / --daemon PATH"
-    log "Building pure-Go Linux daemon (CGO_ENABLED=0 GOOS=linux GOARCH=$GOARCH version=$VERSION)"
+    log "Building pure-Go Linux daemon (CGO_ENABLED=0 GOOS=linux GOARCH=$GOARCH version=$SEMVER; package version=$VERSION)"
     mkdir -p "$REPO_ROOT/bin/linux/$GOARCH"
     DAEMON_OUT="$REPO_ROOT/bin/linux/$GOARCH/$DAEMON_BIN_NAME"
     (
         cd "$REPO_ROOT"
         CGO_ENABLED=0 GOOS=linux GOARCH="$GOARCH" go build -trimpath \
-            -ldflags="-s -w -X oneagent/internal/cli.Version=$VERSION" \
+            -ldflags="-s -w -X oneagent/internal/cli.Version=$SEMVER" \
             -o "$DAEMON_OUT" ./cmd/oneagent
     )
     DAEMON_BIN="$DAEMON_OUT"

@@ -1,4 +1,6 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.UI.Input;
@@ -16,6 +18,7 @@ namespace OneAgent.Windows;
 public sealed partial class MainWindow : Window
 {
     private static readonly JsonSerializerOptions IndentedJson = new() { WriteIndented = true };
+    private const int MaxUpdateNotesDisplayChars = 2048;
 
     private readonly NamedPipeIpcClient _ipc = new();
     private readonly DaemonLauncher _launcher = new();
@@ -47,6 +50,14 @@ public sealed partial class MainWindow : Window
     private DispatcherTimer? _memoryTimer;
     private DispatcherTimer? _approvalPollTimer;
     private DispatcherTimer? _countdownTimer;
+    private DispatcherTimer? _updatePollTimer;
+    private bool _updatePollBusy;
+    private bool _updateActionBusy;
+    private UpdateStatus? _updateStatus;
+    private UpdateInstallResult? _updateLastInstall;
+    private string _updateActionErrorCode = "";
+    private string _updateActionErrorMessage = "";
+    private int _updateActionErrorVersion;
     private bool _shuttingDown;
     private bool _enforcingMinSize;
     private bool _connected;
@@ -148,6 +159,27 @@ public sealed partial class MainWindow : Window
         };
         _countdownTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         _countdownTimer.Tick += (_, _) => UpdateCountdowns();
+        _updatePollTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(800) };
+        _updatePollTimer.Tick += async (_, _) =>
+        {
+            if (!_connected || _shuttingDown || _updatePollBusy)
+            {
+                return;
+            }
+            _updatePollBusy = true;
+            try
+            {
+                await RefreshUpdateStatusAsync(recordError: false);
+            }
+            catch
+            {
+                // Poll failures are non-fatal; connection loss stops the timer via OnConnectionChanged.
+            }
+            finally
+            {
+                _updatePollBusy = false;
+            }
+        };
         ApprovalsContentPanel.SizeChanged += ApprovalsContentPanel_SizeChanged;
         Closed += MainWindow_Closed;
         Title = "OneAgent";
@@ -259,6 +291,12 @@ public sealed partial class MainWindow : Window
         LocalizeButton(SettingsAddWorkspaceButton, "AddWorkspaceButton.Content");
         LocalizeText(LocLocalDaemonLabel, "LocalDaemonLabel.Text");
         LocalizeText(LocSettingsDaemonZeroTcpNote, "SettingsDaemonZeroTcpNote.Text");
+        LocalizeText(LocSettingsUpdateLabel, "SettingsUpdateLabel.Text");
+        LocalizeButton(SettingsUpdateCheckButton, "SettingsUpdateCheckButton.Content");
+        LocalizeButton(SettingsUpdateDownloadButton, "SettingsUpdateDownloadButton.Content");
+        LocalizeButton(SettingsUpdateCancelButton, "SettingsUpdateCancelButton.Content");
+        LocalizeButton(SettingsUpdateInstallButton, "SettingsUpdateInstallButton.Content");
+        LocalizeText(LocSettingsUpdateHint, "SettingsUpdateHint.Text");
         LocalizeText(SettingsAppearanceTitle, "SettingsNavAppearance.Text");
         LocalizeText(LocAppearanceSubtitle, "AppearanceSubtitle.Text");
         LocalizeText(SettingsLightTitle, "SettingsLightTitle.Text");
@@ -481,6 +519,7 @@ public sealed partial class MainWindow : Window
         SettingsDiagPipeText.Text = DiagPipeText.Text;
         DaemonInfoBox.Text = _daemonStatusJson;
         SettingsDaemonInfoBox.Text = _daemonStatusJson;
+        UpdateUpdateCard();
     }
 
     private void EmptyVisibleStateCheck()
@@ -820,17 +859,22 @@ public sealed partial class MainWindow : Window
                 ClearError();
                 SetStatusKey("StatusConnected");
                 _approvalPollTimer?.Start();
+                UpdateUpdateCard();
                 _ = SafeAsync(RefreshAllAsync);
             }
             else
             {
                 SetStatusKey("StatusOffline");
                 _approvalPollTimer?.Stop();
+                _updatePollTimer?.Stop();
+                _updateActionErrorCode = "";
+                _updateActionErrorMessage = "";
                 _leases.Clear();
                 _visibleLeases.Clear();
                 _leaseTokens.Clear();
                 UpdateLeasesView();
                 UpdateWorktreeEmptyState();
+                UpdateUpdateCard();
                 _reconnectTimer?.Start();
             }
         });
@@ -915,6 +959,7 @@ public sealed partial class MainWindow : Window
         }
         await TryRefreshStepAsync(RefreshDriversAsync);
         await TryRefreshStepAsync(() => RefreshWorktreesAsync());
+        await TryRefreshStepAsync(() => RefreshUpdateStatusAsync(recordError: false));
     }
 
     private async Task TryRefreshStepAsync(Func<Task> step)
@@ -2228,6 +2273,7 @@ public sealed partial class MainWindow : Window
             {
                 _ = SafeAsync(RefreshDriversAsync);
                 _ = SafeAsync(RefreshDaemonStatusAsync);
+                _ = SafeAsync(() => RefreshUpdateStatusAsync(recordError: false));
             }
         }
     }
@@ -2939,6 +2985,14 @@ public sealed partial class MainWindow : Window
             {
                 _ = SafeAsync(RefreshDaemonStatusAsync);
             }
+            if (page == "general")
+            {
+                _ = SafeAsync(() => RefreshUpdateStatusAsync(recordError: false));
+            }
+        }
+        if (page == "general")
+        {
+            UpdateUpdateCard();
         }
         if (page == "ssh" && string.IsNullOrWhiteSpace(LeaseThreadIdBox.Text) && !string.IsNullOrEmpty(_activeThreadId))
         {
@@ -3246,6 +3300,519 @@ public sealed partial class MainWindow : Window
         ToggleDiagnostics(DebugToggle.IsOn);
     }
 
+    // ---- Update ----
+
+    private void SettingsUpdateCheckButton_Click(object sender, RoutedEventArgs e)
+    {
+        _ = RunUpdateCheckAsync();
+    }
+
+    private void SettingsUpdateDownloadButton_Click(object sender, RoutedEventArgs e)
+    {
+        _ = RunUpdateDownloadAsync();
+    }
+
+    private void SettingsUpdateCancelButton_Click(object sender, RoutedEventArgs e)
+    {
+        _ = RunUpdateCancelAsync();
+    }
+
+    private void SettingsUpdateInstallButton_Click(object sender, RoutedEventArgs e)
+    {
+        _ = RunUpdateInstallAsync();
+    }
+
+    private Task RunUpdateCheckAsync() => RunUpdateActionAsync(async () =>
+    {
+        var result = await _ipc.CallAsync("update.check", new JsonObject { ["include_prerelease"] = false });
+        var check = UpdateModels.ParseCheckResult(result);
+        if (check != null)
+        {
+            if (_updateStatus == null)
+            {
+                _updateStatus = new UpdateStatus { Check = check, State = "idle" };
+            }
+            else
+            {
+                _updateStatus.Check = check;
+            }
+        }
+    });
+
+    private Task RunUpdateDownloadAsync() => RunUpdateActionAsync(async () =>
+    {
+        var result = await _ipc.CallAsync("update.download", new JsonObject());
+        var status = UpdateModels.ParseStatus(result);
+        if (status != null)
+        {
+            ApplyUpdateStatus(status);
+        }
+    });
+
+    private Task RunUpdateCancelAsync() => RunUpdateActionAsync(async () =>
+    {
+        var result = await _ipc.CallAsync("update.cancel", new JsonObject());
+        var status = UpdateModels.ParseStatus(result);
+        if (status != null)
+        {
+            ApplyUpdateStatus(status);
+        }
+    });
+
+    private Task RunUpdateInstallAsync() => RunUpdateActionAsync(async () =>
+    {
+        var result = await _ipc.CallAsync("update.install", new JsonObject());
+        var install = UpdateModels.ParseInstallResult(result);
+        if (install != null)
+        {
+            _updateLastInstall = install;
+            if (_updateStatus != null)
+            {
+                _updateStatus.Staged = null;
+            }
+        }
+    });
+
+    private async Task RunUpdateActionAsync(Func<Task> action)
+    {
+        if (!_connected)
+        {
+            _updateActionErrorCode = "ERR_NOT_CONNECTED";
+            _updateActionErrorMessage = "";
+            _updateActionErrorVersion++;
+            UpdateUpdateCard();
+            return;
+        }
+        if (_updateActionBusy)
+        {
+            return;
+        }
+        _updateActionBusy = true;
+        _updateActionErrorCode = "";
+        _updateActionErrorMessage = "";
+        UpdateUpdateCard();
+        UpdateUpdatePolling();
+        var succeeded = false;
+        try
+        {
+            await action();
+            succeeded = true;
+        }
+        catch (IpcCallException ex)
+        {
+            if (_connected && !_shuttingDown)
+            {
+                _updateActionErrorCode = ex.Error.ErrorCode;
+                _updateActionErrorMessage = ex.Error.Message;
+                _updateActionErrorVersion++;
+            }
+        }
+        catch (Exception ex)
+        {
+            if (_connected && !_shuttingDown)
+            {
+                _updateActionErrorMessage = string.IsNullOrWhiteSpace(ex.Message) ? ex.GetType().Name : ex.Message;
+                _updateActionErrorVersion++;
+            }
+        }
+        finally
+        {
+            _updateActionBusy = false;
+        }
+        if (succeeded)
+        {
+            _updateActionErrorCode = "";
+            _updateActionErrorMessage = "";
+            UpdateUpdateCard();
+            await RefreshUpdateStatusAsync(recordError: true);
+        }
+        else
+        {
+            UpdateUpdateCard();
+            UpdateUpdatePolling();
+            await RefreshUpdateStatusAsync(recordError: false, clearLocalError: false);
+        }
+    }
+
+    private void ApplyUpdateStatus(UpdateStatus status, bool clearLocalError = true)
+    {
+        _updateStatus = status;
+        _updateLastInstall = status.LastInstall;
+        if (clearLocalError)
+        {
+            _updateActionErrorCode = "";
+            _updateActionErrorMessage = "";
+        }
+        UpdateUpdateCard();
+        UpdateUpdatePolling();
+    }
+
+    private async Task RefreshUpdateStatusAsync(bool recordError = true, bool clearLocalError = true)
+    {
+        if (!_connected || _shuttingDown)
+        {
+            UpdateUpdateCard();
+            UpdateUpdatePolling();
+            return;
+        }
+        var errorVersion = _updateActionErrorVersion;
+        try
+        {
+            var result = await _ipc.CallAsync("update.status", new JsonObject());
+            if (_shuttingDown)
+            {
+                return;
+            }
+            var status = UpdateModels.ParseStatus(result);
+            if (status != null)
+            {
+                _updateStatus = status;
+                _updateLastInstall = status.LastInstall;
+                // Do not let a status response that was in flight before a
+                // fresh action/refresh error clear that error.
+                if (clearLocalError && errorVersion == _updateActionErrorVersion)
+                {
+                    _updateActionErrorCode = "";
+                    _updateActionErrorMessage = "";
+                }
+            }
+            UpdateUpdateCard();
+        }
+        catch (IpcCallException ex)
+        {
+            if (!_shuttingDown && recordError && _connected && string.IsNullOrEmpty(_updateActionErrorCode) && string.IsNullOrEmpty(_updateActionErrorMessage))
+            {
+                _updateActionErrorCode = ex.Error.ErrorCode;
+                _updateActionErrorMessage = ex.Error.Message;
+                _updateActionErrorVersion++;
+            }
+            UpdateUpdateCard();
+        }
+        finally
+        {
+            UpdateUpdatePolling();
+        }
+    }
+
+    private bool UpdateNeedsPolling()
+    {
+        if (!_connected || _shuttingDown)
+        {
+            return false;
+        }
+        if (_updateActionBusy)
+        {
+            return true;
+        }
+        var state = _updateStatus?.State ?? "";
+        var downloadState = _updateStatus?.Download?.State ?? "";
+        return state == "downloading" || state == "checking" || state == "installing"
+            || downloadState == "downloading" || downloadState == "verifying";
+    }
+
+    private void UpdateUpdatePolling()
+    {
+        if (_updatePollTimer == null)
+        {
+            return;
+        }
+        if (UpdateNeedsPolling())
+        {
+            if (!_updatePollTimer.IsEnabled)
+            {
+                _updatePollTimer.Start();
+            }
+        }
+        else
+        {
+            _updatePollTimer.Stop();
+        }
+    }
+
+    private void UpdateUpdateCard()
+    {
+        var status = _updateStatus;
+        var connected = _connected && !_shuttingDown;
+        var state = status?.State ?? "";
+        var check = status?.Check;
+        var download = status?.Download;
+        var staged = status?.Staged;
+
+        var currentVersion = status != null && !string.IsNullOrEmpty(status.CurrentVersion) ? status.CurrentVersion : "—";
+        SettingsUpdateCurrentVersionText.Text = Localization.Format("UpdateCurrentVersionFormat", currentVersion);
+
+        var stateKey = state switch
+        {
+            "idle" => "UpdateStateIdle",
+            "checking" => "UpdateStateChecking",
+            "downloading" => "UpdateStateDownloading",
+            "ready" => "UpdateStateReady",
+            "installing" => "UpdateStateInstalling",
+            "error" => "UpdateStateError",
+            _ => "UpdateStateUnknown",
+        };
+        SettingsUpdateStateChipText.Text = Localization.Get(stateKey);
+        if (state == "ready")
+        {
+            SettingsUpdateStateChip.Background = UiTheme.SuccessSoft;
+            SettingsUpdateStateChipText.Foreground = UiTheme.Success;
+        }
+        else if (state == "error")
+        {
+            SettingsUpdateStateChip.Background = UiTheme.DangerSoft;
+            SettingsUpdateStateChipText.Foreground = UiTheme.Danger;
+        }
+        else if (state == "checking" || state == "downloading" || state == "installing")
+        {
+            SettingsUpdateStateChip.Background = UiTheme.AccentSoft;
+            SettingsUpdateStateChipText.Foreground = UiTheme.Accent;
+        }
+        else
+        {
+            SettingsUpdateStateChip.Background = UiTheme.WellBg;
+            SettingsUpdateStateChipText.Foreground = UiTheme.TextMuted;
+        }
+
+        if (!connected)
+        {
+            SettingsUpdateStateText.Text = Localization.Get("UpdateDisconnectedLabel");
+        }
+        else if (status == null)
+        {
+            SettingsUpdateStateText.Text = Localization.Get("UpdateStatusUnavailable");
+        }
+        else
+        {
+            var detailKey = state switch
+            {
+                "idle" => "UpdateStateIdleDetail",
+                "checking" => "UpdateStateCheckingDetail",
+                "downloading" => "UpdateStateDownloadingDetail",
+                "ready" => "UpdateStateReadyDetail",
+                "installing" => "UpdateStateInstallingDetail",
+                "error" => "UpdateStateErrorDetail",
+                _ => "UpdateStateUnknownDetail",
+            };
+            SettingsUpdateStateText.Text = Localization.Get(detailKey);
+        }
+
+        if (check != null)
+        {
+            var latest = !string.IsNullOrEmpty(check.LatestTag) ? check.LatestTag : check.LatestVersion;
+            if (string.IsNullOrEmpty(latest))
+            {
+                latest = "—";
+            }
+            SettingsUpdateLatestVersionText.Text = check.UpdateAvailable
+                ? Localization.Format("UpdateLatestAvailableFormat", latest)
+                : Localization.Format("UpdateUpToDateFormat", latest);
+            SettingsUpdateLatestVersionText.Foreground = check.UpdateAvailable ? UiTheme.Accent : UiTheme.TextSecondary;
+            SettingsUpdateLatestVersionText.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            SettingsUpdateLatestVersionText.Text = "";
+            SettingsUpdateLatestVersionText.Visibility = Visibility.Collapsed;
+        }
+
+        var notesText = "";
+        if (check != null)
+        {
+            var builder = new StringBuilder();
+            if (!string.IsNullOrWhiteSpace(check.Title))
+            {
+                builder.Append(check.Title.Trim());
+            }
+            if (!string.IsNullOrWhiteSpace(check.Notes))
+            {
+                if (builder.Length > 0)
+                {
+                    builder.Append('\n');
+                }
+                builder.Append(check.Notes.Trim());
+            }
+            notesText = builder.ToString();
+            if (notesText.Length > MaxUpdateNotesDisplayChars)
+            {
+                notesText = notesText[..MaxUpdateNotesDisplayChars] + "…";
+            }
+        }
+        SettingsUpdateNotesText.Text = notesText;
+        SettingsUpdateNotesText.Visibility = string.IsNullOrEmpty(notesText) ? Visibility.Collapsed : Visibility.Visible;
+
+        var assetError = check?.AssetError;
+        if (assetError != null)
+        {
+            var assetErrorText = DescribeUpdateError(assetError.Code, assetError.Message);
+            SettingsUpdateAssetErrorText.Text = Localization.Format("UpdateAssetErrorFormat", assetErrorText);
+            SettingsUpdateAssetErrorText.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            SettingsUpdateAssetErrorText.Text = "";
+            SettingsUpdateAssetErrorText.Visibility = Visibility.Collapsed;
+        }
+
+        var showPublisherNotice = check != null && !check.PublisherVerified;
+        var publisherNoticeKey = check?.ChecksumVerified == true
+            ? "UpdatePublisherUnverifiedNotice"
+            : "UpdatePublisherUnverifiedNoChecksumNotice";
+        SettingsUpdatePublisherNoticeText.Text = showPublisherNotice
+            ? Localization.Get(publisherNoticeKey)
+            : "";
+        SettingsUpdatePublisherNoticeText.Visibility = showPublisherNotice ? Visibility.Visible : Visibility.Collapsed;
+
+        var showProgress = connected && download != null && (state == "downloading" || download.State == "downloading" || download.State == "verifying");
+        if (showProgress && download != null)
+        {
+            var percent = Math.Clamp(download.Percent, 0, 100);
+            SettingsUpdateProgressText.Text = Localization.Format("UpdateProgressFormat", percent, FormatByteCount(download.BytesDownloaded), FormatByteCount(download.TotalBytes));
+            SettingsUpdateProgressText.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            SettingsUpdateProgressText.Text = "";
+            SettingsUpdateProgressText.Visibility = Visibility.Collapsed;
+        }
+
+        var errorText = "";
+        if (!string.IsNullOrEmpty(_updateActionErrorCode) || !string.IsNullOrEmpty(_updateActionErrorMessage))
+        {
+            errorText = DescribeUpdateError(_updateActionErrorCode, _updateActionErrorMessage);
+        }
+        else
+        {
+            var statusError = status?.Error;
+            if (statusError != null)
+            {
+                errorText = DescribeUpdateError(statusError.Code, statusError.Message);
+            }
+        }
+        SettingsUpdateErrorText.Text = errorText;
+        SettingsUpdateErrorText.Visibility = string.IsNullOrEmpty(errorText) ? Visibility.Collapsed : Visibility.Visible;
+
+        var lastInstall = status?.LastInstall ?? _updateLastInstall;
+        if (lastInstall != null)
+        {
+            SettingsUpdateLastInstallText.Text = Localization.Get("UpdateLastInstallHeader") + "\n" + FormatInstallResult(lastInstall);
+            SettingsUpdateLastInstallText.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            SettingsUpdateLastInstallText.Text = "";
+            SettingsUpdateLastInstallText.Visibility = Visibility.Collapsed;
+        }
+
+        var busyState = state == "checking" || state == "downloading" || state == "installing";
+        var checkVisible = state == "" || state == "idle" || state == "ready" || state == "error";
+        SettingsUpdateCheckButton.Visibility = checkVisible ? Visibility.Visible : Visibility.Collapsed;
+        SettingsUpdateCheckButton.IsEnabled = connected && !_updateActionBusy && !busyState && checkVisible;
+
+        var hasAsset = check != null && check.UpdateAvailable && check.Asset != null;
+        var downloadVisible = hasAsset && !busyState;
+        SettingsUpdateDownloadButton.Visibility = downloadVisible ? Visibility.Visible : Visibility.Collapsed;
+        SettingsUpdateDownloadButton.IsEnabled = connected && !_updateActionBusy && downloadVisible;
+
+        var cancelVisible = state == "downloading";
+        SettingsUpdateCancelButton.Visibility = cancelVisible ? Visibility.Visible : Visibility.Collapsed;
+        SettingsUpdateCancelButton.IsEnabled = connected && !_updateActionBusy && cancelVisible;
+
+        var installVisible = staged != null && staged.Verified;
+        var installAllowed = state == "idle" || state == "ready" || state == "error";
+        SettingsUpdateInstallButton.Visibility = installVisible ? Visibility.Visible : Visibility.Collapsed;
+        SettingsUpdateInstallButton.IsEnabled = connected && !_updateActionBusy && installVisible && installAllowed && !busyState;
+    }
+
+    private static string LocalizeUpdateErrorCode(string? code)
+    {
+        return (code ?? "") switch
+        {
+            "ERR_UPDATE_CHECK_FAILED" => Localization.Get("error.ERR_UPDATE_CHECK_FAILED"),
+            "ERR_UPDATE_NO_ASSET" => Localization.Get("error.ERR_UPDATE_NO_ASSET"),
+            "ERR_UPDATE_NO_CHECKSUM" => Localization.Get("error.ERR_UPDATE_NO_CHECKSUM"),
+            "ERR_UPDATE_NOT_CHECKED" => Localization.Get("error.ERR_UPDATE_NOT_CHECKED"),
+            "ERR_UPDATE_NOT_AVAILABLE" => Localization.Get("error.ERR_UPDATE_NOT_AVAILABLE"),
+            "ERR_UPDATE_DOWNLOAD_FAILED" => Localization.Get("error.ERR_UPDATE_DOWNLOAD_FAILED"),
+            "ERR_UPDATE_CHECKSUM_MISMATCH" => Localization.Get("error.ERR_UPDATE_CHECKSUM_MISMATCH"),
+            "ERR_UPDATE_BUSY" => Localization.Get("error.ERR_UPDATE_BUSY"),
+            "ERR_UPDATE_NOT_STAGED" => Localization.Get("error.ERR_UPDATE_NOT_STAGED"),
+            "ERR_UPDATE_UNSUPPORTED" => Localization.Get("error.ERR_UPDATE_UNSUPPORTED"),
+            "ERR_UPDATE_INSTALL_FAILED" => Localization.Get("error.ERR_UPDATE_INSTALL_FAILED"),
+            "ERR_CANCELLED" => Localization.Get("error.ERR_CANCELLED"),
+            "ERR_NOT_CONNECTED" => Localization.Get("ErrorNotConnected"),
+            _ => "",
+        };
+    }
+
+    private static string DescribeUpdateError(string? code, string? message)
+    {
+        var localized = LocalizeUpdateErrorCode(code);
+        if (!string.IsNullOrEmpty(localized))
+        {
+            return localized;
+        }
+        if (!string.IsNullOrWhiteSpace(message))
+        {
+            return message;
+        }
+        return code ?? "";
+    }
+
+    private static string FormatInstallResult(UpdateInstallResult result)
+    {
+        var version = string.IsNullOrWhiteSpace(result.Version) ? "—" : result.Version;
+        string main;
+        switch (result.Status)
+        {
+            case "installer_launched":
+                main = Localization.Format("UpdateInstallLaunchedFormat", version);
+                break;
+            case "staged":
+                main = Localization.Format("UpdateInstallStagedFormat", version);
+                break;
+            case "installed":
+                main = Localization.Format("UpdateInstallCompletedFormat", version);
+                break;
+            default:
+                main = string.IsNullOrWhiteSpace(result.Message)
+                    ? Localization.Format("UpdateInstallOtherFormat", version)
+                    : result.Message;
+                break;
+        }
+        var parts = new List<string> { main };
+        if (result.ManualInstallRequired)
+        {
+            parts.Add(Localization.Get("UpdateInstallManualRequired"));
+        }
+        if (result.RestartRequired)
+        {
+            parts.Add(Localization.Get("UpdateInstallRestartRequired"));
+        }
+        if (!string.IsNullOrWhiteSpace(result.CommandHint))
+        {
+            parts.Add(Localization.Format("UpdateInstallCommandHintFormat", result.CommandHint));
+        }
+        return string.Join("\n", parts);
+    }
+
+    private static string FormatByteCount(long bytes)
+    {
+        if (bytes < 0)
+        {
+            bytes = 0;
+        }
+        const double unit = 1024.0;
+        if (bytes < 1024)
+        {
+            return bytes.ToString(CultureInfo.InvariantCulture) + " B";
+        }
+        if (bytes < 1024 * 1024)
+        {
+            return (bytes / unit).ToString("0.0", CultureInfo.InvariantCulture) + " KB";
+        }
+        return (bytes / (unit * unit)).ToString("0.0", CultureInfo.InvariantCulture) + " MB";
+    }
+
     // ---- Shutdown ----
 
     private void MainWindow_Closed(object sender, WindowEventArgs args)
@@ -3255,6 +3822,7 @@ public sealed partial class MainWindow : Window
         _memoryTimer?.Stop();
         _approvalPollTimer?.Stop();
         _countdownTimer?.Stop();
+        _updatePollTimer?.Stop();
         _leaseTokens.Clear();
         try
         {

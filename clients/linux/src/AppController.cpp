@@ -21,7 +21,111 @@ namespace {
 constexpr int kReconnectDelayMs = 3000;
 constexpr int kConnectTimeoutMs = 5000;
 constexpr int kMemorySampleIntervalMs = 10000;
+constexpr int kUpdatePollIntervalMs = 800;
 constexpr int kReplayLimit = 500;
+
+// The daemon omits empty optional fields (Go omitempty); normalize the status
+// contract into a deterministic map so QML never dereferences missing keys.
+QVariantMap normalizeUpdateCheck(const QJsonObject &check) {
+    QVariantMap out;
+    out.insert(QStringLiteral("update_available"),
+               check.value(QStringLiteral("update_available")).toBool());
+    out.insert(QStringLiteral("latest_version"),
+               check.value(QStringLiteral("latest_version")).toString());
+    out.insert(QStringLiteral("latest_tag"), check.value(QStringLiteral("latest_tag")).toString());
+    out.insert(QStringLiteral("title"), check.value(QStringLiteral("title")).toString());
+    out.insert(QStringLiteral("notes"), check.value(QStringLiteral("notes")).toString());
+    out.insert(QStringLiteral("publisher_verified"),
+               check.value(QStringLiteral("publisher_verified")).toBool());
+    out.insert(QStringLiteral("checksum_verified"),
+               check.value(QStringLiteral("checksum_verified")).toBool());
+    const QJsonObject asset = check.value(QStringLiteral("asset")).toObject();
+    QVariantMap assetMap;
+    if (!asset.isEmpty()) {
+        assetMap.insert(QStringLiteral("name"), asset.value(QStringLiteral("name")).toString());
+        assetMap.insert(QStringLiteral("kind"), asset.value(QStringLiteral("kind")).toString());
+        assetMap.insert(QStringLiteral("size"), asset.value(QStringLiteral("size")).toDouble(0));
+    }
+    out.insert(QStringLiteral("asset"), assetMap);
+    const QJsonObject assetError = check.value(QStringLiteral("asset_error")).toObject();
+    QVariantMap assetErrorMap;
+    if (!assetError.isEmpty()) {
+        assetErrorMap.insert(QStringLiteral("code"),
+                             assetError.value(QStringLiteral("code")).toString());
+        assetErrorMap.insert(QStringLiteral("message"),
+                             assetError.value(QStringLiteral("message")).toString());
+    }
+    out.insert(QStringLiteral("asset_error"), assetErrorMap);
+    return out;
+}
+
+QVariantMap normalizeUpdateDownload(const QJsonObject &download) {
+    QVariantMap out;
+    out.insert(QStringLiteral("percent"), download.value(QStringLiteral("percent")).toInt(0));
+    out.insert(QStringLiteral("state"), download.value(QStringLiteral("state")).toString());
+    out.insert(QStringLiteral("bytes_downloaded"),
+               download.value(QStringLiteral("bytes_downloaded")).toDouble(0));
+    out.insert(QStringLiteral("total_bytes"),
+               download.value(QStringLiteral("total_bytes")).toDouble(0));
+    return out;
+}
+
+QVariantMap normalizeUpdateStaged(const QJsonObject &staged) {
+    QVariantMap out;
+    out.insert(QStringLiteral("verified"), staged.value(QStringLiteral("verified")).toBool());
+    out.insert(QStringLiteral("version"), staged.value(QStringLiteral("version")).toString());
+    out.insert(QStringLiteral("name"), staged.value(QStringLiteral("name")).toString());
+    out.insert(QStringLiteral("kind"), staged.value(QStringLiteral("kind")).toString());
+    out.insert(QStringLiteral("size"), staged.value(QStringLiteral("size")).toDouble(0));
+    return out;
+}
+
+QVariantMap normalizeUpdateInstall(const QJsonObject &install) {
+    QVariantMap out;
+    out.insert(QStringLiteral("status"), install.value(QStringLiteral("status")).toString());
+    out.insert(QStringLiteral("manual_install_required"),
+               install.value(QStringLiteral("manual_install_required")).toBool());
+    out.insert(QStringLiteral("restart_required"),
+               install.value(QStringLiteral("restart_required")).toBool());
+    out.insert(QStringLiteral("version"), install.value(QStringLiteral("version")).toString());
+    out.insert(QStringLiteral("command_hint"),
+               install.value(QStringLiteral("command_hint")).toString());
+    out.insert(QStringLiteral("message"), install.value(QStringLiteral("message")).toString());
+    return out;
+}
+
+QVariantMap normalizeUpdateErrorInfo(const QJsonObject &error) {
+    QVariantMap out;
+    out.insert(QStringLiteral("code"), error.value(QStringLiteral("code")).toString());
+    out.insert(QStringLiteral("message"), error.value(QStringLiteral("message")).toString());
+    return out;
+}
+
+QVariantMap normalizeUpdateStatus(const QJsonObject &status) {
+    QVariantMap out;
+    out.insert(QStringLiteral("state"), status.value(QStringLiteral("state")).toString());
+    out.insert(QStringLiteral("current_version"),
+               status.value(QStringLiteral("current_version")).toString());
+    out.insert(QStringLiteral("platform"), status.value(QStringLiteral("platform")).toString());
+    out.insert(QStringLiteral("arch"), status.value(QStringLiteral("arch")).toString());
+    out.insert(QStringLiteral("repository"), status.value(QStringLiteral("repository")).toString());
+    const QJsonObject check = status.value(QStringLiteral("check")).toObject();
+    out.insert(QStringLiteral("check"),
+               check.isEmpty() ? QVariantMap() : normalizeUpdateCheck(check));
+    const QJsonObject download = status.value(QStringLiteral("download")).toObject();
+    out.insert(QStringLiteral("download"),
+               download.isEmpty() ? QVariantMap() : normalizeUpdateDownload(download));
+    const QJsonObject staged = status.value(QStringLiteral("staged")).toObject();
+    out.insert(QStringLiteral("staged"),
+               staged.isEmpty() ? QVariantMap() : normalizeUpdateStaged(staged));
+    const QJsonObject lastInstall = status.value(QStringLiteral("last_install")).toObject();
+    out.insert(QStringLiteral("last_install"),
+               lastInstall.isEmpty() ? QVariantMap() : normalizeUpdateInstall(lastInstall));
+    const QJsonObject error = status.value(QStringLiteral("error")).toObject();
+    out.insert(QStringLiteral("error"),
+               error.isEmpty() ? QVariantMap() : normalizeUpdateErrorInfo(error));
+    return out;
+}
 } // namespace
 
 AppController::AppController(QObject *parent) : QObject(parent) {
@@ -33,6 +137,9 @@ AppController::AppController(QObject *parent) : QObject(parent) {
     m_memoryTimer->setInterval(kMemorySampleIntervalMs);
     m_connectTimeout = new QTimer(this);
     m_connectTimeout->setSingleShot(true);
+    m_updatePollTimer = new QTimer(this);
+    m_updatePollTimer->setInterval(kUpdatePollIntervalMs);
+    m_updateStatus = normalizeUpdateStatus(QJsonObject());
 
     QSettings settings(QStringLiteral("OneAgent"), QStringLiteral("OneAgentLinux"));
     m_themeMode = settings.value(QStringLiteral("ui/theme"), QStringLiteral("dark")).toString();
@@ -64,6 +171,7 @@ AppController::AppController(QObject *parent) : QObject(parent) {
             Diagnostics::instance()->recordMemorySample(m_launcher ? m_launcher->pid() : 0);
         }
     });
+    connect(m_updatePollTimer, &QTimer::timeout, this, &AppController::refreshUpdateStatus);
 }
 
 AppController::~AppController() {
@@ -73,6 +181,9 @@ AppController::~AppController() {
     }
     if (m_memoryTimer) {
         m_memoryTimer->stop();
+    }
+    if (m_updatePollTimer) {
+        m_updatePollTimer->stop();
     }
     if (m_client) {
         m_client->disconnectFromDaemon();
@@ -330,6 +441,13 @@ void AppController::onConnectedChanged(bool connectedNow) {
         m_leases.clear();
         m_leaseTokens.clear();
         Q_EMIT leasesChanged();
+        m_updateRpcPending = false;
+        m_updateStatusInFlight = false;
+        clearUpdateActionError();
+        if (m_updatePollTimer) {
+            m_updatePollTimer->stop();
+        }
+        Q_EMIT updateStatusChanged();
         scheduleReconnect(kReconnectDelayMs);
     }
 }
@@ -371,6 +489,7 @@ void AppController::refreshAll() {
     refreshApprovals();
     refreshWorktrees();
     refreshSubscription();
+    refreshUpdateStatus();
 }
 
 void AppController::refreshDaemonStatus() {
@@ -1101,6 +1220,276 @@ void AppController::verifySkills() {
         });
 }
 
+bool AppController::updateStateIsBusy() const {
+    const QString state = m_updateStatus.value(QStringLiteral("state")).toString();
+    return state == QLatin1String("checking") || state == QLatin1String("downloading")
+           || state == QLatin1String("installing");
+}
+
+bool AppController::updateBusy() const {
+    return m_updateRpcPending || updateStateIsBusy();
+}
+
+QString AppController::localizeUpdateError(const QString &code, const QString &fallback) const {
+    if (code == QLatin1String("ERR_UPDATE_CHECK_FAILED")) {
+        return tr("Failed to check for updates.");
+    }
+    if (code == QLatin1String("ERR_UPDATE_NO_ASSET")) {
+        return tr("No installer package matches this system.");
+    }
+    if (code == QLatin1String("ERR_UPDATE_NO_CHECKSUM")) {
+        return tr("The release checksum file is missing or invalid.");
+    }
+    if (code == QLatin1String("ERR_UPDATE_NOT_CHECKED")) {
+        return tr("Check for updates before downloading.");
+    }
+    if (code == QLatin1String("ERR_UPDATE_NOT_AVAILABLE")) {
+        return tr("No update is available.");
+    }
+    if (code == QLatin1String("ERR_UPDATE_DOWNLOAD_FAILED")) {
+        return tr("Failed to download the update.");
+    }
+    if (code == QLatin1String("ERR_UPDATE_CHECKSUM_MISMATCH")) {
+        return tr("The downloaded file failed checksum verification.");
+    }
+    if (code == QLatin1String("ERR_UPDATE_BUSY")) {
+        return tr("Another update operation is already in progress.");
+    }
+    if (code == QLatin1String("ERR_UPDATE_NOT_STAGED")) {
+        return tr("No verified update package is staged.");
+    }
+    if (code == QLatin1String("ERR_UPDATE_UNSUPPORTED")) {
+        return tr("Updates are not supported on this system.");
+    }
+    if (code == QLatin1String("ERR_UPDATE_INSTALL_FAILED")) {
+        return tr("Failed to open the installer.");
+    }
+    if (code == QLatin1String("ERR_CANCELLED")) {
+        return tr("The request was cancelled.");
+    }
+    if (!fallback.isEmpty()) {
+        return fallback;
+    }
+    return code;
+}
+
+QString AppController::updateErrorText() const {
+    // Local action errors take priority over the daemon's last status error,
+    // matching the Windows client so a fresh RPC failure is never hidden.
+    if (!m_updateActionErrorCode.isEmpty()) {
+        return localizeUpdateError(m_updateActionErrorCode, m_updateActionErrorMessage);
+    }
+    if (!m_updateActionErrorMessage.isEmpty()) {
+        return localizeUpdateError(QString(), m_updateActionErrorMessage);
+    }
+    const QVariantMap statusError =
+        m_updateStatus.value(QStringLiteral("error")).toMap();
+    const QString statusCode = statusError.value(QStringLiteral("code")).toString();
+    if (!statusCode.isEmpty()) {
+        return localizeUpdateError(statusCode, statusError.value(QStringLiteral("message")).toString());
+    }
+    return QString();
+}
+
+QString AppController::updateAssetErrorText() const {
+    const QVariantMap check = m_updateStatus.value(QStringLiteral("check")).toMap();
+    const QVariantMap assetError = check.value(QStringLiteral("asset_error")).toMap();
+    const QString code = assetError.value(QStringLiteral("code")).toString();
+    const QString message = assetError.value(QStringLiteral("message")).toString();
+    if (code.isEmpty() && message.isEmpty()) {
+        return QString();
+    }
+    return localizeUpdateError(code, message);
+}
+
+void AppController::applyUpdateStatus(const QJsonObject &status, bool clearActionError) {
+    m_updateStatus = normalizeUpdateStatus(status);
+    if (clearActionError) {
+        clearUpdateActionError();
+    }
+    updateUpdatePollTimer();
+    Q_EMIT updateStatusChanged();
+}
+
+void AppController::updateUpdatePollTimer() {
+    if (!m_updatePollTimer) {
+        return;
+    }
+    const bool downloading =
+        m_updateStatus.value(QStringLiteral("state")).toString() == QLatin1String("downloading");
+    if (m_connected && downloading && !m_shuttingDown) {
+        if (!m_updatePollTimer->isActive()) {
+            m_updatePollTimer->start();
+        }
+    } else if (m_updatePollTimer->isActive()) {
+        m_updatePollTimer->stop();
+    }
+}
+
+void AppController::handleUpdateRpcError(const IpcError &error) {
+    if (!m_connected || m_shuttingDown) {
+        return;
+    }
+    m_updateActionErrorCode = error.errorCode.isEmpty()
+                                  ? QStringLiteral("ERR_RPC_%1").arg(error.code)
+                                  : error.errorCode;
+    m_updateActionErrorMessage = error.message;
+    ++m_updateActionErrorGeneration;
+}
+
+void AppController::clearUpdateActionError() {
+    m_updateActionErrorCode.clear();
+    m_updateActionErrorMessage.clear();
+}
+
+void AppController::refreshUpdateStatus() {
+    fetchUpdateStatus(true);
+}
+
+void AppController::fetchUpdateStatus(bool clearActionError) {
+    if (!m_connected || m_updateStatusInFlight) {
+        return;
+    }
+    m_updateStatusInFlight = true;
+    const int errorGeneration = m_updateActionErrorGeneration;
+    m_client->call(
+        QStringLiteral("update.status"), QJsonObject(),
+        [this, clearActionError, errorGeneration](const QJsonValue &result, const IpcError &error) {
+            m_updateStatusInFlight = false;
+            if (!error.ok()) {
+                // Status-refresh failures are separate from explicit action
+                // errors; a later clean status or action will refresh the UI.
+                Q_EMIT updateStatusChanged();
+                return;
+            }
+            // Do not let a status response that was in flight before a fresh
+            // action error clear that error.
+            const bool canClear = clearActionError
+                                  && errorGeneration == m_updateActionErrorGeneration;
+            applyUpdateStatus(result.toObject(), canClear);
+        });
+}
+
+void AppController::checkForUpdate() {
+    if (!m_connected || m_updateRpcPending || updateStateIsBusy()) {
+        return;
+    }
+    clearUpdateActionError();
+    m_updateRpcPending = true;
+    Q_EMIT updateStatusChanged();
+    m_client->call(
+        QStringLiteral("update.check"), QJsonObject(),
+        [this](const QJsonValue &, const IpcError &error) {
+            m_updateRpcPending = false;
+            if (!error.ok()) {
+                if (m_connected && !m_shuttingDown) {
+                    handleUpdateRpcError(error);
+                    Q_EMIT updateStatusChanged();
+                    fetchUpdateStatus(false);
+                } else {
+                    Q_EMIT updateStatusChanged();
+                }
+                return;
+            }
+            clearUpdateActionError();
+            Q_EMIT updateStatusChanged();
+            refreshUpdateStatus();
+        });
+}
+
+void AppController::downloadUpdate() {
+    if (!m_connected || m_updateRpcPending || updateStateIsBusy()) {
+        return;
+    }
+    const QVariantMap check = m_updateStatus.value(QStringLiteral("check")).toMap();
+    if (!check.value(QStringLiteral("update_available")).toBool()) {
+        return;
+    }
+    if (check.value(QStringLiteral("asset")).toMap().value(QStringLiteral("name")).toString().isEmpty()) {
+        return;
+    }
+    clearUpdateActionError();
+    m_updateRpcPending = true;
+    Q_EMIT updateStatusChanged();
+    m_client->call(
+        QStringLiteral("update.download"), QJsonObject(),
+        [this](const QJsonValue &result, const IpcError &error) {
+            m_updateRpcPending = false;
+            if (!error.ok()) {
+                if (m_connected && !m_shuttingDown) {
+                    handleUpdateRpcError(error);
+                    Q_EMIT updateStatusChanged();
+                    fetchUpdateStatus(false);
+                } else {
+                    Q_EMIT updateStatusChanged();
+                }
+                return;
+            }
+            clearUpdateActionError();
+            applyUpdateStatus(result.toObject());
+        });
+}
+
+void AppController::cancelUpdate() {
+    if (!m_connected || m_updateRpcPending) {
+        return;
+    }
+    if (m_updateStatus.value(QStringLiteral("state")).toString() != QLatin1String("downloading")) {
+        return;
+    }
+    clearUpdateActionError();
+    m_updateRpcPending = true;
+    Q_EMIT updateStatusChanged();
+    m_client->call(
+        QStringLiteral("update.cancel"), QJsonObject(),
+        [this](const QJsonValue &result, const IpcError &error) {
+            m_updateRpcPending = false;
+            if (!error.ok()) {
+                if (m_connected && !m_shuttingDown) {
+                    handleUpdateRpcError(error);
+                    Q_EMIT updateStatusChanged();
+                    fetchUpdateStatus(false);
+                } else {
+                    Q_EMIT updateStatusChanged();
+                }
+                return;
+            }
+            clearUpdateActionError();
+            applyUpdateStatus(result.toObject());
+        });
+}
+
+void AppController::installUpdate() {
+    if (!m_connected || m_updateRpcPending || updateStateIsBusy()) {
+        return;
+    }
+    const QVariantMap staged = m_updateStatus.value(QStringLiteral("staged")).toMap();
+    if (!staged.value(QStringLiteral("verified")).toBool()) {
+        return;
+    }
+    clearUpdateActionError();
+    m_updateRpcPending = true;
+    Q_EMIT updateStatusChanged();
+    m_client->call(
+        QStringLiteral("update.install"), QJsonObject(),
+        [this](const QJsonValue &, const IpcError &error) {
+            m_updateRpcPending = false;
+            if (!error.ok()) {
+                if (m_connected && !m_shuttingDown) {
+                    handleUpdateRpcError(error);
+                    Q_EMIT updateStatusChanged();
+                    fetchUpdateStatus(false);
+                } else {
+                    Q_EMIT updateStatusChanged();
+                }
+                return;
+            }
+            clearUpdateActionError();
+            Q_EMIT updateStatusChanged();
+            refreshUpdateStatus();
+        });
+}
+
 void AppController::setThemeMode(const QString &mode) {
     if (mode != QLatin1String("light") && mode != QLatin1String("dark")) {
         return;
@@ -1148,6 +1537,7 @@ void AppController::setLanguage(const QString &languageCode) {
         Q_EMIT worktreesChanged();
     }
     Q_EMIT languageChanged();
+    Q_EMIT updateStatusChanged();
     Q_EMIT statusMessageChanged();
     Q_EMIT activeThreadIdChanged();
 }
@@ -1422,5 +1812,7 @@ void AppController::onEventReceived(const QJsonObject &event) {
         }
     } else if (eventName == QLatin1String("thread.updated")) {
         refreshThreads();
+    } else if (eventName == QLatin1String("update.state")) {
+        applyUpdateStatus(data);
     }
 }

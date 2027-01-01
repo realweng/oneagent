@@ -2049,6 +2049,7 @@ struct SettingsSheet: View {
                 sshRemoteSection
                 driverSecretsSection
                 skillLockSection
+                updateSection
             }
             .formStyle(.grouped)
 
@@ -2083,6 +2084,9 @@ struct SettingsSheet: View {
         .frame(width: 640, height: 720)
         .task {
             await store.reloadSettingsState()
+        }
+        .onDisappear {
+            store.handleSettingsSheetClosed()
         }
     }
 
@@ -2311,6 +2315,252 @@ struct SettingsSheet: View {
             Text(store.L("settings.skills.hint"))
                 .font(.caption)
                 .foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder
+    private var updateSection: some View {
+        Section(store.L("settings.update.section")) {
+            updateHeaderRows
+            updateCheckDetails
+            updateDownloadDetails
+            updateErrorDetails
+            updateActionButtons
+            updateLastInstallDetails
+        }
+    }
+
+    @ViewBuilder
+    private var updateHeaderRows: some View {
+        if let status = store.updateStatus {
+            HStack(alignment: .firstTextBaseline) {
+                Text(store.L("settings.update.current_version"))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Text(status.currentVersion)
+                    .font(.caption.monospaced())
+                    .textSelection(.enabled)
+            }
+            HStack(alignment: .firstTextBaseline) {
+                Text(store.L("settings.update.state"))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Text(store.localizedUpdateState(status.state))
+                    .foregroundStyle(updateStateColor(status.state))
+            }
+        } else if store.connectionState != .connected {
+            Text(store.L("settings.update.daemon_offline"))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        } else {
+            Text(store.L("settings.update.no_status"))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder
+    private var updateCheckDetails: some View {
+        if let check = store.effectiveUpdateCheck {
+            if check.updateAvailable {
+                Text(store.Lf("settings.update.latest_version_fmt", check.latestVersion))
+            } else {
+                Text(store.L("settings.update.up_to_date"))
+                    .foregroundStyle(.secondary)
+            }
+            if let title = check.title, !title.isEmpty {
+                Text(title)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+            if let notes = check.notes, !notes.isEmpty {
+                // Release notes are rendered as plain truncated text only, never HTML.
+                Text(notes)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(4)
+                    .truncationMode(.tail)
+                    .textSelection(.enabled)
+            }
+            if !check.publisherVerified {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                    Text(store.L(check.checksumVerified
+                                 ? "settings.update.publisher_not_verified"
+                                 : "settings.update.publisher_not_configured"))
+                    Spacer(minLength: 0)
+                }
+                .font(.caption)
+                .foregroundStyle(.orange)
+            }
+            if let assetError = check.assetError {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Image(systemName: "xmark.octagon.fill")
+                    Text(store.localizedUpdateErrorInfo(assetError))
+                        .lineLimit(3)
+                    Spacer(minLength: 0)
+                }
+                .font(.caption)
+                .foregroundStyle(.red)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var updateDownloadDetails: some View {
+        if let download = store.updateStatus?.download {
+            VStack(alignment: .leading, spacing: 4) {
+                ProgressView(value: Double(max(0, min(100, download.percent))), total: 100)
+                HStack {
+                    Text(store.Lf("settings.update.progress_fmt", download.percent))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    if let downloadState = download.state, !downloadState.isEmpty {
+                        Text(store.localizedUpdateDownloadState(downloadState))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var updateErrorDetails: some View {
+        // Local action errors take priority over the daemon's last status error,
+        // matching the Windows client so a fresh RPC failure is never hidden.
+        if let rpcError = store.localizedUpdateError, !rpcError.isEmpty {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Image(systemName: "xmark.octagon.fill")
+                Text(rpcError)
+                    .lineLimit(3)
+                Spacer(minLength: 0)
+            }
+            .font(.caption)
+            .foregroundStyle(.red)
+        } else if let statusError = store.updateStatus?.error {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Image(systemName: "xmark.octagon.fill")
+                Text(store.localizedUpdateErrorInfo(statusError))
+                    .lineLimit(3)
+                Spacer(minLength: 0)
+            }
+            .font(.caption)
+            .foregroundStyle(.red)
+        }
+    }
+
+    @ViewBuilder
+    private var updateActionButtons: some View {
+        HStack(spacing: 8) {
+            Button(store.L("settings.update.check")) {
+                Task { await store.checkForUpdates() }
+            }
+            .disabled(!canCheckForUpdates)
+
+            Button(store.L("settings.update.download")) {
+                Task { await store.downloadUpdate() }
+            }
+            .disabled(!canDownloadUpdate)
+
+            if store.isUpdateDownloading {
+                Button(store.L("settings.update.cancel")) {
+                    Task { await store.cancelUpdate() }
+                }
+                .disabled(store.updateBusy)
+            }
+
+            Button(updateInstallButtonTitle) {
+                Task { await store.installUpdate() }
+            }
+            .disabled(!canInstallUpdate)
+
+            if store.isUpdateBusy {
+                ProgressView()
+                    .controlSize(.small)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var updateLastInstallDetails: some View {
+        if let install = store.effectiveUpdateInstall {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack {
+                    Text(store.L("settings.update.last_install"))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Text(store.localizedUpdateInstallStatus(install.status))
+                }
+                .font(.caption)
+                if let message = install.message, !message.isEmpty {
+                    Text(message)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(3)
+                        .truncationMode(.tail)
+                }
+                if install.manualInstallRequired {
+                    Text(store.L("settings.update.manual_install_required"))
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                }
+                if install.restartRequired {
+                    Text(store.L("settings.update.restart_required"))
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                }
+                if let hint = install.commandHint, !hint.isEmpty {
+                    Text(store.Lf("settings.update.command_hint_fmt", hint))
+                        .font(.caption.monospaced())
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                        .truncationMode(.middle)
+                        .textSelection(.enabled)
+                }
+            }
+        }
+    }
+
+    private var canCheckForUpdates: Bool {
+        guard store.connectionState == .connected, !store.isUpdateBusy else { return false }
+        guard let state = store.updateStatus?.state else { return true }
+        return state == "idle" || state == "ready" || state == "error"
+    }
+
+    private var canDownloadUpdate: Bool {
+        guard store.connectionState == .connected, !store.isUpdateBusy else { return false }
+        guard let check = store.effectiveUpdateCheck else { return false }
+        return check.updateAvailable && check.asset != nil
+    }
+
+    private var canInstallUpdate: Bool {
+        guard store.connectionState == .connected, !store.isUpdateBusy else { return false }
+        return store.updateStatus?.staged?.verified == true
+    }
+
+    private var updateInstallButtonTitle: String {
+        if canInstallUpdate,
+           let status = store.effectiveUpdateInstall?.status,
+           status == "installer_launched" {
+            return store.L("settings.update.open_installer")
+        }
+        return store.L("settings.update.install")
+    }
+
+    private func updateStateColor(_ state: String) -> Color {
+        switch state {
+        case "ready":
+            return .green
+        case "error":
+            return .red
+        case "downloading", "checking", "installing":
+            return .orange
+        default:
+            return .secondary
         }
     }
 }
