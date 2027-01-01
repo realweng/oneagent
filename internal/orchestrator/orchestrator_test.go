@@ -20,6 +20,7 @@ func initTestRepo(t *testing.T) string {
 		{"init", "-b", "main"},
 		{"config", "user.email", "test@oneagent.local"},
 		{"config", "user.name", "OneAgent Test"},
+		{"config", "core.autocrlf", "false"},
 	}
 	for _, args := range cmds {
 		cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
