@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 
@@ -274,7 +275,9 @@ func resolveLockPathWithinWorkspace(canonRoot, lockPath string) (string, error) 
 	if strings.TrimSpace(lockPath) == "" {
 		lockPath = SkillLockFilename
 	}
-	if strings.ContainsRune(lockPath, '\x00') || strings.ContainsRune(lockPath, '\\') {
+	// Backslash is the native path separator on Windows (callers pass filepath.Join
+	// results); on Unix it is rejected to avoid cross-platform path confusion.
+	if strings.ContainsRune(lockPath, '\x00') || (runtime.GOOS != "windows" && strings.ContainsRune(lockPath, '\\')) {
 		return "", fmt.Errorf("%w: unsupported lock path", ErrInvalidParams)
 	}
 	var target string

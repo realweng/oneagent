@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 
 	"oneagent/internal/diag"
@@ -91,7 +92,9 @@ func (l *AdapterLoader) Resolve(ctx context.Context, driverID, workspacePath str
 		end(slog.String("err_code", "ERR_ADAPTER_CHECKSUM_MISMATCH"))
 		return nil, fmt.Errorf("%w: adapter root %s is not a directory", ErrAdapterChecksumMismatch, root)
 	}
-	if rootInfo.Mode().Perm()&0o077 != 0 {
+	// Unix mode bits are not enforced on Windows (chmod is a no-op there; privacy comes
+	// from the user-profile NTFS ACL), so the 0700/0600 bit checks apply on Unix only.
+	if runtime.GOOS != "windows" && rootInfo.Mode().Perm()&0o077 != 0 {
 		end(slog.String("err_code", "ERR_ADAPTER_CHECKSUM_MISMATCH"))
 		return nil, fmt.Errorf("%w: adapter root %s permissions %o must be 0700", ErrAdapterChecksumMismatch, root, rootInfo.Mode().Perm())
 	}
@@ -110,7 +113,7 @@ func (l *AdapterLoader) Resolve(ctx context.Context, driverID, workspacePath str
 		end(slog.String("err_code", "ERR_ADAPTER_CHECKSUM_MISMATCH"))
 		return nil, fmt.Errorf("%w: manifest must be a regular file", ErrAdapterChecksumMismatch)
 	}
-	if mInfo.Mode().Perm()&0o077 != 0 {
+	if runtime.GOOS != "windows" && mInfo.Mode().Perm()&0o077 != 0 {
 		end(slog.String("err_code", "ERR_ADAPTER_CHECKSUM_MISMATCH"))
 		return nil, fmt.Errorf("%w: manifest permissions %o must be 0600", ErrAdapterChecksumMismatch, mInfo.Mode().Perm())
 	}
@@ -164,13 +167,23 @@ func (l *AdapterLoader) Resolve(ctx context.Context, driverID, workspacePath str
 		end(slog.String("err_code", "ERR_ADAPTER_CHECKSUM_MISMATCH"))
 		return nil, fmt.Errorf("%w: adapter %s must be a regular file", ErrAdapterChecksumMismatch, driverID)
 	}
-	if aInfo.Mode().Perm()&0o077 != 0 {
-		end(slog.String("err_code", "ERR_ADAPTER_CHECKSUM_MISMATCH"))
-		return nil, fmt.Errorf("%w: adapter %s permissions %o must be 0700", ErrAdapterChecksumMismatch, driverID, aInfo.Mode().Perm())
-	}
-	if aInfo.Mode().Perm()&0o111 == 0 {
-		end(slog.String("err_code", "ERR_ADAPTER_CHECKSUM_MISMATCH"))
-		return nil, fmt.Errorf("%w: adapter %s is not executable", ErrAdapterChecksumMismatch, driverID)
+	if runtime.GOOS == "windows" {
+		switch strings.ToLower(filepath.Ext(file)) {
+		case ".exe", ".com", ".bat", ".cmd":
+			// Windows executables are validated by extension; mode bits carry no ACL meaning.
+		default:
+			end(slog.String("err_code", "ERR_ADAPTER_CHECKSUM_MISMATCH"))
+			return nil, fmt.Errorf("%w: adapter %s is not executable", ErrAdapterChecksumMismatch, driverID)
+		}
+	} else {
+		if aInfo.Mode().Perm()&0o077 != 0 {
+			end(slog.String("err_code", "ERR_ADAPTER_CHECKSUM_MISMATCH"))
+			return nil, fmt.Errorf("%w: adapter %s permissions %o must be 0700", ErrAdapterChecksumMismatch, driverID, aInfo.Mode().Perm())
+		}
+		if aInfo.Mode().Perm()&0o111 == 0 {
+			end(slog.String("err_code", "ERR_ADAPTER_CHECKSUM_MISMATCH"))
+			return nil, fmt.Errorf("%w: adapter %s is not executable", ErrAdapterChecksumMismatch, driverID)
+		}
 	}
 	got, err := fileSHA256(adapterPath)
 	if err != nil {
