@@ -1,6 +1,6 @@
 # OneAgent for Windows (WinUI 3)
 
-Native Windows desktop workbench for the OneAgent orchestration daemon. It uses a .NET 8 / WinUI 3 client that connects **directly** to the pure-Go daemon over a local Windows Named Pipe — there is no WebView, no WebView2, no local TCP listener, and no Rust component.
+Native Windows desktop workbench for the OneAgent orchestration daemon. It uses a .NET 8 / WinUI 3 client that connects **directly** to the pure-Go daemon over a local Windows Named Pipe — there is no WebView/WebView2 control or API in application code, no local TCP listener, and no Rust component. `Microsoft.WindowsAppSDK` transitively carries unused WebView2 loader/Core projection DLLs in publish output (see `NOTICE.md`).
 
 ## Architecture
 

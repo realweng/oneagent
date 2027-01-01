@@ -17,18 +17,21 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                    <Border Width="24" Height="24" CornerRadius="6" Background="{ThemeResource AccentBrush}">
+                <Grid Grid.Column="0" VerticalAlignment="Center" ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Border Grid.Column="0" Width="24" Height="24" CornerRadius="6" Background="{ThemeResource AccentBrush}">
                         <TextBlock x:Uid="BrandMarkText" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{ThemeResource OnAccentBrush}" FontSize="10" FontWeight="Bold" />
                     </Border>
-                    <TextBlock x:Uid="BrandName" VerticalAlignment="Center" Foreground="{ThemeResource TextPrimaryBrush}" FontSize="14" FontWeight="SemiBold" />
-                    <Border Width="1" Height="16" Background="{ThemeResource HairlineStrongBrush}" VerticalAlignment="Center" Margin="4,0" />
-                    <TextBlock x:Name="WorkspaceHeaderText" VerticalAlignment="Center" Foreground="{ThemeResource TextSecondaryBrush}" FontSize="12" />
-                </StackPanel>
+                    <TextBlock x:Uid="BrandName" Grid.Column="1" VerticalAlignment="Center" Foreground="{ThemeResource TextPrimaryBrush}" FontSize="14" FontWeight="SemiBold" />
+                    <Border Grid.Column="2" Width="1" Height="16" Background="{ThemeResource HairlineStrongBrush}" VerticalAlignment="Center" Margin="4,0" />
+                    <TextBlock x:Name="WorkspaceHeaderText" Grid.Column="3" VerticalAlignment="Center" Foreground="{ThemeResource TextSecondaryBrush}" FontSize="12" TextTrimming="CharacterEllipsis" />
+                </Grid>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                    <Ellipse x:Name="ConnectionDot" Width="8" Height="8" Fill="{ThemeResource SuccessBrush}" Visibility="Collapsed" VerticalAlignment="Center" Margin="0,0,4,0" />
-                    <Ellipse x:Name="DisconnectedDot" Width="8" Height="8" Fill="{ThemeResource DangerBrush}" VerticalAlignment="Center" Margin="0,0,4,0" />
-                    <TextBlock x:Name="ConnectionStatusText" VerticalAlignment="Center" Foreground="{ThemeResource TextSecondaryBrush}" FontSize="12" Margin="0,0,8,0" />
                     <Button x:Name="TerminalButton" x:Uid="TopTerminalButton" Click="TerminalButton_Click" Background="Transparent" BorderThickness="0" Padding="10,4" />
                     <Button x:Name="RefreshButton" x:Uid="TopRefreshButton" Click="RefreshButton_Click" Background="Transparent" BorderThickness="0" Padding="10,4" />
                     <Button x:Name="SettingsButton" x:Uid="TopSettingsButton" Click="SettingsButton_Click" Background="Transparent" BorderThickness="0" Padding="10,4" />
@@ -121,7 +124,7 @@
             <Border Grid.Column="1" Background="{ThemeResource HairlineBrush}" />
 
             <!-- Conversation -->
-            <Grid Grid.Column="2">
+            <Grid Grid.Column="2" Background="{ThemeResource WindowBgBrush}">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="40" />
                     <RowDefinition Height="Auto" />

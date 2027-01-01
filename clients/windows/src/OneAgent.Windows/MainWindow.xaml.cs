@@ -30,6 +30,7 @@ public sealed partial class MainWindow : Window
     private DispatcherTimer? _reconnectTimer;
     private DispatcherTimer? _memoryTimer;
     private bool _shuttingDown;
+    private bool _enforcingMinSize;
     private bool _connected;
     private bool _suppressSelectionEvents;
     private string _activeThreadId = "";
@@ -72,13 +73,14 @@ public sealed partial class MainWindow : Window
             }
         };
         Closed += MainWindow_Closed;
-        Title = "OneAgent — Workbench";
+        Title = Localization.Get("WindowTitle");
         try
         {
             ExtendsContentIntoTitleBar = true;
             SetTitleBar(AppTitleBar);
             var windowSize = new global::Windows.Graphics.SizeInt32 { Width = 1360, Height = 860 };
             AppWindow.Resize(windowSize);
+            AppWindow.Changed += AppWindow_Changed;
         }
         catch
         {
@@ -148,8 +150,8 @@ public sealed partial class MainWindow : Window
         {
             ConversationHeaderText.Text = Localization.Get("ConversationHeaderDefault");
         }
+        Title = Localization.Get("WindowTitle");
         var statusText = Localization.Get(_statusKey);
-        ConnectionStatusText.Text = statusText;
         SidebarStatusText.Text = statusText;
         NoWorkspacesText.Visibility = _workspaces.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         NoThreadsText.Visibility = _threads.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -172,9 +174,7 @@ public sealed partial class MainWindow : Window
     private void SetStatusKey(string key)
     {
         _statusKey = key;
-        var text = Localization.Get(key);
-        ConnectionStatusText.Text = text;
-        SidebarStatusText.Text = text;
+        SidebarStatusText.Text = Localization.Get(key);
     }
 
     private void SetError(string message)
@@ -212,6 +212,34 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    private void AppWindow_Changed(Microsoft.UI.Windowing.AppWindow sender, Microsoft.UI.Windowing.AppWindowChangedEventArgs args)
+    {
+        if (_enforcingMinSize || !args.DidSizeChange)
+        {
+            return;
+        }
+        var size = sender.Size;
+        var width = Math.Max(size.Width, 960);
+        var height = Math.Max(size.Height, 600);
+        if (width == size.Width && height == size.Height)
+        {
+            return;
+        }
+        _enforcingMinSize = true;
+        try
+        {
+            sender.Resize(new global::Windows.Graphics.SizeInt32 { Width = width, Height = height });
+        }
+        catch
+        {
+            // Minimum-size enforcement is best effort.
+        }
+        finally
+        {
+            _enforcingMinSize = false;
+        }
+    }
+
     private void OnConnectionChanged(bool connected)
     {
         DispatcherQueue.TryEnqueue(() =>
@@ -221,8 +249,6 @@ public sealed partial class MainWindow : Window
                 return;
             }
             _connected = connected;
-            ConnectionDot.Visibility = connected ? Visibility.Visible : Visibility.Collapsed;
-            DisconnectedDot.Visibility = connected ? Visibility.Collapsed : Visibility.Visible;
             if (connected)
             {
                 _reconnectTimer?.Stop();

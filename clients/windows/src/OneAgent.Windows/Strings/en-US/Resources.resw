@@ -57,6 +57,9 @@
   <data name="SettingsChineseButton.Content" xml:space="preserve"><value>简体中文</value></data>
   <data name="SettingsDarkButton.Content" xml:space="preserve"><value>Obsidian Navy (Dark)</value></data>
   <data name="SettingsDebugHint.Text" xml:space="preserve"><value>Writes windows-debug.jsonl and emits ETW events (provider OneAgent-Windows). Disabled by default for zero hot-path overhead.</value></data>
+  <data name="SettingsDebugToggle.OnContent" xml:space="preserve"><value>On</value></data>
+  <data name="SettingsDebugToggle.OffContent" xml:space="preserve"><value>Off</value></data>
+  <data name="SettingsDebugEnvHint.Text" xml:space="preserve"><value>ONEAGENT_DEBUG=1 is set; diagnostics stay enabled for this session.</value></data>
   <data name="SettingsDebugToggle.Header" xml:space="preserve"><value>Enable diagnostics</value></data>
   <data name="SettingsDialog.CloseButtonText" xml:space="preserve"><value>Close</value></data>
   <data name="SettingsDialog.Title" xml:space="preserve"><value>Settings</value></data>
@@ -105,4 +108,5 @@
   <data name="WorkspaceHeaderDefault" xml:space="preserve"><value>No workspace selected</value></data>
   <data name="WorkspacePathBox.PlaceholderText" xml:space="preserve"><value>Workspace path (e.g. C:\repo)</value></data>
   <data name="WorkspacesHeader.Text" xml:space="preserve"><value>WORKSPACES</value></data>
+  <data name="WindowTitle" xml:space="preserve"><value>OneAgent — Workbench</value></data>
 </root>

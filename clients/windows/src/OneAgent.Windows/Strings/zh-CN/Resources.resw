@@ -57,6 +57,9 @@
   <data name="SettingsChineseButton.Content" xml:space="preserve"><value>简体中文</value></data>
   <data name="SettingsDarkButton.Content" xml:space="preserve"><value>黑曜海军蓝（深色）</value></data>
   <data name="SettingsDebugHint.Text" xml:space="preserve"><value>写入 windows-debug.jsonl 并发送 ETW 事件（提供程序 OneAgent-Windows）。默认关闭以保证热路径零开销。</value></data>
+  <data name="SettingsDebugToggle.OnContent" xml:space="preserve"><value>开</value></data>
+  <data name="SettingsDebugToggle.OffContent" xml:space="preserve"><value>关</value></data>
+  <data name="SettingsDebugEnvHint.Text" xml:space="preserve"><value>已设置 ONEAGENT_DEBUG=1；本次会话将持续启用诊断。</value></data>
   <data name="SettingsDebugToggle.Header" xml:space="preserve"><value>启用诊断</value></data>
   <data name="SettingsDialog.CloseButtonText" xml:space="preserve"><value>关闭</value></data>
   <data name="SettingsDialog.Title" xml:space="preserve"><value>设置</value></data>
@@ -105,4 +108,5 @@
   <data name="WorkspaceHeaderDefault" xml:space="preserve"><value>未选择工作区</value></data>
   <data name="WorkspacePathBox.PlaceholderText" xml:space="preserve"><value>工作区路径（例如 C:\repo）</value></data>
   <data name="WorkspacesHeader.Text" xml:space="preserve"><value>工作区</value></data>
+  <data name="WindowTitle" xml:space="preserve"><value>OneAgent — 工作台</value></data>
 </root>

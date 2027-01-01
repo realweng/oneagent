@@ -17,6 +17,7 @@
         </StackPanel>
         <ToggleSwitch x:Name="DebugToggle" x:Uid="SettingsDebugToggle" Toggled="DebugToggle_Toggled" />
         <TextBlock x:Uid="SettingsDebugHint" Style="{ThemeResource CaptionTextBlockStyle}" TextWrapping="Wrap" />
+        <TextBlock x:Name="DebugEnvHint" x:Uid="SettingsDebugEnvHint" Style="{ThemeResource CaptionTextBlockStyle}" TextWrapping="Wrap" Visibility="Collapsed" />
         <TextBlock x:Uid="SettingsLanguageHint" Style="{ThemeResource CaptionTextBlockStyle}" TextWrapping="Wrap" />
     </StackPanel>
 </ContentDialog>

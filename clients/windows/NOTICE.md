@@ -1,6 +1,6 @@
 # OneAgent for Windows — Third-Party Notices
 
-This client is a native .NET 8 / WinUI 3 application. It contains **no WebView / WebView2** host and opens **no TCP ports**.
+This client is a native .NET 8 / WinUI 3 application. Application code contains no WebView / WebView2 control or API usage and opens **no TCP ports**. The `Microsoft.WindowsAppSDK` package transitively ships WebView2 loader/Core projection assemblies in the publish output; they are not loaded or used by OneAgent.
 
 ## Microsoft Windows App SDK
 

@@ -19,8 +19,12 @@ public sealed partial class SettingsDialog : ContentDialog
 
     public void Configure(SettingsStore settings)
     {
+        var envOverride = string.Equals(
+            Environment.GetEnvironmentVariable("ONEAGENT_DEBUG"), "1", StringComparison.Ordinal);
         _initializing = true;
         DebugToggle.IsOn = settings.EffectiveDebugEnabled;
+        DebugToggle.IsEnabled = !envOverride;
+        DebugEnvHint.Visibility = envOverride ? Visibility.Visible : Visibility.Collapsed;
         _initializing = false;
     }
 

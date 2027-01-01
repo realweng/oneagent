@@ -43,10 +43,6 @@ public sealed class SettingsStore
         {
             // Corrupt or unreadable settings fall back to defaults.
         }
-        if (string.Equals(Environment.GetEnvironmentVariable("ONEAGENT_DEBUG"), "1", StringComparison.Ordinal))
-        {
-            store.DebugEnabled = true;
-        }
         return store;
     }
 
