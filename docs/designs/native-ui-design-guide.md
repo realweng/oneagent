@@ -73,7 +73,7 @@
    - 紧凑标签与图标按钮（分支徽章、工具栏图标按钮、Segmented 内块）：**`6pt`**
    - 状态指示胶囊（Daemon 状态、TTL 倒计时、角标数字）：全圆角 **`Capsule`**
 3. **跨栏对齐尺寸基准**：
-   - 顶部通栏标题栏：**`44pt`**（macOS 左侧预留 `78pt` 给红黄绿交通灯；Windows 右侧预留 `138px` 给最小化/最大化/关闭按钮，另加 `8px` 间隙并设置最小窗口宽度 `960px`，长 workspace 路径用省略号截断）
+   - 顶部通栏标题栏：**`44pt`**（macOS 左侧预留 `78pt` 给红黄绿交通灯；Windows 与 Linux 均扩展/无边框标题栏，在顶栏最右侧自绘 3 个 **`44×44px`** 全高窗口按钮——最小化 / 最大化（还原）/ 关闭，图标在 `43px` 内容区垂直居中并与顶栏快捷图标同轴，按钮 `CornerRadius=0` 贴右边缘；悬停底色用 `elevatedHoverBg`，按下用 `captionButtonPressed`，关闭悬停 `#C42B1C` + 白色图标、按下 `#A32216`。Windows 最小窗口宽度 `960px`，长 workspace 路径用省略号截断；Linux 顶栏空白处支持拖拽移动（`startSystemMove`）、双击切换最大化、四边/四角 4–10px 拖拽缩放（`startSystemResize`））
    - 跨栏二级头（中栏线程头、右栏 Diff/Runtime 头、侧边栏底部栏）：严格统一 **`40pt`**
    - 左侧边栏宽度：**`256pt`**（保证分支名 `wt/auth-refactor` + 策略标签单行不折行）
    - 右侧 Inspector + Terminal 面板：**`392pt`**（终端抽屉默认高度 `216pt`，终端头 `34pt`）

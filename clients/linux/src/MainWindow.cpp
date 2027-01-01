@@ -7,6 +7,7 @@
 
 #include <QColor>
 #include <QDebug>
+#include <QEvent>
 #include <QIcon>
 #include <QQmlContext>
 #include <QQmlEngine>
@@ -15,8 +16,11 @@
 #include <QSplitter>
 #include <QUrl>
 #include <QVariantMap>
+#include <QWindow>
 
 MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
+    // Frameless window with in-bar caption buttons (44px top bar, matching Windows/design 03).
+    setWindowFlags(windowFlags() | Qt::FramelessWindowHint);
     setWindowTitle(QStringLiteral("OneAgent — Workbench"));
     QIcon icon = QIcon::fromTheme(QStringLiteral("oneagent"));
     if (icon.isNull()) {
@@ -55,6 +59,44 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     connect(m_terminal, &TerminalPanel::closeRequested, this,
             [this]() { m_controller->setTerminalVisible(false); });
     connect(m_theme, &ThemeTokens::changed, this, &MainWindow::onThemeChanged);
+    connect(m_controller, &AppController::windowMinimizeRequested, this,
+            [this]() { showMinimized(); });
+    connect(m_controller, &AppController::windowMaximizeToggleRequested, this, [this]() {
+        if (isMaximized()) {
+            showNormal();
+        } else {
+            showMaximized();
+        }
+        syncWindowMaximized();
+    });
+    connect(m_controller, &AppController::windowCloseRequested, this, &QWidget::close);
+    connect(m_controller, &AppController::windowMoveRequested, this, [this]() {
+        if (isMaximized() || !windowHandle()) {
+            return;
+        }
+        windowHandle()->startSystemMove();
+    });
+    connect(m_controller, &AppController::windowResizeRequested, this, [this](int edgeMask) {
+        if (isMaximized() || !windowHandle()) {
+            return;
+        }
+        Qt::Edges edges;
+        if (edgeMask & 1) {
+            edges |= Qt::LeftEdge;
+        }
+        if (edgeMask & 2) {
+            edges |= Qt::TopEdge;
+        }
+        if (edgeMask & 4) {
+            edges |= Qt::RightEdge;
+        }
+        if (edgeMask & 8) {
+            edges |= Qt::BottomEdge;
+        }
+        if (edges) {
+            windowHandle()->startSystemResize(edges);
+        }
+    });
 
     // Initialize the controller (translator, diagnostics, daemon connection) before the QML
     // scene is loaded so the first binding evaluation already uses the selected language.
@@ -68,6 +110,19 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
 }
 
 MainWindow::~MainWindow() = default;
+
+void MainWindow::changeEvent(QEvent *event) {
+    QMainWindow::changeEvent(event);
+    if (event && event->type() == QEvent::WindowStateChange) {
+        syncWindowMaximized();
+    }
+}
+
+void MainWindow::syncWindowMaximized() {
+    if (m_controller) {
+        m_controller->setWindowMaximized(isMaximized());
+    }
+}
 
 void MainWindow::applyChromeTheme() {
     const QVariantMap tokens = m_theme->tokens();

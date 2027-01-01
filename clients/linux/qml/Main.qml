@@ -68,11 +68,37 @@ Rectangle {
         anchors.fill: parent
         spacing: 0
 
-        // Top bar (44px): brand, primary navigation, contextual search, quick actions.
+        // Top bar (44px): brand, primary navigation, contextual search, quick actions, caption buttons.
         Rectangle {
+            id: topBar
             Layout.fillWidth: true
             Layout.preferredHeight: t.topBarHeight
             color: t.chromeBg
+
+            // Frameless window: drag blank top bar space to move; double-click toggles maximize.
+            // Interactive children inside RowLayout consume their own press events, so this
+            // background MouseArea only sees empty top bar space and non-interactive labels.
+            MouseArea {
+                anchors.fill: parent
+                acceptedButtons: Qt.LeftButton
+                property point pressPos: Qt.point(0, 0)
+                property bool moveStarted: false
+                onPressed: function(mouse) {
+                    pressPos = Qt.point(mouse.x, mouse.y)
+                    moveStarted = false
+                }
+                onPositionChanged: function(mouse) {
+                    if (!pressed || moveStarted) {
+                        return
+                    }
+                    if (Math.abs(mouse.x - pressPos.x) >= 4
+                            || Math.abs(mouse.y - pressPos.y) >= 4) {
+                        moveStarted = true
+                        app.startWindowMove()
+                    }
+                }
+                onDoubleClicked: app.toggleMaximizeWindow()
+            }
 
             Rectangle {
                 anchors.bottom: parent.bottom
@@ -83,8 +109,9 @@ Rectangle {
 
             RowLayout {
                 anchors.fill: parent
+                anchors.bottomMargin: 1
                 anchors.leftMargin: t.spaceLg
-                anchors.rightMargin: t.spaceSm
+                anchors.rightMargin: 0
                 spacing: t.spaceXs
 
                 RowLayout {
@@ -171,6 +198,35 @@ Rectangle {
                     active: root.section === "settings"
                     text: qsTr("Settings")
                     onClicked: root.setSection("settings")
+                }
+
+                RowLayout {
+                    spacing: 0
+                    Layout.fillHeight: true
+                    Layout.preferredWidth: 132
+
+                    WindowButton {
+                        Layout.fillHeight: true
+                        Layout.preferredWidth: 44
+                        iconName: "minimize"
+                        text: qsTr("Minimize")
+                        onClicked: app.minimizeWindow()
+                    }
+                    WindowButton {
+                        Layout.fillHeight: true
+                        Layout.preferredWidth: 44
+                        iconName: app.windowMaximized ? "restore" : "maximize"
+                        text: app.windowMaximized ? qsTr("Restore") : qsTr("Maximize")
+                        onClicked: app.toggleMaximizeWindow()
+                    }
+                    WindowButton {
+                        Layout.fillHeight: true
+                        Layout.preferredWidth: 44
+                        iconName: "windowClose"
+                        closeStyle: true
+                        text: qsTr("Close")
+                        onClicked: app.closeWindow()
+                    }
                 }
             }
         }
@@ -283,6 +339,82 @@ Rectangle {
                 Layout.fillHeight: true
                 filterText: root.searchText
             }
+        }
+    }
+
+    // Frameless window resize zones (edge bitmask: Left=1, Top=2, Right=4, Bottom=8).
+    Item {
+        id: resizeEdges
+        anchors.fill: parent
+        z: 500
+        enabled: !app.windowMaximized
+
+        readonly property int edgeThickness: 4
+        readonly property int cornerSize: 10
+
+        MouseArea {
+            anchors.left: parent.left
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            width: resizeEdges.edgeThickness
+            cursorShape: Qt.SizeHorCursor
+            onPressed: app.startWindowResize(1)
+        }
+        MouseArea {
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            width: resizeEdges.edgeThickness
+            cursorShape: Qt.SizeHorCursor
+            onPressed: app.startWindowResize(4)
+        }
+        MouseArea {
+            anchors.bottom: parent.bottom
+            anchors.left: parent.left
+            anchors.right: parent.right
+            height: resizeEdges.edgeThickness
+            cursorShape: Qt.SizeVerCursor
+            onPressed: app.startWindowResize(8)
+        }
+        MouseArea {
+            anchors.top: parent.top
+            anchors.left: parent.left
+            anchors.right: parent.right
+            height: resizeEdges.edgeThickness
+            cursorShape: Qt.SizeVerCursor
+            onPressed: app.startWindowResize(2)
+        }
+        MouseArea {
+            anchors.left: parent.left
+            anchors.top: parent.top
+            width: resizeEdges.cornerSize
+            height: resizeEdges.cornerSize
+            cursorShape: Qt.SizeFDiagCursor
+            onPressed: app.startWindowResize(1 | 2)
+        }
+        MouseArea {
+            anchors.right: parent.right
+            anchors.top: parent.top
+            width: resizeEdges.cornerSize
+            height: resizeEdges.cornerSize
+            cursorShape: Qt.SizeBDiagCursor
+            onPressed: app.startWindowResize(4 | 2)
+        }
+        MouseArea {
+            anchors.left: parent.left
+            anchors.bottom: parent.bottom
+            width: resizeEdges.cornerSize
+            height: resizeEdges.cornerSize
+            cursorShape: Qt.SizeBDiagCursor
+            onPressed: app.startWindowResize(1 | 8)
+        }
+        MouseArea {
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            width: resizeEdges.cornerSize
+            height: resizeEdges.cornerSize
+            cursorShape: Qt.SizeFDiagCursor
+            onPressed: app.startWindowResize(4 | 8)
         }
     }
 

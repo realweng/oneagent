@@ -124,6 +124,7 @@ qt_add_resources(oneagent-linux "oneagent_qml"
     qml/ApprovalsPage.qml
     qml/WorktreesPage.qml
     qml/NewThreadDialog.qml
+    qml/WindowButton.qml
 )
 
 # Brand icon embedded for the window/tray icon fallback and QML brand anchors.

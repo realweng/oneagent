@@ -1187,6 +1187,34 @@ void AppController::clearError() {
     setErrorText(QString());
 }
 
+void AppController::minimizeWindow() {
+    Q_EMIT windowMinimizeRequested();
+}
+
+void AppController::toggleMaximizeWindow() {
+    Q_EMIT windowMaximizeToggleRequested();
+}
+
+void AppController::closeWindow() {
+    Q_EMIT windowCloseRequested();
+}
+
+void AppController::startWindowMove() {
+    Q_EMIT windowMoveRequested();
+}
+
+void AppController::startWindowResize(int edges) {
+    Q_EMIT windowResizeRequested(edges);
+}
+
+void AppController::setWindowMaximized(bool maximized) {
+    if (m_windowMaximized == maximized) {
+        return;
+    }
+    m_windowMaximized = maximized;
+    Q_EMIT windowMaximizedChanged();
+}
+
 void AppController::setActiveSection(const QString &section) {
     if (section != QLatin1String("workbench") && section != QLatin1String("approvals")
         && section != QLatin1String("worktrees") && section != QLatin1String("settings")) {

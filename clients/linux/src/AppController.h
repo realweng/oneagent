@@ -41,6 +41,7 @@ class AppController : public QObject {
     Q_PROPERTY(QString diffText READ diffText NOTIFY diffChanged)
     Q_PROPERTY(QString diffSummary READ diffSummary NOTIFY diffChanged)
     Q_PROPERTY(bool terminalVisible READ terminalVisible NOTIFY terminalVisibleChanged)
+    Q_PROPERTY(bool windowMaximized READ windowMaximized NOTIFY windowMaximizedChanged)
     Q_PROPERTY(QString dataDir READ dataDir NOTIFY diagnosticsPathChanged)
     Q_PROPERTY(QString diagnosticsLogPath READ diagnosticsLogPath NOTIFY diagnosticsPathChanged)
     Q_PROPERTY(QString daemonSocketPath READ daemonSocketPath NOTIFY diagnosticsPathChanged)
@@ -86,6 +87,7 @@ public:
     QString diffText() const { return m_diffText; }
     QString diffSummary() const { return m_diffSummary; }
     bool terminalVisible() const { return m_terminalVisible; }
+    bool windowMaximized() const { return m_windowMaximized; }
     QString dataDir() const;
     QString diagnosticsLogPath() const;
     QString daemonSocketPath() const;
@@ -135,6 +137,12 @@ public:
     Q_INVOKABLE void toggleTerminal();
     Q_INVOKABLE void setTerminalVisible(bool visible);
     Q_INVOKABLE void clearError();
+    Q_INVOKABLE void minimizeWindow();
+    Q_INVOKABLE void toggleMaximizeWindow();
+    Q_INVOKABLE void closeWindow();
+    Q_INVOKABLE void startWindowMove();
+    Q_INVOKABLE void startWindowResize(int edges);
+    void setWindowMaximized(bool maximized);
     void setActiveSection(const QString &section);
     Q_INVOKABLE QString terminalWorkingDirectory() const;
 
@@ -162,6 +170,12 @@ Q_SIGNALS:
     void leasesChanged();
     void activeSectionChanged();
     void terminalVisibilityRequested(bool visible);
+    void windowMaximizedChanged();
+    void windowMinimizeRequested();
+    void windowMaximizeToggleRequested();
+    void windowCloseRequested();
+    void windowMoveRequested();
+    void windowResizeRequested(int edges);
 
 private:
     void setBusy(bool busy);
@@ -234,6 +248,7 @@ private:
     int m_diffAdded = 0;
     int m_diffRemoved = 0;
     bool m_terminalVisible = false;
+    bool m_windowMaximized = false;
     bool m_initialized = false;
     bool m_shuttingDown = false;
 };

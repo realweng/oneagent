@@ -16,6 +16,9 @@ public:
     explicit MainWindow(QWidget *parent = nullptr);
     ~MainWindow() override;
 
+protected:
+    void changeEvent(QEvent *event) override;
+
 private Q_SLOTS:
     void onTerminalVisibilityRequested(bool visible);
     void onThemeChanged();
@@ -25,6 +28,7 @@ private Q_SLOTS:
 private:
     void applyChromeTheme();
     void loadQml();
+    void syncWindowMaximized();
 
     AppController *m_controller = nullptr;
     ThemeTokens *m_theme = nullptr;

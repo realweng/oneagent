@@ -152,6 +152,22 @@ Canvas {
             line(6.2, 6.2, 17.8, 17.8)
             line(17.8, 6.2, 6.2, 17.8)
             break
+        case "minimize":
+            line(4.5, 12, 19.5, 12)
+            break
+        case "maximize":
+            rr(4.5, 4.5, 15, 15, 1.4)
+            ctx.stroke()
+            break
+        case "restore":
+            rr(4.5, 8.5, 11, 11, 1.3)
+            ctx.stroke()
+            poly([8.5, 8.5, 8.5, 4.5, 19.5, 4.5, 19.5, 15.5, 15.5, 15.5])
+            break
+        case "windowClose":
+            line(5.2, 5.2, 18.8, 18.8)
+            line(18.8, 5.2, 5.2, 18.8)
+            break
         case "check":
             poly([5, 12.5, 10, 17.4, 19, 7.2])
             break

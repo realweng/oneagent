@@ -40,6 +40,9 @@ QVariantMap ThemeTokens::lightTokens() {
     t.insert(QStringLiteral("terminalBg"), QStringLiteral("#F8FAFC"));
     t.insert(QStringLiteral("terminalFg"), QStringLiteral("#0F172A"));
     t.insert(QStringLiteral("onAccent"), QStringLiteral("#FFFFFF"));
+    t.insert(QStringLiteral("captionButtonPressed"), QStringLiteral("#FFDDE6F0"));
+    t.insert(QStringLiteral("captionCloseHover"), QStringLiteral("#FFC42B1C"));
+    t.insert(QStringLiteral("captionClosePressed"), QStringLiteral("#FFA32216"));
 
     t.insert(QStringLiteral("radiusCard"), 12);
     t.insert(QStringLiteral("radiusControl"), 8);
@@ -95,6 +98,9 @@ QVariantMap ThemeTokens::darkTokens() {
     t.insert(QStringLiteral("terminalBg"), QStringLiteral("#070D1A"));
     t.insert(QStringLiteral("terminalFg"), QStringLiteral("#F8FAFC"));
     t.insert(QStringLiteral("onAccent"), QStringLiteral("#FFFFFF"));
+    t.insert(QStringLiteral("captionButtonPressed"), QStringLiteral("#FF24324F"));
+    t.insert(QStringLiteral("captionCloseHover"), QStringLiteral("#FFC42B1C"));
+    t.insert(QStringLiteral("captionClosePressed"), QStringLiteral("#FFA32216"));
 
     t.insert(QStringLiteral("radiusCard"), 12);
     t.insert(QStringLiteral("radiusControl"), 8);
