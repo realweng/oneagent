@@ -336,9 +336,6 @@
   <data name="SearchWorkbenchPlaceholder" xml:space="preserve">
     <value>筛选会话或工作区…</value>
   </data>
-  <data name="SidebarBrandSubtitle.Text" xml:space="preserve">
-    <value>本地工作台</value>
-  </data>
   <data name="SidebarProjects.Text" xml:space="preserve">
     <value>项目</value>
   </data>

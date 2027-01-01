@@ -290,12 +290,7 @@
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
 
-                        <StackPanel Grid.Row="0" Margin="16,12,16,6" Spacing="1">
-                            <TextBlock x:Name="SidebarBrandTitleText" x:Uid="BrandName" Foreground="{ThemeResource TextPrimaryBrush}" FontSize="15" FontWeight="SemiBold" />
-                            <TextBlock x:Name="SidebarBrandSubtitleText" x:Uid="SidebarBrandSubtitle" Foreground="{ThemeResource TextMutedBrush}" FontSize="11" />
-                        </StackPanel>
-
-                        <StackPanel Grid.Row="1" Margin="8,2,8,6" Spacing="2">
+                        <StackPanel Grid.Row="1" Margin="8,8,8,6" Spacing="2">
                             <Button x:Name="SidebarProjectsButton" AutomationProperties.AutomationId="SidebarProjectsButton" Click="SidebarProjectsButton_Click" Style="{StaticResource SidebarButtonStyle}">
                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                     <FontIcon Glyph="&#xE8B7;" FontSize="14" VerticalAlignment="Center" />

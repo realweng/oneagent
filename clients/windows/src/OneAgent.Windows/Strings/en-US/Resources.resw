@@ -336,9 +336,6 @@
   <data name="SearchWorkbenchPlaceholder" xml:space="preserve">
     <value>Filter threads or workspaces…</value>
   </data>
-  <data name="SidebarBrandSubtitle.Text" xml:space="preserve">
-    <value>Local Workbench</value>
-  </data>
   <data name="SidebarProjects.Text" xml:space="preserve">
     <value>Projects</value>
   </data>

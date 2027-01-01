@@ -200,8 +200,6 @@ public sealed partial class MainWindow : Window
         LocalizeButton(NavWorktreesButton, "NavWorktreesButton.Content");
         LocalizeTextBox(ContextSearchBox, "ContextSearchBox.PlaceholderText");
         LocalizeButton(LocDismissButton, "DismissButton.Content");
-        LocalizeText(SidebarBrandTitleText, "BrandName.Text");
-        LocalizeText(SidebarBrandSubtitleText, "SidebarBrandSubtitle.Text");
         LocalizeText(SidebarProjectsText, "SidebarProjects.Text");
         LocalizeText(SidebarThreadsText, "SidebarThreads.Text");
         LocalizeText(SidebarApprovalInboxText, "SidebarApprovalInbox.Text");
