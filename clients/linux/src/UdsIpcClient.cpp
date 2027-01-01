@@ -70,7 +70,7 @@ void UdsIpcClient::onDisconnected() {
                         QStringLiteral("daemon IPC connection closed"));
 }
 
-void UdsIpcClient::onSocketError(QLocalSocket::SocketError socketError) {
+void UdsIpcClient::onSocketError(QLocalSocket::LocalSocketError socketError) {
     Q_UNUSED(socketError);
     const QString message = m_socket->errorString();
     m_lastError = message;

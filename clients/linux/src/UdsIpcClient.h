@@ -66,7 +66,7 @@ private:
     void onConnected();
     void onDisconnected();
     void onReadyRead();
-    void onSocketError(QLocalSocket::SocketError socketError);
+    void onSocketError(QLocalSocket::LocalSocketError socketError);
     void sendAuthHello();
     QString sendRequest(const QString &method,
                         const QJsonObject &params,

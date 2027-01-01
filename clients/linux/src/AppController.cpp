@@ -999,7 +999,10 @@ void AppController::onEventReceived(const QJsonObject &event) {
     } else if (eventName == QLatin1String("approval.created")) {
         QVariantMap approval = data.toVariantMap();
         const QString id = approval.value(QStringLiteral("id")).toString();
-        const QString tid = approval.value(QStringLiteral("thread_id")).toString(threadId);
+        const QVariant approvalThreadId = approval.value(QStringLiteral("thread_id"));
+        const QString tid = approvalThreadId.userType() == QMetaType::QString
+                                ? approvalThreadId.toString()
+                                : threadId;
         if (!id.isEmpty()) {
             bool exists = false;
             for (int i = 0; i < m_approvals.size(); ++i) {

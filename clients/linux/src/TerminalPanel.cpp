@@ -1,3 +1,16 @@
+// QTermWidget's public headers use Qt's classic signals:/slots: keywords, which are hidden
+// while QT_NO_KEYWORDS is defined. Include QTermWidget first with the keywords enabled, then
+// restore QT_NO_KEYWORDS for the rest of the client headers.
+#undef QT_NO_KEYWORDS
+#if __has_include(<qtermwidget.h>)
+#include <qtermwidget.h>
+#elif __has_include(<QTermWidget>)
+#include <QTermWidget>
+#else
+#error "QTermWidget headers not found; install the Qt 6 QTermWidget development package"
+#endif
+#define QT_NO_KEYWORDS
+
 #include "TerminalPanel.h"
 
 #include "Diagnostics.h"
@@ -12,14 +25,6 @@
 #include <QStringList>
 #include <QToolButton>
 #include <QVBoxLayout>
-
-#if __has_include(<qtermwidget.h>)
-#include <qtermwidget.h>
-#elif __has_include(<QTermWidget>)
-#include <QTermWidget>
-#else
-#error "QTermWidget headers not found; install the Qt 6 QTermWidget development package"
-#endif
 
 namespace {
 QString cssColor(const QColor &color) {
