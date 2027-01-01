@@ -20,15 +20,20 @@ DaemonPaths DaemonPaths::resolve() {
     if (dataHome.isEmpty()) {
         dataHome = QDir(home).filePath(QStringLiteral(".local/share"));
     }
-    paths.dataDir = qEnvironmentVariable("ONEAGENT_DATA_DIR");
-    if (paths.dataDir.isEmpty()) {
-        paths.dataDir = QDir(dataHome).filePath(QStringLiteral("oneagent"));
-    }
-    QString runtimeDir = qEnvironmentVariable("XDG_RUNTIME_DIR");
-    if (!runtimeDir.isEmpty()) {
-        paths.runDir = QDir(runtimeDir).filePath(QStringLiteral("oneagent"));
-    } else {
+    const QString dataOverride = qEnvironmentVariable("ONEAGENT_DATA_DIR");
+    if (!dataOverride.isEmpty()) {
+        // Mirror Go platform.DefaultRuntimePaths: ONEAGENT_DATA_DIR is a self-contained
+        // override (<root>/run), even when XDG_RUNTIME_DIR is present in a desktop session.
+        paths.dataDir = dataOverride;
         paths.runDir = QDir(paths.dataDir).filePath(QStringLiteral("run"));
+    } else {
+        paths.dataDir = QDir(dataHome).filePath(QStringLiteral("oneagent"));
+        const QString runtimeDir = qEnvironmentVariable("XDG_RUNTIME_DIR");
+        if (!runtimeDir.isEmpty()) {
+            paths.runDir = QDir(runtimeDir).filePath(QStringLiteral("oneagent"));
+        } else {
+            paths.runDir = QDir(paths.dataDir).filePath(QStringLiteral("run"));
+        }
     }
     paths.socketPath = QDir(paths.runDir).filePath(QStringLiteral("oneagentd.sock"));
     paths.bootTokenPath = QDir(paths.runDir).filePath(QStringLiteral("ipc_boot_token"));

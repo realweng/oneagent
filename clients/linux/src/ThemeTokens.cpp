@@ -55,9 +55,13 @@ QVariantMap ThemeTokens::lightTokens() {
     t.insert(QStringLiteral("inspectorWidth"), 392);
     t.insert(QStringLiteral("terminalHeight"), 216);
     t.insert(QStringLiteral("terminalHeaderHeight"), 34);
-    t.insert(QStringLiteral("fontSizeBody"), 14);
+    t.insert(QStringLiteral("fontSizeCaption"), 11);
     t.insert(QStringLiteral("fontSizeSmall"), 12);
+    t.insert(QStringLiteral("fontSizeBody"), 14);
     t.insert(QStringLiteral("fontSizeTitle"), 14);
+    t.insert(QStringLiteral("fontSizeHeading"), 18);
+    t.insert(QStringLiteral("fontSizeHero"), 20);
+    t.insert(QStringLiteral("radiusPill"), 999);
     return t;
 }
 
@@ -106,8 +110,12 @@ QVariantMap ThemeTokens::darkTokens() {
     t.insert(QStringLiteral("inspectorWidth"), 392);
     t.insert(QStringLiteral("terminalHeight"), 216);
     t.insert(QStringLiteral("terminalHeaderHeight"), 34);
-    t.insert(QStringLiteral("fontSizeBody"), 14);
+    t.insert(QStringLiteral("fontSizeCaption"), 11);
     t.insert(QStringLiteral("fontSizeSmall"), 12);
+    t.insert(QStringLiteral("fontSizeBody"), 14);
     t.insert(QStringLiteral("fontSizeTitle"), 14);
+    t.insert(QStringLiteral("fontSizeHeading"), 18);
+    t.insert(QStringLiteral("fontSizeHero"), 20);
+    t.insert(QStringLiteral("radiusPill"), 999);
     return t;
 }

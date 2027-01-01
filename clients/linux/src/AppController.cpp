@@ -55,7 +55,7 @@ AppController::AppController(QObject *parent) : QObject(parent) {
             m_client->disconnectFromDaemon();
             setBusy(false);
             setErrorText(tr("Timed out connecting to the local daemon."));
-            setStatus(tr("Daemon offline"));
+            setStatusKey(QStringLiteral("offline"));
             scheduleReconnect(kReconnectDelayMs);
         }
     });
@@ -169,6 +169,22 @@ QString AppController::daemonSocketPath() const {
     return m_launcher ? m_launcher->paths().socketPath : QString();
 }
 
+int AppController::daemonPid() const {
+    const int pid = m_daemonInfo.value(QStringLiteral("pid")).toInt();
+    if (pid > 0) {
+        return pid;
+    }
+    return m_launcher ? static_cast<int>(m_launcher->pid()) : 0;
+}
+
+QString AppController::daemonVersion() const {
+    return m_daemonInfo.value(QStringLiteral("version")).toString();
+}
+
+QString AppController::appVersion() const {
+    return QStringLiteral(ONEAGENT_LINUX_VERSION);
+}
+
 QString AppController::currentSkillWorkspacePath() const {
     const QString wsPath = activeWorkspacePath();
     if (!wsPath.isEmpty()) {
@@ -204,11 +220,21 @@ void AppController::setError(const IpcError &error) {
     setErrorText(code + QStringLiteral(": ") + message);
 }
 
-void AppController::setStatus(const QString &text) {
-    if (m_statusMessage == text) {
+QString AppController::statusMessage() const {
+    if (m_statusKey == QLatin1String("connected")) {
+        return tr("Connected");
+    }
+    if (m_statusKey == QLatin1String("connecting")) {
+        return tr("Connecting to daemon…");
+    }
+    return tr("Daemon offline");
+}
+
+void AppController::setStatusKey(const QString &key) {
+    if (m_statusKey == key) {
         return;
     }
-    m_statusMessage = text;
+    m_statusKey = key;
     Q_EMIT statusMessageChanged();
 }
 
@@ -253,12 +279,12 @@ void AppController::connectDaemon() {
     }
     m_reconnectTimer->stop();
     setBusy(true);
-    setStatus(tr("Connecting to daemon…"));
+    setStatusKey(QStringLiteral("connecting"));
     QString error;
     if (!m_launcher->ensureRunning(m_debugEnabled, kConnectTimeoutMs, &error)) {
         setBusy(false);
         setErrorText(error);
-        setStatus(tr("Daemon offline"));
+        setStatusKey(QStringLiteral("offline"));
         scheduleReconnect(kReconnectDelayMs);
         return;
     }
@@ -267,7 +293,7 @@ void AppController::connectDaemon() {
         token.clear();
         setBusy(false);
         setErrorText(error);
-        setStatus(tr("Daemon offline"));
+        setStatusKey(QStringLiteral("offline"));
         scheduleReconnect(kReconnectDelayMs);
         return;
     }
@@ -291,7 +317,7 @@ void AppController::onConnectedChanged(bool connectedNow) {
         m_connectTimeout->stop();
         setBusy(false);
         setErrorText(QString());
-        setStatus(tr("Connected"));
+        setStatusKey(QStringLiteral("connected"));
         if (OA_DIAG_ENABLED) {
             Diagnostics::instance()->recordMemorySample(m_launcher ? m_launcher->pid() : 0);
         }
@@ -299,8 +325,11 @@ void AppController::onConnectedChanged(bool connectedNow) {
     } else {
         m_connectTimeout->stop();
         setBusy(false);
-        setStatus(tr("Daemon offline"));
+        setStatusKey(QStringLiteral("offline"));
         m_activeTurns.clear();
+        m_leases.clear();
+        m_leaseTokens.clear();
+        Q_EMIT leasesChanged();
         scheduleReconnect(kReconnectDelayMs);
     }
 }
@@ -313,7 +342,7 @@ void AppController::onProtocolError(const QString &errorCode, const QString &mes
     if (!m_connected) {
         m_connectTimeout->stop();
         setBusy(false);
-        setStatus(tr("Daemon offline"));
+        setStatusKey(QStringLiteral("offline"));
         scheduleReconnect(kReconnectDelayMs);
     }
 }
@@ -340,6 +369,7 @@ void AppController::refreshAll() {
     refreshWorkspaces();
     refreshThreads();
     refreshApprovals();
+    refreshWorktrees();
     refreshSubscription();
 }
 
@@ -552,6 +582,13 @@ int AppController::findTimelineIndex(const QVariantList &list, const QString &id
 }
 
 void AppController::createThread(const QString &title) {
+    createThreadWithOptions(title, QStringLiteral("claude"), false, QString());
+}
+
+void AppController::createThreadWithOptions(const QString &title,
+                                            const QString &driverId,
+                                            bool worktreeEnabled,
+                                            const QString &branch) {
     if (!m_connected) {
         setErrorText(tr("Not connected to the local daemon."));
         return;
@@ -560,6 +597,10 @@ void AppController::createThread(const QString &title) {
     if (trimmed.isEmpty()) {
         trimmed = tr("New Thread");
     }
+    QString driver = driverId.trimmed();
+    if (driver.isEmpty()) {
+        driver = QStringLiteral("claude");
+    }
     QJsonObject params;
     params.insert(QStringLiteral("title"), trimmed);
     if (!m_activeWorkspaceId.isEmpty()) {
@@ -567,7 +608,14 @@ void AppController::createThread(const QString &title) {
     } else if (!activeWorkspacePath().isEmpty()) {
         params.insert(QStringLiteral("workspace_path"), activeWorkspacePath());
     }
-    params.insert(QStringLiteral("driver_id"), QStringLiteral("claude"));
+    params.insert(QStringLiteral("driver_id"), driver);
+    if (worktreeEnabled) {
+        params.insert(QStringLiteral("worktree_enabled"), true);
+        const QString branchName = branch.trimmed();
+        if (!branchName.isEmpty()) {
+            params.insert(QStringLiteral("branch"), branchName);
+        }
+    }
     m_client->call(
         QStringLiteral("thread.create"), params,
         [this](const QJsonValue &result, const IpcError &error) {
@@ -578,6 +626,7 @@ void AppController::createThread(const QString &title) {
             const QString createdId =
                 result.toObject().value(QStringLiteral("id")).toString();
             refreshThreads();
+            refreshWorktrees();
             if (!createdId.isEmpty()) {
                 selectThread(createdId);
             }
@@ -609,6 +658,254 @@ void AppController::addWorkspace(const QString &path) {
                 Q_EMIT activeWorkspaceChanged();
             }
             refreshWorkspaces();
+        });
+}
+
+void AppController::selectWorkspace(const QString &workspaceId) {
+    if (workspaceId.isEmpty() || workspaceId == m_activeWorkspaceId) {
+        return;
+    }
+    m_activeWorkspaceId = workspaceId;
+    Q_EMIT activeWorkspaceChanged();
+    refreshSkillStatus();
+    m_diffText.clear();
+    m_diffSummary.clear();
+    Q_EMIT diffChanged();
+    if (m_connected) {
+        refreshWorktrees();
+        refreshDiff();
+    }
+}
+
+void AppController::refreshWorktrees() {
+    if (!m_connected) {
+        return;
+    }
+    QJsonObject params;
+    const QString workspacePath = activeWorkspacePath();
+    if (!m_activeWorkspaceId.isEmpty()) {
+        params.insert(QStringLiteral("workspace_id"), m_activeWorkspaceId);
+    }
+    if (!workspacePath.isEmpty()) {
+        params.insert(QStringLiteral("repo_path"), workspacePath);
+    }
+    if (params.isEmpty()) {
+        m_worktrees.clear();
+        m_worktreeRepoPath.clear();
+        m_worktreeCurrentBranch.clear();
+        m_worktreeError.clear();
+        Q_EMIT worktreesChanged();
+        return;
+    }
+    m_client->call(
+        QStringLiteral("worktree.list"), params,
+        [this](const QJsonValue &result, const IpcError &error) {
+            if (!error.ok()) {
+                if (error.errorCode == QLatin1String("ERR_WORKTREE_GIT")) {
+                    m_worktreeError = tr("The active workspace is not a git repository.");
+                } else {
+                    m_worktreeError = error.errorCode.isEmpty()
+                                          ? tr("Failed to load worktrees.")
+                                          : error.errorCode + QStringLiteral(": ") + error.message;
+                }
+                m_worktrees.clear();
+                m_worktreeRepoPath = activeWorkspacePath();
+                m_worktreeCurrentBranch.clear();
+                Q_EMIT worktreesChanged();
+                return;
+            }
+            const QJsonObject obj = result.toObject();
+            m_worktrees = jsonArrayToList(obj.value(QStringLiteral("worktrees")));
+            m_worktreeRepoPath = obj.value(QStringLiteral("repo_path")).toString();
+            if (m_worktreeRepoPath.isEmpty()) {
+                m_worktreeRepoPath = activeWorkspacePath();
+            }
+            m_worktreeCurrentBranch = obj.value(QStringLiteral("current_branch")).toString();
+            m_worktreeError.clear();
+            Q_EMIT worktreesChanged();
+        });
+}
+
+void AppController::mergeWorktree(const QString &threadId) {
+    if (!m_connected || threadId.isEmpty() || !m_worktreeBusyKey.isEmpty()) {
+        return;
+    }
+    m_worktreeBusyKey = QStringLiteral("merge:") + threadId;
+    m_worktreeError.clear();
+    m_worktreeNotice.clear();
+    Q_EMIT worktreesChanged();
+    QJsonObject params;
+    params.insert(QStringLiteral("thread_id"), threadId);
+    m_client->call(
+        QStringLiteral("worktree.merge"), params,
+        [this, threadId](const QJsonValue &result, const IpcError &error) {
+            if (threadId == m_worktreeBusyKey.mid(6)) {
+                m_worktreeBusyKey.clear();
+            }
+            if (!error.ok()) {
+                m_worktreeError = error.errorCode.isEmpty()
+                                      ? tr("Merge failed.")
+                                      : error.errorCode + QStringLiteral(": ") + error.message;
+                refreshWorktrees();
+                Q_EMIT worktreesChanged();
+                return;
+            }
+            const QJsonObject obj = result.toObject();
+            m_worktreeNotice = tr("Merged %1 into %2")
+                                   .arg(obj.value(QStringLiteral("branch")).toString(),
+                                        obj.value(QStringLiteral("target_branch")).toString());
+            refreshWorktrees();
+            refreshThreads();
+            refreshDiff();
+            Q_EMIT worktreesChanged();
+        });
+}
+
+void AppController::removeWorktree(const QString &threadId, bool force) {
+    if (!m_connected || threadId.isEmpty() || !m_worktreeBusyKey.isEmpty()) {
+        return;
+    }
+    m_worktreeBusyKey = QStringLiteral("remove:") + threadId;
+    m_worktreeError.clear();
+    m_worktreeNotice.clear();
+    Q_EMIT worktreesChanged();
+    QJsonObject params;
+    params.insert(QStringLiteral("thread_id"), threadId);
+    params.insert(QStringLiteral("force"), force);
+    m_client->call(
+        QStringLiteral("worktree.remove"), params,
+        [this, threadId, force](const QJsonValue &, const IpcError &error) {
+            if (threadId == m_worktreeBusyKey.mid(7)) {
+                m_worktreeBusyKey.clear();
+            }
+            if (!error.ok()) {
+                if (!force && (error.errorCode == QLatin1String("ERR_CONFLICT") ||
+                               error.errorCode == QLatin1String("ERR_WORKTREE_CONFLICT"))) {
+                    m_worktreeError = tr("The worktree has uncommitted changes. Remove it with force to discard them.");
+                } else {
+                    m_worktreeError = error.errorCode.isEmpty()
+                                          ? tr("Remove failed.")
+                                          : error.errorCode + QStringLiteral(": ") + error.message;
+                }
+                refreshWorktrees();
+                Q_EMIT worktreesChanged();
+                return;
+            }
+            m_worktreeNotice = tr("Worktree removed.");
+            refreshWorktrees();
+            refreshThreads();
+            Q_EMIT worktreesChanged();
+        });
+}
+
+void AppController::clearWorktreeMessages() {
+    if (m_worktreeError.isEmpty() && m_worktreeNotice.isEmpty()) {
+        return;
+    }
+    m_worktreeError.clear();
+    m_worktreeNotice.clear();
+    Q_EMIT worktreesChanged();
+}
+
+void AppController::refreshDrivers() {
+    if (!m_connected) {
+        return;
+    }
+    QJsonObject params;
+    const QString workspacePath = activeWorkspacePath();
+    if (!workspacePath.isEmpty()) {
+        params.insert(QStringLiteral("workspace_path"), workspacePath);
+    }
+    m_client->call(
+        QStringLiteral("driver.list"), params,
+        [this](const QJsonValue &result, const IpcError &error) {
+            if (!error.ok()) {
+                setError(error);
+                return;
+            }
+            m_drivers = jsonArrayToList(result.toObject().value(QStringLiteral("drivers")));
+            Q_EMIT driversChanged();
+        });
+}
+
+void AppController::issueLease(const QString &threadId, const QString &scope, int ttlSeconds) {
+    if (!m_connected) {
+        setErrorText(tr("Not connected to the local daemon."));
+        return;
+    }
+    QString normalizedScope = scope == QLatin1String("write") ? QStringLiteral("write")
+                                                              : QStringLiteral("read");
+    if (ttlSeconds <= 0) {
+        ttlSeconds = 900;
+    }
+    QJsonObject params;
+    params.insert(QStringLiteral("thread_id"), threadId.trimmed());
+    params.insert(QStringLiteral("scope"), normalizedScope);
+    params.insert(QStringLiteral("ttl_seconds"), ttlSeconds);
+    m_client->call(
+        QStringLiteral("token.issue"), params,
+        [this](const QJsonValue &result, const IpcError &error) {
+            if (!error.ok()) {
+                setError(error);
+                return;
+            }
+            const QJsonObject obj = result.toObject();
+            const QString token = obj.value(QStringLiteral("token")).toString();
+            if (token.isEmpty()) {
+                return;
+            }
+            const QString leaseId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+            m_leaseTokens.insert(leaseId, token);
+            QVariantMap lease;
+            lease.insert(QStringLiteral("id"), leaseId);
+            lease.insert(QStringLiteral("token_masked"),
+                         token.left(12) + QStringLiteral("…"));
+            lease.insert(QStringLiteral("thread_id"),
+                         obj.value(QStringLiteral("thread_id")).toString());
+            lease.insert(QStringLiteral("scope"),
+                         obj.value(QStringLiteral("scope")).toString());
+            const QString issued = obj.value(QStringLiteral("issued_at")).toString();
+            const QString expires = obj.value(QStringLiteral("expires_at")).toString();
+            QDateTime issuedAt = QDateTime::fromString(issued, Qt::ISODateWithMs);
+            if (!issuedAt.isValid()) {
+                issuedAt = QDateTime::fromString(issued, Qt::ISODate);
+            }
+            QDateTime expiresAt = QDateTime::fromString(expires, Qt::ISODateWithMs);
+            if (!expiresAt.isValid()) {
+                expiresAt = QDateTime::fromString(expires, Qt::ISODate);
+            }
+            lease.insert(QStringLiteral("issued_ms"),
+                         issuedAt.isValid() ? issuedAt.toMSecsSinceEpoch()
+                                            : QDateTime::currentMSecsSinceEpoch());
+            lease.insert(QStringLiteral("expires_ms"),
+                         expiresAt.isValid() ? expiresAt.toMSecsSinceEpoch() : 0);
+            m_leases.prepend(lease);
+            Q_EMIT leasesChanged();
+        });
+}
+
+void AppController::revokeLease(const QString &leaseId) {
+    if (!m_connected || leaseId.isEmpty() || !m_leaseTokens.contains(leaseId)) {
+        return;
+    }
+    const QString token = m_leaseTokens.value(leaseId);
+    QJsonObject params;
+    params.insert(QStringLiteral("token"), token);
+    m_client->call(
+        QStringLiteral("token.revoke"), params,
+        [this, leaseId](const QJsonValue &, const IpcError &error) {
+            if (!error.ok()) {
+                setError(error);
+                return;
+            }
+            m_leaseTokens.remove(leaseId);
+            for (int i = 0; i < m_leases.size(); ++i) {
+                if (m_leases.at(i).toMap().value(QStringLiteral("id")).toString() == leaseId) {
+                    m_leases.removeAt(i);
+                    break;
+                }
+            }
+            Q_EMIT leasesChanged();
         });
 }
 
@@ -833,6 +1130,7 @@ void AppController::setLanguage(const QString &languageCode) {
     QSettings settings(QStringLiteral("OneAgent"), QStringLiteral("OneAgentLinux"));
     settings.setValue(QStringLiteral("ui/language"), m_language);
     Q_EMIT languageChanged();
+    Q_EMIT statusMessageChanged();
 }
 
 void AppController::setDebugEnabled(bool enabled) {
@@ -868,6 +1166,18 @@ void AppController::setTerminalVisible(bool visible) {
 
 void AppController::clearError() {
     setErrorText(QString());
+}
+
+void AppController::setActiveSection(const QString &section) {
+    if (section != QLatin1String("workbench") && section != QLatin1String("approvals")
+        && section != QLatin1String("worktrees") && section != QLatin1String("settings")) {
+        return;
+    }
+    if (m_activeSection == section) {
+        return;
+    }
+    m_activeSection = section;
+    Q_EMIT activeSectionChanged();
 }
 
 QString AppController::terminalWorkingDirectory() const {

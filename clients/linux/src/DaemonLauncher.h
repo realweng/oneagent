@@ -12,7 +12,8 @@ struct DaemonPaths {
 
     /// Resolves the same Linux paths as Go `internal/platform.DefaultRuntimePaths`:
     /// data: $ONEAGENT_DATA_DIR or $XDG_DATA_HOME/oneagent or ~/.local/share/oneagent
-    /// run:  $XDG_RUNTIME_DIR/oneagent or <dataDir>/run
+    /// run:  <dataDir>/run when $ONEAGENT_DATA_DIR is set; otherwise
+    ///       $XDG_RUNTIME_DIR/oneagent or <dataDir>/run
     static DaemonPaths resolve();
 };
 

@@ -160,6 +160,7 @@ ICON_SOURCE="$REPO_ROOT/docs/designs/brand/kit/png/app-icon-256.png"
 if [ -f "$ICON_SOURCE" ]; then
     install -m 0644 "$ICON_SOURCE" "$APPDIR/usr/share/icons/hicolor/256x256/apps/oneagent.png"
     install -m 0644 "$ICON_SOURCE" "$APPDIR/oneagent.png"
+    ln -sf oneagent.png "$APPDIR/.DirIcon"
 else
     log "WARNING: brand icon not found at $ICON_SOURCE"
 fi
@@ -274,6 +275,7 @@ HERE="$(dirname "$(readlink -f "$0")")"
 export APPDIR="${APPDIR:-$HERE}"
 export PATH="$HERE/usr/bin:$PATH"
 export LD_LIBRARY_PATH="$HERE/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export XDG_DATA_DIRS="$HERE/usr/share${XDG_DATA_DIRS:+:$XDG_DATA_DIRS}"
 if [ -d "$HERE/usr/plugins" ]; then
     export QT_PLUGIN_PATH="$HERE/usr/plugins${QT_PLUGIN_PATH:+:$QT_PLUGIN_PATH}"
 fi

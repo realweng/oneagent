@@ -167,7 +167,7 @@ try:
         for key in ("Type", "Name", "Exec", "Icon", "Categories"):
             check(bool(entry.get(key, "").strip()), f"desktop entry missing {key}")
         check(entry.get("Exec", "").strip() == "oneagent-linux", "desktop Exec must be oneagent-linux")
-        check(entry.get("Icon", "").strip() == "oneagent", "desktop Icon must match oneagent.png")
+        check(entry.get("Icon", "").strip() == "oneagent", "desktop Icon must match installed oneagent.png")
         check(entry.get("Name[zh_CN]", "").strip() != "", "desktop entry missing Name[zh_CN]")
         check(entry.get("Comment[zh_CN]", "").strip() != "", "desktop entry missing Comment[zh_CN]")
 except configparser.Error as exc:

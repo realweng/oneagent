@@ -45,6 +45,18 @@ class AppController : public QObject {
     Q_PROPERTY(QString diagnosticsLogPath READ diagnosticsLogPath NOTIFY diagnosticsPathChanged)
     Q_PROPERTY(QString daemonSocketPath READ daemonSocketPath NOTIFY diagnosticsPathChanged)
     Q_PROPERTY(int pendingApprovalCount READ pendingApprovalCount NOTIFY approvalsChanged)
+    Q_PROPERTY(QVariantList worktrees READ worktrees NOTIFY worktreesChanged)
+    Q_PROPERTY(QString worktreeRepoPath READ worktreeRepoPath NOTIFY worktreesChanged)
+    Q_PROPERTY(QString worktreeCurrentBranch READ worktreeCurrentBranch NOTIFY worktreesChanged)
+    Q_PROPERTY(QString worktreeError READ worktreeError NOTIFY worktreesChanged)
+    Q_PROPERTY(QString worktreeNotice READ worktreeNotice NOTIFY worktreesChanged)
+    Q_PROPERTY(QString worktreeBusyKey READ worktreeBusyKey NOTIFY worktreesChanged)
+    Q_PROPERTY(int daemonPid READ daemonPid NOTIFY daemonInfoChanged)
+    Q_PROPERTY(QString daemonVersion READ daemonVersion NOTIFY daemonInfoChanged)
+    Q_PROPERTY(QString appVersion READ appVersion CONSTANT)
+    Q_PROPERTY(QVariantList drivers READ drivers NOTIFY driversChanged)
+    Q_PROPERTY(QVariantList leases READ leases NOTIFY leasesChanged)
+    Q_PROPERTY(QString activeSection READ activeSection WRITE setActiveSection NOTIFY activeSectionChanged)
 
 public:
     explicit AppController(QObject *parent = nullptr);
@@ -67,7 +79,7 @@ public:
     QString activeWorkspaceName() const;
     QString activeWorkspacePath() const;
     QString errorBanner() const { return m_errorBanner; }
-    QString statusMessage() const { return m_statusMessage; }
+    QString statusMessage() const;
     QString themeMode() const { return m_themeMode; }
     QString language() const { return m_language; }
     bool debugEnabled() const { return m_debugEnabled; }
@@ -78,13 +90,37 @@ public:
     QString diagnosticsLogPath() const;
     QString daemonSocketPath() const;
     int pendingApprovalCount() const { return m_approvals.size(); }
+    QVariantList worktrees() const { return m_worktrees; }
+    QString worktreeRepoPath() const { return m_worktreeRepoPath; }
+    QString worktreeCurrentBranch() const { return m_worktreeCurrentBranch; }
+    QString worktreeError() const { return m_worktreeError; }
+    QString worktreeNotice() const { return m_worktreeNotice; }
+    QString worktreeBusyKey() const { return m_worktreeBusyKey; }
+    int daemonPid() const;
+    QString daemonVersion() const;
+    QString appVersion() const;
+    QVariantList drivers() const { return m_drivers; }
+    QVariantList leases() const { return m_leases; }
+    QString activeSection() const { return m_activeSection; }
 
     Q_INVOKABLE void connectDaemon();
     Q_INVOKABLE void refreshAll();
     Q_INVOKABLE void selectThread(const QString &threadId);
     Q_INVOKABLE void setActiveThreadId(const QString &threadId);
     Q_INVOKABLE void createThread(const QString &title);
+    Q_INVOKABLE void createThreadWithOptions(const QString &title,
+                                             const QString &driverId,
+                                             bool worktreeEnabled,
+                                             const QString &branch);
     Q_INVOKABLE void addWorkspace(const QString &path);
+    Q_INVOKABLE void selectWorkspace(const QString &workspaceId);
+    Q_INVOKABLE void refreshWorktrees();
+    Q_INVOKABLE void mergeWorktree(const QString &threadId);
+    Q_INVOKABLE void removeWorktree(const QString &threadId, bool force);
+    Q_INVOKABLE void clearWorktreeMessages();
+    Q_INVOKABLE void refreshDrivers();
+    Q_INVOKABLE void issueLease(const QString &threadId, const QString &scope, int ttlSeconds);
+    Q_INVOKABLE void revokeLease(const QString &leaseId);
     Q_INVOKABLE void sendPrompt(const QString &prompt);
     Q_INVOKABLE void cancelTurn();
     Q_INVOKABLE void resolveApproval(const QString &approvalId, bool allow);
@@ -99,6 +135,7 @@ public:
     Q_INVOKABLE void toggleTerminal();
     Q_INVOKABLE void setTerminalVisible(bool visible);
     Q_INVOKABLE void clearError();
+    void setActiveSection(const QString &section);
     Q_INVOKABLE QString terminalWorkingDirectory() const;
 
 Q_SIGNALS:
@@ -120,13 +157,17 @@ Q_SIGNALS:
     void diffChanged();
     void terminalVisibleChanged();
     void diagnosticsPathChanged();
+    void worktreesChanged();
+    void driversChanged();
+    void leasesChanged();
+    void activeSectionChanged();
     void terminalVisibilityRequested(bool visible);
 
 private:
     void setBusy(bool busy);
     void setErrorText(const QString &text);
     void setError(const IpcError &error);
-    void setStatus(const QString &text);
+    void setStatusKey(const QString &key);
     void applyThemeMode();
     void applyLanguage();
     void scheduleReconnect(int delayMs);
@@ -169,12 +210,22 @@ private:
     QVariantList m_approvals;
     QVariantMap m_daemonInfo;
     QVariantMap m_skillStatus;
+    QVariantList m_worktrees;
+    QString m_worktreeRepoPath;
+    QString m_worktreeCurrentBranch;
+    QString m_worktreeError;
+    QString m_worktreeNotice;
+    QString m_worktreeBusyKey;
+    QVariantList m_drivers;
+    QVariantList m_leases;
+    QHash<QString, QString> m_leaseTokens;
+    QString m_activeSection = QStringLiteral("workbench");
     QHash<QString, QVariantList> m_timelineByThread;
     QHash<QString, QString> m_activeTurns;
     QString m_activeThreadId;
     QString m_activeWorkspaceId;
     QString m_errorBanner;
-    QString m_statusMessage;
+    QString m_statusKey = QStringLiteral("offline");
     QString m_themeMode;
     QString m_language;
     bool m_debugEnabled = false;

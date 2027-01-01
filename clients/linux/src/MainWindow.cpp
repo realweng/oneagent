@@ -17,8 +17,12 @@
 #include <QVariantMap>
 
 MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
-    setWindowTitle(QStringLiteral("OneAgent"));
-    setWindowIcon(QIcon::fromTheme(QStringLiteral("oneagent")));
+    setWindowTitle(QStringLiteral("OneAgent — Workbench"));
+    QIcon icon = QIcon::fromTheme(QStringLiteral("oneagent"));
+    if (icon.isNull()) {
+        icon = QIcon(QStringLiteral(":/brand/app-icon-128.png"));
+    }
+    setWindowIcon(icon);
     resize(1360, 860);
     setMinimumSize(1080, 680);
 
@@ -56,7 +60,9 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     // scene is loaded so the first binding evaluation already uses the selected language.
     m_controller->initialize();
     connect(m_controller, &AppController::languageChanged, this, &MainWindow::onLanguageChanged);
+    connect(m_controller, &AppController::activeSectionChanged, this, &MainWindow::updateWindowTitle);
 
+    updateWindowTitle();
     applyChromeTheme();
     loadQml();
 }
@@ -121,7 +127,21 @@ void MainWindow::onThemeChanged() {
     applyChromeTheme();
 }
 
+void MainWindow::updateWindowTitle() {
+    const QString section = m_controller ? m_controller->activeSection() : QStringLiteral("workbench");
+    if (section == QLatin1String("approvals")) {
+        setWindowTitle(tr("OneAgent — Approvals & Diagnostics"));
+    } else if (section == QLatin1String("worktrees")) {
+        setWindowTitle(tr("OneAgent — Worktrees"));
+    } else if (section == QLatin1String("settings")) {
+        setWindowTitle(tr("OneAgent — Settings"));
+    } else {
+        setWindowTitle(tr("OneAgent — Workbench"));
+    }
+}
+
 void MainWindow::onLanguageChanged() {
+    updateWindowTitle();
     if (m_terminal) {
         m_terminal->retranslateUi();
     }

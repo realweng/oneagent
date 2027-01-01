@@ -71,6 +71,19 @@ TerminalPanel::TerminalPanel(QWidget *parent) : QWidget(parent) {
     m_terminal = new QTermWidget(0, this);
     m_terminal->setObjectName(QStringLiteral("OneAgentQTermWidget"));
     QFont mono = QFontDatabase::systemFont(QFontDatabase::FixedFont);
+    const QStringList preferredMono = {
+        QStringLiteral("JetBrains Mono"),        QStringLiteral("Cascadia Mono"),
+        QStringLiteral("DejaVu Sans Mono"),      QStringLiteral("Noto Sans Mono"),
+        QStringLiteral("Liberation Mono"),       QStringLiteral("Ubuntu Mono"),
+        QStringLiteral("Monospace")};
+    const QStringList families = QFontDatabase::families();
+    for (const QString &family : preferredMono) {
+        if (families.contains(family, Qt::CaseInsensitive)) {
+            mono.setFamily(family);
+            mono.setStyleHint(QFont::Monospace);
+            break;
+        }
+    }
     mono.setPointSize(11);
     m_terminal->setTerminalFont(mono);
     root->addWidget(m_terminal, 1);

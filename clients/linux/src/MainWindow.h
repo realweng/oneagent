@@ -20,6 +20,7 @@ private Q_SLOTS:
     void onTerminalVisibilityRequested(bool visible);
     void onThemeChanged();
     void onLanguageChanged();
+    void updateWindowTitle();
 
 private:
     void applyChromeTheme();

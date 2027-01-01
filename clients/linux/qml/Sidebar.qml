@@ -5,20 +5,71 @@ import QtQuick.Layouts
 Rectangle {
     id: sidebar
     readonly property var t: theme.tokens
+    property string currentSection: "workbench"
+    property string filterText: ""
     property bool addingWorkspace: false
+    signal sectionRequested(string section)
+    signal newThreadRequested()
     color: t.sidebarTint
+
+    readonly property var filteredWorkspaces: {
+        var query = filterText.trim().toLowerCase()
+        var list = app.workspaces
+        var out = []
+        for (var i = 0; i < list.length; ++i) {
+            var ws = list[i]
+            var name = ws.name && ws.name.length > 0 ? ws.name : ""
+            var path = ws.root_path && ws.root_path.length > 0 ? ws.root_path : ""
+            if (query.length === 0 || name.toLowerCase().indexOf(query) >= 0
+                    || path.toLowerCase().indexOf(query) >= 0) {
+                out.push(ws)
+            }
+        }
+        return out
+    }
+
+    readonly property var filteredThreads: {
+        var query = filterText.trim().toLowerCase()
+        var list = app.threads
+        var out = []
+        for (var i = 0; i < list.length; ++i) {
+            var thread = list[i]
+            var title = thread.title && thread.title.length > 0 ? thread.title : ""
+            var driver = driverLabel(thread.driver_id)
+            var status = threadStatusLabel(thread.status)
+            if (query.length === 0 || title.toLowerCase().indexOf(query) >= 0
+                    || driver.toLowerCase().indexOf(query) >= 0
+                    || status.toLowerCase().indexOf(query) >= 0) {
+                out.push(thread)
+            }
+        }
+        return out
+    }
+
+    function driverLabel(driver) {
+        if (driver === "claude") {
+            return "Claude Code"
+        }
+        if (driver === "codex") {
+            return "Codex"
+        }
+        if (driver === "kimi") {
+            return "Kimi CLI"
+        }
+        return driver && driver.length > 0 ? driver : "Claude Code"
+    }
 
     function threadStatusLabel(status) {
         if (status === "running") {
-            return qsTr("Running")
+            return qsTr("running")
         }
         if (status === "approval_pending") {
-            return qsTr("Approval needed")
+            return qsTr("waiting")
         }
         if (status === "completed") {
-            return qsTr("Completed")
+            return qsTr("done")
         }
-        return qsTr("Idle")
+        return qsTr("idle")
     }
 
     function threadStatusColor(status) {
@@ -38,25 +89,68 @@ Rectangle {
         anchors.fill: parent
         spacing: 0
 
+        // Primary navigation rows
+        ColumnLayout {
+            Layout.fillWidth: true
+            Layout.leftMargin: t.spaceSm
+            Layout.rightMargin: t.spaceSm
+            Layout.topMargin: 10
+            spacing: 2
+
+            SidebarNavItem {
+                Layout.fillWidth: true
+                iconName: "folder"
+                label: qsTr("Projects")
+                active: sidebar.currentSection === "workbench"
+                onClicked: sidebar.sectionRequested("workbench")
+            }
+            SidebarNavItem {
+                Layout.fillWidth: true
+                iconName: "thread"
+                label: qsTr("Threads")
+                active: false
+                onClicked: sidebar.sectionRequested("workbench")
+            }
+            SidebarNavItem {
+                Layout.fillWidth: true
+                iconName: "shield"
+                label: qsTr("Approval Inbox")
+                badgeCount: app.pendingApprovalCount
+                active: sidebar.currentSection === "approvals"
+                onClicked: sidebar.sectionRequested("approvals")
+            }
+        }
+
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 1
+            Layout.leftMargin: t.spaceMd
+            Layout.rightMargin: t.spaceMd
+            Layout.topMargin: t.spaceSm
+            Layout.bottomMargin: t.spaceSm
+            color: t.hairline
+        }
+
+        // Projects section
         RowLayout {
             Layout.fillWidth: true
-            Layout.leftMargin: t.spaceMd
+            Layout.leftMargin: t.spaceLg
             Layout.rightMargin: t.spaceSm
-            Layout.topMargin: t.spaceMd
-            Layout.preferredHeight: 28
+            Layout.preferredHeight: 22
             spacing: t.spaceXs
 
             Text {
                 Layout.fillWidth: true
-                text: qsTr("Workspaces")
+                text: qsTr("PROJECTS")
                 color: t.textMuted
-                font.pixelSize: t.fontSizeSmall
+                font.pixelSize: t.fontSizeCaption
                 font.bold: true
+                font.letterSpacing: 0.7
             }
-            ActionButton {
-                text: sidebar.addingWorkspace ? qsTr("Cancel") : qsTr("Add")
-                compact: true
-                variant: "ghost"
+            IconButton {
+                iconName: sidebar.addingWorkspace ? "close" : "plus"
+                buttonSize: 24
+                text: sidebar.addingWorkspace ? qsTr("Cancel") : qsTr("Add workspace")
                 onClicked: sidebar.addingWorkspace = !sidebar.addingWorkspace
             }
         }
@@ -66,15 +160,21 @@ Rectangle {
             Layout.fillWidth: true
             Layout.leftMargin: t.spaceMd
             Layout.rightMargin: t.spaceMd
-            Layout.bottomMargin: t.spaceSm
+            Layout.bottomMargin: t.spaceXs
             spacing: t.spaceXs
 
             TextField {
                 id: workspaceField
                 Layout.fillWidth: true
+                Layout.preferredHeight: 28
+                leftPadding: 8
+                rightPadding: 8
+                topPadding: 0
+                bottomPadding: 0
+                verticalAlignment: TextInput.AlignVCenter
                 placeholderText: qsTr("Workspace path")
-                color: t.textPrimary
                 placeholderTextColor: t.textMuted
+                color: t.textPrimary
                 font.pixelSize: t.fontSizeSmall
                 selectByMouse: true
                 background: Rectangle {
@@ -83,13 +183,7 @@ Rectangle {
                     border.width: 1
                     border.color: workspaceField.activeFocus ? t.accent : t.hairlineStrong
                 }
-                onAccepted: {
-                    if (text.trim().length > 0) {
-                        app.addWorkspace(text)
-                        text = ""
-                        sidebar.addingWorkspace = false
-                    }
-                }
+                onAccepted: sidebar.submitWorkspace()
             }
             ActionButton {
                 Layout.fillWidth: true
@@ -97,64 +191,83 @@ Rectangle {
                 compact: true
                 variant: "primary"
                 enabled: workspaceField.text.trim().length > 0
-                onClicked: {
-                    app.addWorkspace(workspaceField.text)
-                    workspaceField.text = ""
-                    sidebar.addingWorkspace = false
-                }
+                onClicked: sidebar.submitWorkspace()
             }
         }
 
         ListView {
             id: workspaceList
             Layout.fillWidth: true
-            Layout.preferredHeight: Math.min(contentHeight, 128)
+            Layout.leftMargin: t.spaceSm
+            Layout.rightMargin: t.spaceSm
+            Layout.preferredHeight: Math.min(contentHeight, 122)
             clip: true
             spacing: 2
-            model: app.workspaces
+            model: sidebar.filteredWorkspaces
 
             delegate: Rectangle {
+                readonly property bool selected: modelData.id === app.activeWorkspaceId
                 width: workspaceList.width
-                height: 38
-                color: modelData.id === app.activeWorkspaceId ? t.selectedBg : "transparent"
+                height: 34
+                radius: t.radiusControl
+                color: selected ? t.selectedBg : (wsMouse.containsMouse ? t.elevatedHoverBg : "transparent")
+                border.width: selected ? 1 : 0
+                border.color: t.hairlineStrong
 
                 RowLayout {
                     anchors.fill: parent
-                    anchors.leftMargin: t.spaceMd
-                    anchors.rightMargin: t.spaceMd
+                    anchors.leftMargin: 10
+                    anchors.rightMargin: 10
                     spacing: t.spaceSm
 
                     Rectangle {
                         implicitWidth: 6
                         implicitHeight: 6
                         radius: 3
-                        color: modelData.id === app.activeWorkspaceId ? t.accent : t.textMuted
+                        color: selected ? t.accent : t.textMuted
                     }
                     Text {
                         Layout.fillWidth: true
                         text: modelData.name && modelData.name.length > 0 ? modelData.name : modelData.root_path
-                        color: t.textSecondary
-                        font.pixelSize: t.fontSizeSmall
+                        color: selected ? t.textPrimary : t.textSecondary
+                        font.pixelSize: 13
+                        font.weight: selected ? Font.Medium : Font.Normal
                         elide: Text.ElideRight
                     }
+                    Text {
+                        text: selected ? qsTr("active") : qsTr("idle")
+                        color: selected ? t.success : t.textMuted
+                        font.pixelSize: t.fontSizeCaption
+                        font.family: "monospace"
+                    }
                 }
-                ToolTip.visible: workspaceMouse.containsMouse
+                ToolTip.visible: wsMouse.containsMouse
+                ToolTip.delay: 500
                 ToolTip.text: modelData.root_path
                 MouseArea {
-                    id: workspaceMouse
+                    id: wsMouse
                     anchors.fill: parent
                     hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        app.selectWorkspace(modelData.id)
+                        sidebar.sectionRequested("workbench")
+                    }
                 }
             }
         }
 
         Text {
-            visible: app.workspaces.length === 0 && !sidebar.addingWorkspace
-            Layout.leftMargin: t.spaceMd
+            visible: sidebar.filteredWorkspaces.length === 0 && !sidebar.addingWorkspace
+            Layout.fillWidth: true
+            Layout.leftMargin: t.spaceLg
+            Layout.rightMargin: t.spaceLg
+            Layout.topMargin: t.spaceXs
             Layout.bottomMargin: t.spaceSm
-            text: qsTr("No workspaces yet")
+            text: app.workspaces.length === 0 ? qsTr("No workspaces yet") : qsTr("No matching workspaces")
             color: t.textMuted
             font.pixelSize: t.fontSizeSmall
+            elide: Text.ElideRight
         }
 
         Rectangle {
@@ -162,83 +275,122 @@ Rectangle {
             Layout.preferredHeight: 1
             Layout.leftMargin: t.spaceMd
             Layout.rightMargin: t.spaceMd
+            Layout.topMargin: t.spaceSm
+            Layout.bottomMargin: t.spaceSm
             color: t.hairline
         }
 
+        // Parallel threads section
         RowLayout {
             Layout.fillWidth: true
-            Layout.leftMargin: t.spaceMd
+            Layout.leftMargin: t.spaceLg
             Layout.rightMargin: t.spaceSm
-            Layout.topMargin: t.spaceMd
-            Layout.preferredHeight: 28
+            Layout.preferredHeight: 22
             spacing: t.spaceXs
 
             Text {
                 Layout.fillWidth: true
-                text: qsTr("Threads")
+                text: qsTr("PARALLEL THREADS")
                 color: t.textMuted
-                font.pixelSize: t.fontSizeSmall
+                font.pixelSize: t.fontSizeCaption
                 font.bold: true
+                font.letterSpacing: 0.7
             }
-            ActionButton {
+            IconButton {
+                iconName: "plus"
+                buttonSize: 24
                 text: qsTr("New Thread")
-                compact: true
-                variant: "ghost"
                 enabled: app.connected
-                onClicked: app.createThread("")
+                onClicked: sidebar.newThreadRequested()
             }
+        }
+
+        Text {
+            visible: sidebar.filteredThreads.length === 0
+            Layout.fillWidth: true
+            Layout.leftMargin: t.spaceLg
+            Layout.rightMargin: t.spaceLg
+            Layout.topMargin: t.spaceXs
+            text: app.threads.length === 0 ? qsTr("No threads yet") : qsTr("No matching threads")
+            color: t.textMuted
+            font.pixelSize: t.fontSizeSmall
+            elide: Text.ElideRight
         }
 
         ListView {
             id: threadList
+            visible: sidebar.filteredThreads.length > 0
             Layout.fillWidth: true
             Layout.fillHeight: true
+            Layout.leftMargin: t.spaceSm
+            Layout.rightMargin: t.spaceSm
+            Layout.topMargin: 2
             clip: true
             spacing: 2
-            model: app.threads
+            model: sidebar.filteredThreads
 
             delegate: Rectangle {
-                width: threadList.width - 2 * t.spaceSm
-                x: t.spaceSm
-                height: 52
+                readonly property bool selected: modelData.id === app.activeThreadId
+                width: threadList.width
+                height: 48
                 radius: t.radiusControl
-                color: modelData.id === app.activeThreadId
-                       ? t.selectedBg
-                       : (threadMouse.containsMouse ? t.elevatedHoverBg : "transparent")
-                border.width: modelData.id === app.activeThreadId ? 1 : 0
+                color: selected ? t.selectedBg : (threadMouse.containsMouse ? t.elevatedHoverBg : "transparent")
+                border.width: selected ? 1 : 0
                 border.color: t.hairlineStrong
+
+                Rectangle {
+                    visible: selected
+                    anchors.left: parent.left
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 3
+                    height: 22
+                    radius: 1.5
+                    color: t.accent
+                }
 
                 ColumnLayout {
                     anchors.fill: parent
-                    anchors.leftMargin: t.spaceSm
-                    anchors.rightMargin: t.spaceSm
-                    anchors.topMargin: 7
-                    anchors.bottomMargin: 7
-                    spacing: 4
+                    anchors.leftMargin: 10
+                    anchors.rightMargin: 8
+                    anchors.topMargin: 6
+                    anchors.bottomMargin: 6
+                    spacing: 2
 
                     RowLayout {
                         Layout.fillWidth: true
-                        spacing: t.spaceSm
-
-                        Text {
-                            Layout.fillWidth: true
-                            text: modelData.title && modelData.title.length > 0 ? modelData.title : qsTr("New Thread")
-                            color: t.textPrimary
-                            font.pixelSize: t.fontSizeBody
-                            font.weight: modelData.id === app.activeThreadId ? Font.Medium : Font.Normal
-                            elide: Text.ElideRight
-                        }
+                        spacing: 6
                         Rectangle {
                             implicitWidth: 6
                             implicitHeight: 6
                             radius: 3
                             color: sidebar.threadStatusColor(modelData.status)
                         }
+                        Text {
+                            Layout.fillWidth: true
+                            text: modelData.title && modelData.title.length > 0 ? modelData.title : qsTr("New Thread")
+                            color: t.textPrimary
+                            font.pixelSize: 13
+                            font.weight: selected ? Font.Medium : Font.Normal
+                            elide: Text.ElideRight
+                        }
                     }
-                    Text {
-                        text: sidebar.threadStatusLabel(modelData.status)
-                        color: t.textMuted
-                        font.pixelSize: t.fontSizeSmall
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 12
+                        spacing: 4
+                        Text {
+                            Layout.fillWidth: true
+                            text: sidebar.driverLabel(modelData.driver_id)
+                            color: t.textMuted
+                            font.pixelSize: t.fontSizeCaption
+                            elide: Text.ElideRight
+                        }
+                        Text {
+                            text: sidebar.threadStatusLabel(modelData.status)
+                            color: sidebar.threadStatusColor(modelData.status)
+                            font.pixelSize: t.fontSizeCaption
+                            font.family: "monospace"
+                        }
                     }
                 }
 
@@ -246,19 +398,29 @@ Rectangle {
                     id: threadMouse
                     anchors.fill: parent
                     hoverEnabled: true
-                    onClicked: app.selectThread(modelData.id)
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        app.selectThread(modelData.id)
+                        sidebar.sectionRequested("workbench")
+                    }
                 }
             }
         }
 
-        Text {
-            visible: app.threads.length === 0
-            Layout.alignment: Qt.AlignHCenter
-            Layout.topMargin: t.spaceMd
-            Layout.bottomMargin: t.spaceMd
-            text: qsTr("No threads yet")
-            color: t.textMuted
-            font.pixelSize: t.fontSizeSmall
+        Item {
+            Layout.fillHeight: true
+        }
+
+        // Settings entry + daemon footer
+        SidebarNavItem {
+            Layout.fillWidth: true
+            Layout.leftMargin: t.spaceSm
+            Layout.rightMargin: t.spaceSm
+            Layout.bottomMargin: 4
+            iconName: "settings"
+            label: qsTr("Settings")
+            active: sidebar.currentSection === "settings"
+            onClicked: sidebar.sectionRequested("settings")
         }
 
         Rectangle {
@@ -269,27 +431,42 @@ Rectangle {
 
         RowLayout {
             Layout.fillWidth: true
-            Layout.leftMargin: t.spaceMd
+            Layout.leftMargin: t.spaceLg
             Layout.rightMargin: t.spaceMd
             Layout.topMargin: t.spaceSm
             Layout.bottomMargin: t.spaceSm
             spacing: t.spaceSm
 
             Rectangle {
-                implicitWidth: 8
-                implicitHeight: 8
-                radius: 4
-                color: app.connected ? t.success : t.danger
+                implicitWidth: 6
+                implicitHeight: 6
+                radius: 3
+                color: app.connected ? t.success : (app.statusMessage === qsTr("Connecting to daemon…") ? t.warning : t.danger)
             }
             Text {
                 Layout.fillWidth: true
-                text: app.statusMessage.length > 0
-                      ? app.statusMessage
-                      : (app.connected ? qsTr("Connected") : qsTr("Offline"))
-                color: t.textMuted
-                font.pixelSize: t.fontSizeSmall
+                text: app.connected
+                      ? (app.daemonPid > 0 ? qsTr("Daemon Online · PID %1").arg(app.daemonPid) : qsTr("Daemon Online"))
+                      : app.statusMessage
+                color: app.connected ? t.textSecondary : t.textMuted
+                font.pixelSize: t.fontSizeCaption
+                font.family: "monospace"
                 elide: Text.ElideRight
             }
         }
+    }
+
+    function submitWorkspace() {
+        if (!workspaceField) {
+            return
+        }
+        var path = workspaceField.text.trim()
+        if (path.length === 0) {
+            return
+        }
+        app.addWorkspace(path)
+        workspaceField.text = ""
+        addingWorkspace = false
+        sectionRequested("workbench")
     }
 }

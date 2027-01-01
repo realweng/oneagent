@@ -112,7 +112,29 @@ qt_add_resources(oneagent-linux "oneagent_qml"
     qml/Inspector.qml
     qml/SettingsSheet.qml
     qml/ActionButton.qml
+    qml/Icon.qml
+    qml/Chip.qml
+    qml/IconButton.qml
+    qml/NavTab.qml
+    qml/SearchField.qml
+    qml/SegmentButton.qml
+    qml/SidebarNavItem.qml
+    qml/AppTextField.qml
+    qml/SettingsCard.qml
+    qml/ApprovalsPage.qml
+    qml/WorktreesPage.qml
+    qml/NewThreadDialog.qml
 )
+
+# Brand icon embedded for the window/tray icon fallback and QML brand anchors.
+set(ONEAGENT_BRAND_ICON_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../docs/designs/brand/kit/png")
+if(EXISTS "${ONEAGENT_BRAND_ICON_DIR}/app-icon-128.png")
+  qt_add_resources(oneagent-linux "oneagent_brand"
+    PREFIX "/brand"
+    BASE "${ONEAGENT_BRAND_ICON_DIR}"
+    FILES "${ONEAGENT_BRAND_ICON_DIR}/app-icon-128.png"
+  )
+endif()
 
 # Compile zh_CN / en_US .ts files at build time and embed the .qm under qrc:/i18n/.
 qt_add_translations(oneagent-linux
