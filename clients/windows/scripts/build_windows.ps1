@@ -15,6 +15,9 @@ Debug or Release (default Release).
 .PARAMETER Platform
 x64 or ARM64 (default x64).
 
+.PARAMETER Version
+Version string embedded in the Go daemon (default: $env:VERSION or 0.1.0-dev).
+
 .PARAMETER CertThumbprint
 Optional SHA-1 thumbprint of a code-signing certificate for signtool.
 
@@ -28,6 +31,8 @@ param(
 
     [ValidateSet('x64', 'ARM64')]
     [string]$Platform = 'x64',
+
+    [string]$Version = '',
 
     [switch]$SkipDaemon,
     [switch]$SkipApp,
@@ -47,9 +52,24 @@ $ManifestPath = Join-Path $WindowsDir 'src\OneAgent.Windows\Package.appxmanifest
 $DistDir = Join-Path $WindowsDir 'dist'
 $PublishDir = Join-Path $DistDir "publish\$Platform"
 $StageDir = Join-Path $DistDir "msix-stage\$Platform"
-$DaemonPath = Join-Path $RepoRoot 'bin\windows\oneagent.exe'
+$DaemonPath = if ($Platform -eq 'ARM64') {
+    Join-Path $RepoRoot 'bin\windows\arm64\oneagent.exe'
+} else {
+    Join-Path $RepoRoot 'bin\windows\oneagent.exe'
+}
 $MsixPath = Join-Path $DistDir "OneAgent.Windows_0.1.0.0_$Platform.msix"
 $MaxDaemonBytes = 18 * 1024 * 1024
+
+if ([string]::IsNullOrWhiteSpace($Version)) {
+    if (-not [string]::IsNullOrWhiteSpace($env:VERSION)) {
+        $Version = $env:VERSION
+    } else {
+        $Version = '0.1.0-dev'
+    }
+}
+if ($Version -notmatch '^[A-Za-z0-9._+-]+$') {
+    throw "Invalid Version string: $Version"
+}
 
 if ($Platform -eq 'ARM64') {
     $Runtime = 'win-arm64'
@@ -65,16 +85,31 @@ function Find-WindowsSdkTool {
     if ($cmd) {
         return $cmd.Source
     }
+    $hostArch = $env:PROCESSOR_ARCHITECTURE
+    $archDirs = if ($hostArch -eq 'ARM64') { @('arm64', 'x64', 'x86') } else { @('x64', 'x86', 'arm64') }
     $kitsRoot = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin'
     if (Test-Path $kitsRoot) {
-        $archDir = if ($Platform -eq 'ARM64') { 'arm64' } else { 'x64' }
-        $found = Get-ChildItem -Path $kitsRoot -Directory -ErrorAction SilentlyContinue |
-            Sort-Object Name -Descending |
-            ForEach-Object { Join-Path $_.FullName "$archDir\$Name" } |
-            Where-Object { Test-Path $_ } |
-            Select-Object -First 1
-        if ($found) {
-            return $found
+        foreach ($archDir in $archDirs) {
+            $found = Get-ChildItem -Path $kitsRoot -Directory -ErrorAction SilentlyContinue |
+                Sort-Object Name -Descending |
+                ForEach-Object { Join-Path $_.FullName "$archDir\$Name" } |
+                Where-Object { Test-Path $_ } |
+                Select-Object -First 1
+            if ($found) {
+                return $found
+            }
+        }
+    }
+    $nugetRoot = Join-Path $env:USERPROFILE '.nuget\packages\microsoft.windows.sdk.buildtools'
+    if (Test-Path $nugetRoot) {
+        foreach ($archDir in $archDirs) {
+            $found = Get-ChildItem -Path $nugetRoot -Recurse -Filter $Name -File -ErrorAction SilentlyContinue |
+                Where-Object { $_.FullName -match "\\$archDir\\" } |
+                Sort-Object FullName -Descending |
+                Select-Object -First 1
+            if ($found) {
+                return $found.FullName
+            }
         }
     }
     return ''
@@ -97,7 +132,7 @@ if (-not $SkipDaemon) {
         $env:GOARCH = $GoArch
         Push-Location $RepoRoot
         try {
-            & go build -trimpath -ldflags '-s -w -X oneagent/internal/cli.Version=0.1.0-dev' -o $DaemonPath ./cmd/oneagent
+            & go build -trimpath -ldflags "-s -w -X oneagent/internal/cli.Version=$Version" -o $DaemonPath ./cmd/oneagent
             if ($LASTEXITCODE -ne 0) {
                 throw "go build failed with exit code $LASTEXITCODE"
             }
@@ -163,6 +198,13 @@ if (Test-Path $StageDir) {
 New-Item -ItemType Directory -Force -Path $StageDir | Out-Null
 Copy-Item -Recurse -Force (Join-Path $PublishDir '*') $StageDir
 Copy-Item -Force $ManifestPath (Join-Path $StageDir 'AppxManifest.xml')
+# Package.appxmanifest is checked in with x64 as the placeholder architecture;
+# rewrite the Identity architecture for the selected target before packing.
+$manifestArch = if ($Platform -eq 'ARM64') { 'arm64' } else { 'x64' }
+$manifestXml = Get-Content -Raw -Encoding UTF8 $ManifestPath
+$manifestXml = [regex]::Replace($manifestXml, 'ProcessorArchitecture="[^"]*"', "ProcessorArchitecture=`"$manifestArch`"")
+$manifestDest = Join-Path $StageDir 'AppxManifest.xml'
+[System.IO.File]::WriteAllText($manifestDest, $manifestXml, (New-Object System.Text.UTF8Encoding($false)))
 if (-not (Test-Path (Join-Path $StageDir 'oneagent.exe'))) {
     Copy-Item -Force $DaemonPath (Join-Path $StageDir 'oneagent.exe')
 }

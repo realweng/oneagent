@@ -75,28 +75,47 @@ cmake --install clients/linux/build --prefix /usr/local
 The CMake configure step fails if `Qt6::Core` resolves to a static library; Qt 6 must
 stay dynamically linked.
 
-## AppImage packaging
+## Linux packages (deb / rpm) and AppImage
+
+`clients/linux/scripts/build_packages.sh` builds self-contained `.deb` and
+`.rpm` packages for `amd64` and `arm64` (x86_64 / aarch64) with the Go daemon,
+Qt 6 runtime, QTermWidget and required plugins/QML modules installed under
+`/usr/lib/oneagent/`:
 
 ```bash
-# Builds/validates the Linux Go daemon, stages an AppDir, bundles Qt libs/plugins,
-# then invokes appimagetool if available.
-clients/linux/scripts/build_appimage.sh
+# Build the client and both package formats for the host architecture
+clients/linux/scripts/build_packages.sh --format deb,rpm --arch amd64 --version 0.1.0 --build
 
-# Optional flags:
-clients/linux/scripts/build_appimage.sh --build            # run CMake build first
-clients/linux/scripts/build_appimage.sh --skip-daemon      # reuse bin/linux/oneagent
+# Build only one format, or package prebuilt binaries
+clients/linux/scripts/build_packages.sh --format rpm --arch amd64 --version 0.1.0 --build
+clients/linux/scripts/build_packages.sh --format deb,rpm --arch amd64 \
+  --client clients/linux/build/amd64/oneagent-linux \
+  --daemon bin/linux/amd64/oneagent --skip-daemon
+```
+
+Outputs default to `dist/linux/<deb-arch>/` (`oneagent_<version>-1_<arch>.deb`
+and `oneagent-<version>-1.<rpm-arch>.rpm`). The script requires `dpkg-deb` for
+deb and `rpmbuild` for rpm, checks the Go daemon is < 18 MiB, verifies dynamic
+Qt 6 linking, detects the minimum GLIBC version with `objdump -T`, installs
+desktop/icon/color-scheme/doc files, and writes a `/usr/bin/oneagent-linux`
+launcher that exports `LD_LIBRARY_PATH`, `QT_PLUGIN_PATH`, `QML2_IMPORT_PATH`,
+and `QML_IMPORT_PATH`.
+
+The AppImage build remains available:
+
+```bash
+clients/linux/scripts/build_appimage.sh --arch amd64 --version 0.1.0 --build
+clients/linux/scripts/build_appimage.sh --skip-daemon --arch arm64 --version 0.1.0
 clients/linux/scripts/build_appimage.sh --require-appimagetool
 ```
 
-Environment overrides: `BUILD_DIR`, `DIST_DIR`, `QT_PLUGINS_DIR`, `QT_QML_DIR`,
-`APPIMAGETOOL`. If `appimagetool` is not installed, the script leaves the staged
-`OneAgent.AppDir` in `dist/` and prints the exact command to finish the image. The
-AppDir bundles:
-
-- `usr/bin/oneagent-linux`
-- `usr/lib/oneagent/oneagent` (Go daemon)
-- Qt 6 + QTermWidget shared libraries and required Qt platform plugins
-- `usr/share/applications/oneagent.desktop`, brand icon, `NOTICE.md`, license notices
+Environment overrides include `BUILD_DIR`, `DIST_DIR`, `QT_PLUGINS_DIR`,
+`QT_QML_DIR`, `QTERMWIDGET_SCHEMES_DIR`, `APPIMAGETOOL`, `VERSION`, and
+`CLIENT_BIN`/`DAEMON_BIN`. If `appimagetool` is not installed, the AppImage
+script leaves the staged `OneAgent.AppDir` in `dist/linux/<arch>/` and prints
+the exact command to finish the image. See
+[docs/release/packaging.md](../../docs/release/packaging.md) for the GitHub
+Actions release matrix and artifact layout.
 
 ## Translations
 
@@ -120,14 +139,25 @@ python3 clients/linux/scripts/static_check.py
 
 ## Validation status
 
-This workspace is developed on macOS without a local Linux Qt 6 / QTermWidget
-toolchain, so `cmake` configure and native compilation are **pending validation on a
-Linux host or CI runner**. Source, CMake wiring, translations, desktop metadata,
-license notices and the AppImage script are complete and statically checked. Validate
-on Linux with:
+Validated on Linux in the devbox Ubuntu 20.04 build container with Qt 6.6.3 and
+QTermWidget 2.4.0 (amd64):
 
-1. `cmake -S clients/linux -B build -G Ninja && cmake --build build`
-2. Launch `oneagent-linux` with `ONEAGENT_BIN=bin/linux/oneagent` and verify Light/Dark,
-   zh_CN/en_US switching, UDS streaming, approvals, git diff, and terminal drawer.
-3. Run `clients/linux/scripts/build_appimage.sh --build` and verify dynamic Qt
-   dependencies (`ldd`) and LGPL notices inside the AppImage.
+1. `clients/linux/scripts/build_packages.sh --format deb --arch amd64 --version 0.1.0 --build`
+   built `oneagent_0.1.0-1_amd64.deb`; `dpkg -i` succeeded and
+   `oneagent-linux --version` printed `OneAgentLinux 0.1.0`.
+2. Clean-environment `ldd` with the installed launcher's `LD_LIBRARY_PATH`
+   resolved Qt 6 and `libqtermwidget6.so.2` from `/usr/lib/oneagent/lib`.
+3. An Xvfb smoke launch (`oneagent-linux --debug`) started the Qt client and
+   bundled daemon over UDS and completed approval/workspace/thread/daemon IPC
+   calls (terminated by the 8-second timeout as expected).
+4. `build_packages.sh --format rpm --arch amd64 --version 0.1.0 --build` built
+   `oneagent-0.1.0-1.x86_64.rpm`; `rpm -qip` / `rpm -qlp` verified metadata,
+   architecture, file layout, and the `glibc >= 2.30` dependency. Installation on
+   an RPM-based distribution was not run locally.
+5. `arm64` package builds and the GitHub Actions Qt 6.8.3 toolchain path are
+   covered by `.github/workflows/release.yml` and remain to be validated by the
+   first workflow run.
+
+Remaining functional validation on a Linux desktop session: Light/Dark theme
+switching, `zh_CN`/`en_US` switching, UDS streaming, approvals, git diff, and
+the terminal drawer.

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Builds dist/OneAgent-<version>.dmg for the pure-native macOS client.
+# Builds dist/OneAgent-<version>-macos-<arch>.dmg for the pure-native macOS client.
 #
 # Signing modes:
 #   (default)                  ad-hoc codesign ("-"), suitable for local testing
@@ -18,6 +18,9 @@
 #                              values are never echoed or logged by this script.
 #
 # Other options:
+#   --arch <arm64|x86_64>      target macOS architecture (default: host architecture)
+#   --version <version>        override CFBundleShortVersionString and output filename version
+#   --app-dir <path>           override the app bundle output path
 #   --skip-bundle              reuse an existing dist/OneAgent.app
 #   --output <path>            override the output DMG path
 #   -h, --help                 show this help
@@ -31,7 +34,9 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MACOS_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 REPO_ROOT="$(cd "$MACOS_DIR/../.." && pwd)"
 INFO_PLIST="$MACOS_DIR/Resources/Info.plist"
-APP_DIR="$REPO_ROOT/dist/OneAgent.app"
+APP_DIR="${ONEAGENT_APP_DIR:-$REPO_ROOT/dist/OneAgent.app}"
+ARCH="$(uname -m)"
+VERSION_OVERRIDE="${VERSION:-}"
 
 SIGN_IDENTITY="${ONEAGENT_SIGN_IDENTITY:-}"
 NOTARIZE=0
@@ -40,7 +45,7 @@ SKIP_BUNDLE=0
 OUTPUT_DMG=""
 
 usage() {
-  sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 log() {
@@ -72,6 +77,21 @@ while [[ $# -gt 0 ]]; do
       NOTARY_PROFILE="$2"
       shift 2
       ;;
+    --arch)
+      [[ $# -ge 2 && -n "$2" ]] || die "--arch requires a value"
+      ARCH="$2"
+      shift 2
+      ;;
+    --version)
+      [[ $# -ge 2 && -n "$2" ]] || die "--version requires a value"
+      VERSION_OVERRIDE="$2"
+      shift 2
+      ;;
+    --app-dir)
+      [[ $# -ge 2 && -n "$2" ]] || die "--app-dir requires a path"
+      APP_DIR="$2"
+      shift 2
+      ;;
     --skip-bundle)
       SKIP_BUNDLE=1
       shift
@@ -91,6 +111,15 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+case "$ARCH" in
+  arm64|x86_64) ;;
+  *) die "unsupported macOS architecture: $ARCH (expected arm64 or x86_64)" ;;
+esac
+
+if [[ -n "$VERSION_OVERRIDE" && ! "$VERSION_OVERRIDE" =~ ^[A-Za-z0-9._+-]+$ ]]; then
+  die "invalid version string: $VERSION_OVERRIDE"
+fi
+
 if [[ -z "$SIGN_IDENTITY" ]]; then
   SIGN_IDENTITY="-"
 fi
@@ -104,13 +133,16 @@ if [[ "$NOTARIZE" == "1" ]]; then
   fi
 fi
 
-VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$INFO_PLIST" 2>/dev/null || true)"
+VERSION="$VERSION_OVERRIDE"
+if [[ -z "$VERSION" ]]; then
+  VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$INFO_PLIST" 2>/dev/null || true)"
+fi
 if [[ -z "$VERSION" ]]; then
   VERSION="0.0.0"
 fi
 
 if [[ -z "$OUTPUT_DMG" ]]; then
-  OUTPUT_DMG="$REPO_ROOT/dist/OneAgent-${VERSION}.dmg"
+  OUTPUT_DMG="$REPO_ROOT/dist/OneAgent-${VERSION}-macos-${ARCH}.dmg"
 fi
 mkdir -p "$(dirname "$OUTPUT_DMG")"
 
@@ -118,8 +150,12 @@ if [[ "$SKIP_BUNDLE" == "1" ]]; then
   [[ -d "$APP_DIR" ]] || die "--skip-bundle set but $APP_DIR does not exist"
   log "reusing existing app bundle: $APP_DIR"
 else
-  log "assembling app bundle..."
-  bash "$SCRIPT_DIR/bundle_app.sh"
+  log "assembling app bundle for $ARCH..."
+  bash "$SCRIPT_DIR/bundle_app.sh" --arch "$ARCH" --app-dir "$APP_DIR" --version "$VERSION"
+fi
+
+if ! lipo -archs "$APP_DIR/Contents/MacOS/OneAgent" | grep -qw "$ARCH"; then
+  die "app bundle architecture mismatch (expected $ARCH): $APP_DIR"
 fi
 
 # Signing: ad-hoc by default, or Developer ID Application with hardened runtime.

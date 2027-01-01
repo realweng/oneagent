@@ -1,5 +1,7 @@
 cmake_minimum_required(VERSION 3.21)
-project(OneAgentLinux VERSION 0.1.0 LANGUAGES CXX)
+
+set(ONEAGENT_VERSION "0.1.0" CACHE STRING "OneAgent package version")
+project(OneAgentLinux VERSION ${ONEAGENT_VERSION} LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

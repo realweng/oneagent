@@ -1,0 +1,346 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing release tag to build (e.g. v0.2.0)'
+        required: true
+        type: string
+      publish:
+        description: 'Create or update the GitHub Release after all builds pass'
+        required: true
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+
+jobs:
+  prepare:
+    name: Validate release tag
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
+    steps:
+      - name: Checkout release tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+          fetch-depth: 0
+
+      - name: Validate tag and derive version
+        id: meta
+        env:
+          TAG_INPUT: ${{ inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          tag="$TAG_INPUT"
+          if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-.+][0-9A-Za-z0-9.-]+)?$ ]]; then
+            echo "::error::Release tag must match v<major>.<minor>.<patch> (got: $tag)"
+            exit 1
+          fi
+          git fetch --tags --force origin >/dev/null 2>&1 || true
+          git rev-parse -q --verify "refs/tags/$tag" >/dev/null || {
+            echo "::error::Tag $tag does not exist; create and push it first."
+            exit 1
+          }
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+
+  linux:
+    name: Linux ${{ matrix.arch }} (deb + rpm)
+    needs: prepare
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+            qt_host: linux
+            qt_arch: linux_gcc_64
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            qt_host: linux_arm64
+            qt_arch: linux_gcc_arm64
+    steps:
+      - name: Checkout release tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.tag }}
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Install Linux build dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            ca-certificates curl xz-utils p7zip-full python3-venv \
+            cmake ninja-build g++ make pkg-config rpm dpkg-dev \
+            libgl1 libegl1 libopengl0 libglx0 libdbus-1-3 libfontconfig1 libfreetype6 \
+            libx11-xcb1 libxcb1 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
+            libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-sync1 libxcb-xfixes0 \
+            libxcb-xinerama0 libxcb-xkb1 libxkbcommon0 libxkbcommon-x11-0 \
+            libsm6 libice6 libxi6 libxtst6 libglib2.0-0t64
+
+      - name: Install Qt 6.8.3 official binaries
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/aqt"
+          "$RUNNER_TEMP/aqt/bin/pip" install --quiet aqtinstall
+          "$RUNNER_TEMP/aqt/bin/aqt" install-qt \
+            "${{ matrix.qt_host }}" desktop 6.8.3 "${{ matrix.qt_arch }}" -O "$HOME/Qt"
+          QMAKE="$(find "$HOME/Qt/6.8.3" -type f -name qmake6 -path '*/bin/*' -print -quit)"
+          if [[ -z "$QMAKE" ]]; then
+            echo "::error::qmake6 not found after aqt install"
+            find "$HOME/Qt" -maxdepth 3 -type d -print || true
+            exit 1
+          fi
+          QT_ROOT="$(dirname "$(dirname "$QMAKE")")"
+          test -f "$QT_ROOT/lib/cmake/Qt6/Qt6Config.cmake"
+          echo "QT_ROOT=$QT_ROOT" >> "$GITHUB_ENV"
+
+      - name: Build lxqt-build-tools and QTermWidget 2.4.0
+        run: |
+          set -euo pipefail
+          PREFIX="$RUNNER_TEMP/oneagent-prefix"
+          SRC="$RUNNER_TEMP/oneagent-src"
+          mkdir -p "$PREFIX" "$SRC"
+          cd "$SRC"
+          curl -fsSL -o lxqt-build-tools.tar.xz \
+            https://github.com/lxqt/lxqt-build-tools/releases/download/2.4.0/lxqt-build-tools-2.4.0.tar.xz
+          curl -fsSL -o qtermwidget.tar.xz \
+            https://github.com/lxqt/qtermwidget/releases/download/2.4.0/qtermwidget-2.4.0.tar.xz
+          tar -xf lxqt-build-tools.tar.xz
+          tar -xf qtermwidget.tar.xz
+          cmake -S lxqt-build-tools-2.4.0 -B build-lxqt -G Ninja \
+            -DCMAKE_INSTALL_PREFIX="$PREFIX" \
+            -DCMAKE_PREFIX_PATH="$QT_ROOT"
+          cmake --build build-lxqt
+          cmake --install build-lxqt
+          cmake -S qtermwidget-2.4.0 -B build-qtermwidget -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX="$PREFIX" \
+            -DCMAKE_PREFIX_PATH="$QT_ROOT;$PREFIX"
+          cmake --build build-qtermwidget
+          cmake --install build-qtermwidget
+          test -f "$PREFIX/share/qtermwidget6/color-schemes/DarkPastels.colorscheme"
+          echo "QTERMWIDGET_PREFIX=$PREFIX" >> "$GITHUB_ENV"
+          echo "$QT_ROOT/bin" >> "$GITHUB_PATH"
+          echo "$PREFIX/bin" >> "$GITHUB_PATH"
+
+      - name: Build Linux client and deb/rpm packages
+        env:
+          RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          export CMAKE_PREFIX_PATH="$QT_ROOT:$QTERMWIDGET_PREFIX"
+          export QT_PLUGINS_DIR="$QT_ROOT/plugins"
+          export QT_QML_DIR="$QT_ROOT/qml"
+          export QTERMWIDGET_SCHEMES_DIR="$QTERMWIDGET_PREFIX/share/qtermwidget6/color-schemes"
+          export LD_LIBRARY_PATH="$QT_ROOT/lib:$QTERMWIDGET_PREFIX/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          # deb/rpm versions use '~' for pre-release ordering (hyphen is not
+          # accepted in RPM Version fields).
+          LINUX_VERSION="${RELEASE_VERSION//-/\~}"
+          bash clients/linux/scripts/build_packages.sh \
+            --format deb,rpm \
+            --arch "${{ matrix.arch }}" \
+            --version "$LINUX_VERSION" \
+            --build \
+            --output-dir "dist/linux/${{ matrix.arch }}"
+
+      - name: Inspect package metadata
+        run: |
+          set -euo pipefail
+          ls -lh "dist/linux/${{ matrix.arch }}"
+          deb="$(find "dist/linux/${{ matrix.arch }}" -maxdepth 1 -name '*.deb' -print -quit)"
+          rpm="$(find "dist/linux/${{ matrix.arch }}" -maxdepth 1 -name '*.rpm' -print -quit)"
+          test -n "$deb"
+          test -n "$rpm"
+          dpkg-deb --info "$deb"
+          rpm -qip "$rpm"
+
+      - name: Upload Linux packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-${{ matrix.arch }}
+          path: |
+            dist/linux/${{ matrix.arch }}/*.deb
+            dist/linux/${{ matrix.arch }}/*.rpm
+          if-no-files-found: error
+          retention-days: 14
+
+  windows:
+    name: Windows ${{ matrix.arch }} (MSIX)
+    needs: prepare
+    runs-on: windows-2025
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            platform: x64
+          - arch: arm64
+            platform: ARM64
+    steps:
+      - name: Checkout release tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.tag }}
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Set up .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Build Windows client and MSIX
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          ./clients/windows/scripts/build_windows.ps1 `
+            -Platform ${{ matrix.platform }} `
+            -Version "${{ needs.prepare.outputs.version }}" `
+            -RequireMakeAppx
+
+      - name: Stage release MSIX
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $msix = Get-ChildItem -Path clients/windows/dist -Filter "OneAgent.Windows_*_${{ matrix.platform }}.msix" |
+            Sort-Object LastWriteTime -Descending |
+            Select-Object -First 1
+          if (-not $msix) {
+            throw "MSIX artifact not found for platform ${{ matrix.platform }}"
+          }
+          New-Item -ItemType Directory -Force -Path dist/release | Out-Null
+          $dest = "dist/release/OneAgent-${{ needs.prepare.outputs.version }}-windows-${{ matrix.arch }}.msix"
+          Copy-Item -Force $msix.FullName $dest
+          Get-Item $dest | Format-List FullName, Length
+
+      - name: Upload Windows MSIX
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-${{ matrix.arch }}
+          path: dist/release/*.msix
+          if-no-files-found: error
+          retention-days: 14
+
+  macos:
+    name: macOS ${{ matrix.arch }} (DMG)
+    needs: prepare
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            runner: macos-15
+          - arch: x86_64
+            runner: macos-15-intel
+    steps:
+      - name: Checkout release tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.tag }}
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Build macOS DMG
+        run: |
+          set -euo pipefail
+          bash clients/macos/scripts/build_dmg.sh \
+            --ad-hoc \
+            --arch "${{ matrix.arch }}" \
+            --version "${{ needs.prepare.outputs.version }}"
+          lipo -archs "dist/OneAgent.app/Contents/MacOS/OneAgent"
+          ls -lh "dist/OneAgent-${{ needs.prepare.outputs.version }}-macos-${{ matrix.arch }}.dmg"
+
+      - name: Upload macOS DMG
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-${{ matrix.arch }}
+          path: dist/OneAgent-${{ needs.prepare.outputs.version }}-macos-${{ matrix.arch }}.dmg
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    name: Publish GitHub Release
+    needs: [prepare, linux, windows, macos]
+    if: >-
+      ${{
+        !cancelled() &&
+        needs.prepare.result == 'success' &&
+        needs.linux.result == 'success' &&
+        needs.windows.result == 'success' &&
+        needs.macos.result == 'success' &&
+        (github.event_name == 'push' || inputs.publish)
+      }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Download all build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate and verify SHA256SUMS.txt
+        run: |
+          set -euo pipefail
+          cd release-assets
+          find . -maxdepth 1 -type f ! -name 'SHA256SUMS.txt' -print0 \
+            | sort -z \
+            | xargs -0 sha256sum > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          assets=(release-assets/*)
+          test "${#assets[@]}" -gt 0
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${assets[@]}" --clobber
+          else
+            gh release create "$TAG" "${assets[@]}" \
+              --title "OneAgent ${VERSION}" \
+              --generate-notes \
+              --verify-tag
+          fi

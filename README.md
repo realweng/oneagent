@@ -7,7 +7,7 @@ Local-first, cross-platform desktop Agent orchestration platform built on the **
 - **Shared Core (V1a · Done)**: Go 1.24+ single static binary (`CGO_ENABLED=0`) handling frozen ACP v1 stdio orchestration (`kimi`, `claude`, `codex`, and custom ACP profiles), per-repo Git Worktree locking, Fail-Closed human approvals with `O_NOFOLLOW` path guards, scoped `mcp_lease_token`s, hybrid persistence (SQLite WAL `control.db` + per-thread NDJSON event logs), structured locale-independent `error_code`s, and zero-overhead Debug tracing (`internal/diag`).
 - **macOS 15+ Client (V1a · Done)**: Pure-native **Swift 6 + SwiftUI + AppKit + SwiftTerm** (`clients/macos/`), connecting directly to `oneagentd.sock` via POSIX `AF_UNIX` 4-byte length-prefixed JSON-RPC 2.0, with Touch ID high-risk approval confirmation, menu bar tray (`NSStatusItem`), Light/Dark adaptive themes, `zh-CN`/`en-US` localization, and `os.Logger` + `OSSignposter` diagnostics.
 - **Windows 11 Client (V1b · Done)**: Pure-native **WinUI 3 + ConPTY** (`clients/windows/`), with pure-Go Windows Named Pipe transport (`\\.\pipe\oneagentd-<user-SID>`, protected DACL, `PIPE_REJECT_REMOTE_CLIENTS`), Mica backdrop, Windows Hello high-risk approval step-up, `ETW`/`EventSource` + JSONL diagnostics, and MSIX build/sign script. Source complete and statically verified; native Windows build/MSIX/runtime validation is tracked for Windows CI.
-- **Linux Client (V1b · Done)**: Pure-native **Qt 6 + QTermWidget** (`clients/linux/`), direct UDS IPC, Daylight Slate/Obsidian Navy themes, `zh_CN`/`en_US` translations, `QLoggingCategory` + JSONL diagnostics, and LGPL packaging notices/build script. Source complete and statically verified; Qt 6 build/AppImage validation is tracked for Linux CI.
+- **Linux Client (V1b · Done)**: Pure-native **Qt 6 + QTermWidget** (`clients/linux/`), direct UDS IPC, Daylight Slate/Obsidian Navy themes, `zh_CN`/`en_US` translations, `QLoggingCategory` + JSONL diagnostics, and LGPL packaging notices with deb/rpm + AppImage build scripts. Deb/rpm packaging was built and smoke-tested in the devbox Ubuntu container; arm64 and GitHub-hosted Qt 6.8 builds are tracked by the Release workflow.
 - **HarmonyOS PC (Phase 3 · Seam)**: **ArkTS / ArkUI** pure-native client seam documented in [clients/harmonyos/README.md](clients/harmonyos/README.md) with UDS 4-byte framing checklist, `HiLog` + `HiTraceMeter` diagnostics contract, bilingual requirements, and pending DevEco implementation items.
 
 ### Design & Specification Assets
@@ -35,7 +35,7 @@ internal/
   transport/            4-byte big-endian length-prefixed JSON-RPC over UDS (Unix) / Named Pipe (Windows) with trace_id propagation
 protocol/               Protobuf v1 contracts (buf.yaml, envelope/session/orchestration/registry)
 clients/macos/          macOS 15+ Swift 6 pure-native client (OneAgentCore + OneAgentApp + bundle_app.sh)
-clients/linux/          Linux Qt 6 + QTermWidget pure-native client (CMake, QML, translations, build_appimage.sh)
+clients/linux/          Linux Qt 6 + QTermWidget pure-native client (CMake, QML, translations, deb/rpm + AppImage scripts)
 clients/windows/        Windows 11 WinUI 3 + ConPTY client (.NET 8, MSIX manifest, build_windows.ps1)
 clients/harmonyos/      HarmonyOS PC ArkTS/ArkUI seam README (Phase 3 protocol checklist)
 scripts/                Automated cross-platform performance gate (perf_gate.sh)
@@ -43,7 +43,7 @@ scripts/                Automated cross-platform performance gate (perf_gate.sh)
 
 ## Prerequisites
 
-- **Go 1.24+** (release binaries are uniformly built with `CGO_ENABLED=0`; `go test -race` uses the host C toolchain)
+- **Go 1.26+** (release binaries are uniformly built with `CGO_ENABLED=0`; `go test -race` uses the host C toolchain)
 - **macOS 15+ & Swift 6** (for building, testing, and bundling `dist/OneAgent.app`)
 - **Optional target-OS toolchains**: Qt 6 + QTermWidget on Linux; .NET 8 SDK + Windows App SDK/Windows SDK on Windows (Go cross-builds and static checks run anywhere)
 
@@ -69,12 +69,16 @@ make macos-bundle
 ./scripts/perf_gate.sh
 
 # 6. Build macOS DMG (ad-hoc default; Developer ID + notarize toggles)
-./clients/macos/scripts/build_dmg.sh
+#    --arch arm64|x86_64 and --version <version> select the release target.
+./clients/macos/scripts/build_dmg.sh --ad-hoc --arch arm64 --version 0.1.0
 ./clients/macos/scripts/build_dmg.sh \
   --identity "Developer ID Application: <Team Name> (<TEAMID>)" \
   --notarize --keychain-profile oneagent-notary
 
-# 7. Static checks for Linux Qt and Windows WinUI 3 clients
+# 7. Build Linux deb/rpm packages (on Linux with Qt 6.5+ and QTermWidget 6)
+clients/linux/scripts/build_packages.sh --format deb,rpm --arch amd64 --version 0.1.0 --build
+
+# 8. Static checks for Linux Qt and Windows WinUI 3 clients
 python3 clients/linux/scripts/static_check.py
 python3 clients/windows/scripts/static_check.py
 ```
@@ -111,8 +115,10 @@ Automated dual-theme screenshot verification (boots bundled `Contents/Helpers/on
 ## Release Packaging & Login Item (macOS)
 
 - **Launch at Login**: Settings → Startup exposes a native `SMAppService.mainApp` toggle (`clients/macos/Sources/OneAgentCore/LoginItemManager.swift`). Status is refreshed when Settings opens; if macOS returns `requiresApproval`, the sheet shows a localized prompt directing the user to System Settings → General → Login Items.
-- **DMG signing/notarization**: `clients/macos/scripts/build_dmg.sh` builds/stages `dist/OneAgent.app`, applies ad-hoc or Developer ID Application signing (hardened runtime), produces `dist/OneAgent-<version>.dmg` with an Applications symlink, verifies signatures/checksums, and optionally runs `xcrun notarytool submit --wait`, `xcrun stapler staple`, and `xcrun stapler validate` when `--notarize` is passed. Credentials are never echoed or logged; the keychain profile flow (`xcrun notarytool store-credentials <profile>`) is recommended.
-- **Client source status**: Linux Qt 6 and Windows WinUI 3 clients ship complete build/package scripts and static checks in this repository; native Qt/AppImage and dotnet/WinUI/MSIX/runtime tests require target-OS CI or hosts. See [clients/linux/README.md](clients/linux/README.md), [clients/windows/README.md](clients/windows/README.md), and [clients/harmonyos/README.md](clients/harmonyos/README.md).
+- **DMG signing/notarization**: `clients/macos/scripts/build_dmg.sh` accepts `--arch arm64|x86_64` and `--version <version>`, builds/stages `dist/OneAgent.app`, applies ad-hoc or Developer ID Application signing (hardened runtime), produces `dist/OneAgent-<version>-macos-<arch>.dmg` with an Applications symlink, verifies signatures/checksums, and optionally runs `xcrun notarytool submit --wait`, `xcrun stapler staple`, and `xcrun stapler validate` when `--notarize` is passed. Credentials are never echoed or logged; the keychain profile flow (`xcrun notarytool store-credentials <profile>`) is recommended.
+- **Linux packages**: `clients/linux/scripts/build_packages.sh` builds self-contained `.deb` and `.rpm` packages (amd64/arm64) with a `/usr/bin/oneagent-linux` launcher, bundled Qt 6/QTermWidget runtime under `/usr/lib/<package>/`, desktop entry, icons, QTermWidget color schemes, and notices under `/usr/share/doc/`. The AppImage script remains available for single-file distribution. See [clients/linux/README.md](clients/linux/README.md).
+- **GitHub Actions releases**: Pushing a `v<major>.<minor>.<patch>` tag (or manually dispatching the Release workflow with an existing tag) queues Linux deb+rpm (amd64/arm64), Windows MSIX (x64/ARM64), and macOS DMG (arm64/x86_64) builds, uploads artifacts, generates `SHA256SUMS.txt`, and creates/updates the GitHub Release. See [docs/release/packaging.md](docs/release/packaging.md) and [.github/workflows/release.yml](.github/workflows/release.yml).
+- **Client source status**: Linux Qt 6 and Windows WinUI 3 clients ship complete build/package scripts and static checks in this repository; native Windows MSIX/runtime validation and Linux arm64 / Qt 6.8 CI builds are tracked for target-OS CI or hosts. See [clients/linux/README.md](clients/linux/README.md), [clients/windows/README.md](clients/windows/README.md), and [clients/harmonyos/README.md](clients/harmonyos/README.md).
 
 ## CLI Subcommands
 

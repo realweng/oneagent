@@ -93,11 +93,18 @@ TerminalPanel::TerminalPanel(QWidget *parent) : QWidget(parent) {
     // QTermWidget ships its color schemes as data files next to the library prefix. In the
     // AppImage they live under usr/share/qtermwidget6/color-schemes; register the bundled
     // directory before the first setColorScheme() call so Light/Dark themes apply.
-    const QString bundledSchemes =
-        QDir(QCoreApplication::applicationDirPath() +
-             QStringLiteral("/../share/qtermwidget6/color-schemes")).absolutePath();
-    if (QFileInfo::exists(bundledSchemes + QStringLiteral("/DarkPastels.colorscheme"))) {
-        QTermWidget::addCustomColorSchemeDir(bundledSchemes);
+    const QString appDir = QCoreApplication::applicationDirPath();
+    const QStringList schemeCandidates = {
+        QDir(appDir + QStringLiteral("/../share/qtermwidget6/color-schemes")).absolutePath(),
+        QDir(appDir + QStringLiteral("/../qtermwidget6/color-schemes")).absolutePath(),
+        QStringLiteral("/usr/share/qtermwidget6/color-schemes"),
+        QStringLiteral("/usr/local/share/qtermwidget6/color-schemes"),
+    };
+    for (const QString &candidate : schemeCandidates) {
+        if (QFileInfo::exists(candidate + QStringLiteral("/DarkPastels.colorscheme"))) {
+            QTermWidget::addCustomColorSchemeDir(candidate);
+            break;
+        }
     }
 
     retranslateUi();

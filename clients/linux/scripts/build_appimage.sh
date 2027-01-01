@@ -8,8 +8,8 @@ IFS=$'\n\t'
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LINUX_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 REPO_ROOT="$(cd "$LINUX_DIR/../.." && pwd)"
-BUILD_DIR="${BUILD_DIR:-$LINUX_DIR/build}"
-DIST_DIR="${DIST_DIR:-$REPO_ROOT/dist}"
+BUILD_DIR="${BUILD_DIR:-}"
+DIST_DIR="${DIST_DIR:-}"
 
 CLIENT_BIN_NAME="oneagent-linux"
 DAEMON_BIN_NAME="oneagent"
@@ -19,6 +19,8 @@ MAX_DAEMON_BYTES=$((18 * 1024 * 1024))
 DO_BUILD=0
 SKIP_DAEMON=0
 REQUIRE_APPIMAGETOOL=0
+TARGET_ARCH=""
+VERSION="${VERSION:-}"
 
 log() {
     printf '[linux-appimage] %s\n' "$*"
@@ -37,11 +39,15 @@ Options:
   --build                  Configure and build the Qt 6 client with CMake before packaging
   --skip-daemon            Reuse bin/linux/oneagent instead of rebuilding it with Go
   --require-appimagetool   Fail if appimagetool is unavailable
+  --arch ARCH              Target architecture: amd64, arm64, x86_64 or aarch64
+                           (default: host architecture as amd64/arm64)
+  --version VERSION        Version embedded in the daemon/client (default: env VERSION,
+                           latest v* git tag, or 0.1.0)
   -h, --help               Show this help
 
 Environment overrides:
-  BUILD_DIR                CMake build directory (default: clients/linux/build)
-  DIST_DIR                 Output directory for OneAgent.AppDir / .AppImage (default: <repo>/dist)
+  BUILD_DIR                CMake build directory (default: clients/linux/build/<arch>)
+  DIST_DIR                 Output directory for OneAgent.AppDir / .AppImage (default: <repo>/dist/linux/<arch>)
   QT_PLUGINS_DIR           Qt 6 plugins directory (auto-detected via qtpaths6/qmake6)
   QT_QML_DIR               Qt 6 QML import directory (auto-detected via qtpaths6/qmake6)
   APPIMAGETOOL             Path to appimagetool binary
@@ -59,6 +65,16 @@ while [ "$#" -gt 0 ]; do
         --require-appimagetool)
             REQUIRE_APPIMAGETOOL=1
             ;;
+        --arch)
+            [ -n "${2:-}" ] || { printf '[linux-appimage] ERROR: --arch requires a value\n' >&2; exit 2; }
+            TARGET_ARCH="$2"
+            shift
+            ;;
+        --version)
+            [ -n "${2:-}" ] || { printf '[linux-appimage] ERROR: --version requires a value\n' >&2; exit 2; }
+            VERSION="$2"
+            shift
+            ;;
         -h|--help)
             usage
             exit 0
@@ -71,6 +87,30 @@ while [ "$#" -gt 0 ]; do
     esac
     shift
 done
+
+if [ -z "$TARGET_ARCH" ]; then
+    case "$(uname -m)" in
+        x86_64|amd64) TARGET_ARCH="amd64" ;;
+        aarch64|arm64) TARGET_ARCH="arm64" ;;
+        *) die "unsupported host architecture: $(uname -m)" ;;
+    esac
+fi
+case "$TARGET_ARCH" in
+    amd64|x86_64) DEB_ARCH="amd64"; GOARCH="amd64"; APPIMAGE_ARCH="x86_64" ;;
+    arm64|aarch64) DEB_ARCH="arm64"; GOARCH="arm64"; APPIMAGE_ARCH="aarch64" ;;
+    *) die "unsupported architecture: $TARGET_ARCH (expected amd64, arm64, x86_64 or aarch64)" ;;
+esac
+BUILD_DIR="${BUILD_DIR:-$LINUX_DIR/build/$DEB_ARCH}"
+DIST_DIR="${DIST_DIR:-$REPO_ROOT/dist/linux/$DEB_ARCH}"
+if [ -z "$VERSION" ]; then
+    VERSION="$(git -C "$REPO_ROOT" describe --tags --match 'v*' --abbrev=0 2>/dev/null || true)"
+    VERSION="${VERSION#v}"
+fi
+[ -n "$VERSION" ] || VERSION="0.1.0"
+VERSION="${VERSION#v}"
+case "$VERSION" in
+    *[!A-Za-z0-9.+~]*|"") die "invalid version: '$VERSION'" ;;
+esac
 
 file_size() {
     local file="$1"
@@ -87,7 +127,7 @@ file_size() {
 if [ "$DO_BUILD" -eq 1 ]; then
     command -v cmake >/dev/null 2>&1 || die "cmake not found; install CMake and the Qt 6 / QTermWidget dev packages"
     log "Configuring Qt 6 client in $BUILD_DIR"
-    cmake -S "$LINUX_DIR" -B "$BUILD_DIR" -DCMAKE_BUILD_TYPE=Release
+    cmake -S "$LINUX_DIR" -B "$BUILD_DIR" -DCMAKE_BUILD_TYPE=Release "-DONEAGENT_VERSION=$VERSION"
     log "Building Qt 6 client"
     cmake --build "$BUILD_DIR" -j"$(nproc 2>/dev/null || echo 2)"
 fi
@@ -98,17 +138,21 @@ if [ ! -x "$CLIENT_BIN" ]; then
 fi
 
 # --- 2. Build/validate the pure-Go Linux daemon -------------------------------------------
-DAEMON_BIN="$REPO_ROOT/bin/linux/$DAEMON_BIN_NAME"
+DAEMON_BIN="${DAEMON_BIN:-$REPO_ROOT/bin/linux/$GOARCH/$DAEMON_BIN_NAME}"
 if [ "$SKIP_DAEMON" -eq 0 ]; then
     command -v go >/dev/null 2>&1 || die "go toolchain not found; install Go or pass --skip-daemon"
-    log "Building pure-Go Linux daemon (CGO_ENABLED=0 GOOS=linux GOARCH=amd64)"
-    mkdir -p "$REPO_ROOT/bin/linux"
+    log "Building pure-Go Linux daemon (CGO_ENABLED=0 GOOS=linux GOARCH=$GOARCH version=$VERSION)"
+    mkdir -p "$REPO_ROOT/bin/linux/$GOARCH"
+    DAEMON_BIN="$REPO_ROOT/bin/linux/$GOARCH/$DAEMON_BIN_NAME"
     (
         cd "$REPO_ROOT"
-        CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath \
-            -ldflags="-s -w -X oneagent/internal/cli.Version=0.1.0-dev" \
+        CGO_ENABLED=0 GOOS=linux GOARCH="$GOARCH" go build -trimpath \
+            -ldflags="-s -w -X oneagent/internal/cli.Version=$VERSION" \
             -o "$DAEMON_BIN" ./cmd/oneagent
     )
+fi
+if [ ! -f "$DAEMON_BIN" ] && [ -f "$REPO_ROOT/bin/linux/$DAEMON_BIN_NAME" ]; then
+    DAEMON_BIN="$REPO_ROOT/bin/linux/$DAEMON_BIN_NAME"
 fi
 
 [ -f "$DAEMON_BIN" ] || die "daemon binary missing: $DAEMON_BIN"
@@ -301,7 +345,7 @@ rm -rf "$OUTPUT_APPDIR"
 cp -R "$APPDIR" "$OUTPUT_APPDIR"
 log "Staged AppDir: $OUTPUT_APPDIR"
 
-OUTPUT_APPIMAGE="$DIST_DIR/$APP_NAME-x86_64.AppImage"
+OUTPUT_APPIMAGE="$DIST_DIR/$APP_NAME-$APPIMAGE_ARCH.AppImage"
 APPIMAGETOOL_BIN="${APPIMAGETOOL:-}"
 if [ -z "$APPIMAGETOOL_BIN" ] && command -v appimagetool >/dev/null 2>&1; then
     APPIMAGETOOL_BIN="$(command -v appimagetool)"
@@ -309,7 +353,7 @@ fi
 
 if [ -n "$APPIMAGETOOL_BIN" ] && [ -x "$APPIMAGETOOL_BIN" ]; then
     log "Building AppImage with $APPIMAGETOOL_BIN"
-    ARCH=x86_64 "$APPIMAGETOOL_BIN" --no-appstream "$OUTPUT_APPDIR" "$OUTPUT_APPIMAGE"
+    ARCH="$APPIMAGE_ARCH" "$APPIMAGETOOL_BIN" --no-appstream "$OUTPUT_APPDIR" "$OUTPUT_APPIMAGE"
     APPIMAGE_SIZE="$(file_size "$OUTPUT_APPIMAGE")"
     log "AppImage created: $OUTPUT_APPIMAGE ($APPIMAGE_SIZE bytes)"
 else
@@ -317,7 +361,7 @@ else
         die "appimagetool not found (set APPIMAGETOOL or install appimagetool)"
     fi
     log "appimagetool not found; AppDir is ready at $OUTPUT_APPDIR"
-    log "Finish with: ARCH=x86_64 appimagetool --no-appstream \"$OUTPUT_APPDIR\" \"$OUTPUT_APPIMAGE\""
+    log "Finish with: ARCH=$APPIMAGE_ARCH appimagetool --no-appstream \"$OUTPUT_APPDIR\" \"$OUTPUT_APPIMAGE\""
 fi
 
 log "Done."
