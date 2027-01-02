@@ -80,6 +80,25 @@ stay dynamically linked.
 
 ## Linux packages (deb / rpm) and AppImage
 
+Linux release packages are built inside glibc-2.28 builder containers defined
+by `clients/linux/docker/Dockerfile.manylinux_2_28` and
+`clients/linux/docker/install_deps.sh` (based on
+`quay.io/pypa/manylinux_2_28_{x86_64,aarch64}` with `rpm-build`,
+`xcb-util-cursor` from EPEL 8, the remaining `xcb-util-*` helpers,
+`libxkbcommon-x11`, and `gtk3` preinstalled; arm64 adds `--qt-source-deps`).
+The `.github/workflows/linux-builder-image.yml` workflow publishes these images
+to `ghcr.io/<owner>/oneagent-linux-builder:manylinux_2_28-{amd64,arm64}`, and
+`.github/workflows/release.yml` pulls them with automatic fallback to upstream
+`quay.io/pypa/manylinux_2_28_*` plus `install_deps.sh`.
+
+```bash
+# Build/refresh the local glibc-2.28 builder image (amd64)
+docker build \
+  --file clients/linux/docker/Dockerfile.manylinux_2_28 \
+  --tag oneagent-linux-builder:manylinux_2_28-amd64 \
+  clients/linux/docker
+```
+
 `clients/linux/scripts/build_packages.sh` builds self-contained `.deb` and
 `.rpm` packages for `amd64` and `arm64` (x86_64 / aarch64) with the Go daemon,
 Qt 6 runtime, QTermWidget and required plugins/QML modules installed under

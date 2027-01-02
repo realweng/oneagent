@@ -169,14 +169,22 @@ package size down. Built libraries still target only `GLIBC_2.28` and
 Host steps also install minimal packaging tools, fetch the `lxqt-build-tools`
 2.4.0 and `qtermwidget` 2.4.0 sources, and cross-build the pure-Go daemon
 (`CGO_ENABLED=0`, < 18 MiB). The Qt 6 client build, QTermWidget build, and
-deb/rpm packaging run inside the matching
-`quay.io/pypa/manylinux_2_28_x86_64` / `manylinux_2_28_aarch64` container
-(AlmaLinux 8, glibc 2.28, GCC 14 toolchain, CMake 4 for amd64; downloaded CMake
-3.31.6 and Ninja 1.12.1 for the arm64 Qt source build). Inside the container the
-workflow installs `rpm-build` (plus the Qt source-build development libraries on
-arm64), the XCB helper libraries (`xcb-util-cursor` from the image's EPEL 8
-repository), `libxkbcommon-x11`, and `gtk3` from AlmaLinux 8 repositories,
-builds `lxqt-build-tools` and QTermWidget with
+deb/rpm packaging run inside the prebuilt glibc-2.28 builder image
+(`ghcr.io/<owner>/oneagent-linux-builder:manylinux_2_28-{amd64,arm64}`), built
+from `clients/linux/docker/Dockerfile.manylinux_2_28` and
+`clients/linux/docker/install_deps.sh` by
+`.github/workflows/linux-builder-image.yml`. The image is based on
+`quay.io/pypa/manylinux_2_28_{x86_64,aarch64}` (AlmaLinux 8, glibc 2.28, GCC 14
+toolchain, CMake 4 for amd64; downloaded CMake 3.31.6 and Ninja 1.12.1 for the
+arm64 Qt source build) and preinstalls `rpm-build`, the XCB helper libraries
+(`xcb-util-cursor` from EPEL 8, `xcb-util-wm`, `xcb-util-image`,
+`xcb-util-keysyms`, `xcb-util-renderutil`), `libxkbcommon-x11`, and `gtk3`
+(plus the Qt 6.8.3 source-build `-devel` packages on arm64). If the GHCR image
+is unavailable (for example on a fork or before the first image push),
+`.github/workflows/release.yml` automatically falls back to upstream
+`quay.io/pypa/manylinux_2_28_*` and runs `install_deps.sh`. Inside the
+container, the workflow verifies those dependencies (installing any missing
+packages via `install_deps.sh`), builds `lxqt-build-tools` and QTermWidget with
 `-DCMAKE_INSTALL_PREFIX=/usr/lib/oneagent` (so QTermWidget's compile-time data
 paths point at the app-private prefix), then runs:
 
@@ -193,7 +201,11 @@ bash clients/linux/scripts/build_packages.sh \
 
 The script stages a self-contained rootfs under `/usr/lib/oneagent/`
 (client, daemon, bundled dynamic Qt/QTermWidget libraries, plugins, QML modules,
-QTermWidget color schemes and keyboard layouts), and invokes `rpmbuild`; deb
+QTermWidget color schemes and keyboard layouts), copies transitive shared
+library dependencies, verifies with `ldd` that no staged binary/plugin/QML
+module has unresolved dependencies (and that `libqxcb.so`'s `libxcb*`/
+`libxkbcommon*` libraries including `libxcb-cursor.so.0` are bundled), and
+invokes `rpmbuild`; deb
 packages are written with `dpkg-deb -Zxz` when available or an equivalent
 portable `ar` + `tar` + `xz` writer in build containers without `dpkg-deb`.
 Key layout:

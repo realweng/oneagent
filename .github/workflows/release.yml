@@ -74,6 +74,9 @@ jobs:
     needs: prepare
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 150
+    permissions:
+      contents: read
+      packages: read
     strategy:
       fail-fast: false
       matrix:
@@ -183,9 +186,31 @@ jobs:
           fi
           echo "Daemon binary size: ${size} bytes"
 
+      - name: Resolve Linux builder container image
+        id: builder_image
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          OWNER="$(printf '%s' "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')"
+          BUILDER_IMAGE="ghcr.io/${OWNER}/oneagent-linux-builder:manylinux_2_28-${{ matrix.arch }}"
+          SELECTED_IMAGE="${{ matrix.container_image }}"
+          if [[ -n "${GH_TOKEN:-}" ]]; then
+            printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin >/dev/null 2>&1 || true
+          fi
+          if docker pull "$BUILDER_IMAGE" >/dev/null 2>&1; then
+            echo "Using prebuilt builder image: $BUILDER_IMAGE"
+            SELECTED_IMAGE="$BUILDER_IMAGE"
+          else
+            echo "::notice::Prebuilt builder image $BUILDER_IMAGE unavailable; falling back to $SELECTED_IMAGE and installing deps."
+          fi
+          docker logout ghcr.io >/dev/null 2>&1 || true
+          echo "container_image=$SELECTED_IMAGE" >> "$GITHUB_OUTPUT"
+
       - name: Build Linux client and deb/rpm packages in glibc 2.28 container
         env:
           RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+          SELECTED_CONTAINER_IMAGE: ${{ steps.builder_image.outputs.container_image }}
         run: |
           set -euo pipefail
           # deb/rpm versions use '~' for pre-release ordering (hyphen is not
@@ -199,26 +224,22 @@ jobs:
           fi
           cat > "$RUNNER_TEMP/linux-container-build.sh" <<'CONTAINER_EOF'
           set -euo pipefail
+          DEP_ARGS=()
+          if [ "${QT_SOURCE_BUILD:-false}" = "true" ]; then
+            DEP_ARGS+=(--qt-source-deps)
+          fi
+          # Verify preinstalled packaging/XCB/GTK dependencies first (zero network
+          # when using the prebuilt oneagent-linux-builder image); install missing
+          # packages from AlmaLinux 8 / EPEL 8 if falling back to upstream manylinux.
+          if ! bash /src/clients/linux/docker/install_deps.sh "${DEP_ARGS[@]}" --verify-only; then
+            bash /src/clients/linux/docker/install_deps.sh "${DEP_ARGS[@]}"
+          fi
           if [ "${QT_SOURCE_BUILD:-false}" = "true" ]; then
             # The official arm64 Qt 6.8.3 binaries are built on Debian 11 and
             # require glibc 2.30+, so build a glibc-2.28-compatible Qt from the
             # 6.8.3 sources inside this AlmaLinux 8 container. GCC 14 from
             # gcc-toolset still only references libstdc++ symbols available in
             # UOS/Deepin 20.x (max GLIBCXX_3.4.21).
-            dnf install -y --setopt=install_weak_deps=False \
-              rpm-build make which perl pkgconf-pkg-config bison flex \
-              xcb-util-cursor xcb-util-wm xcb-util-image xcb-util-keysyms \
-              xcb-util-renderutil libxkbcommon-x11 gtk3 \
-              fontconfig-devel freetype-devel \
-              libX11-devel libXext-devel libXfixes-devel libXrandr-devel \
-              libXrender-devel libXcomposite-devel libXdamage-devel \
-              libXcursor-devel libXinerama-devel libXi-devel libXtst-devel \
-              libSM-devel libICE-devel libX11-xcb libxcb-devel \
-              xcb-util-devel xcb-util-image-devel xcb-util-keysyms-devel \
-              xcb-util-renderutil-devel xcb-util-wm-devel \
-              xcb-util-cursor-devel libxkbcommon-devel libxkbcommon-x11-devel \
-              libxshmfence-devel mesa-libGL-devel mesa-libEGL-devel \
-              libglvnd-devel
             ln -sf /oa-tools/ninja/ninja /usr/bin/ninja-build
             ln -sf /oa-tools/ninja/ninja /usr/bin/ninja
             export PATH="/oa-tools/cmake/bin:$PATH"
@@ -296,13 +317,6 @@ jobs:
             export QTERMWIDGET_SCHEMES_DIR=/usr/lib/oneagent/share/qtermwidget6/color-schemes
             export LD_LIBRARY_PATH="$QT_PREFIX/lib:/usr/lib/oneagent/lib64:/usr/lib/oneagent/lib"
           else
-            # Install build/runtime libraries from AlmaLinux 8 (glibc 2.28) so every
-            # bundled shared library remains compatible with UOS/Deepin 20.x and
-            # Debian 10+, while gcc-toolset provides a compiler new enough for Qt 6.8.
-            # xcb-util-cursor comes from the EPEL 8 repository enabled in the image.
-            dnf install -y --setopt=install_weak_deps=False \
-              rpm-build xcb-util-cursor xcb-util-wm xcb-util-image xcb-util-keysyms \
-              xcb-util-renderutil libxkbcommon-x11 gtk3
             export CMAKE_POLICY_VERSION_MINIMUM=3.5
             export CMAKE_PREFIX_PATH="$QT_IN_CONTAINER:/usr/lib/oneagent"
             export QT_PLUGINS_DIR="$QT_IN_CONTAINER/plugins"
@@ -354,7 +368,7 @@ jobs:
           else
             DOCKER_ARGS+=(-v "$HOME/Qt:/qt:ro")
           fi
-          docker run "${DOCKER_ARGS[@]}" "${{ matrix.container_image }}" bash /build.sh
+          docker run "${DOCKER_ARGS[@]}" "$SELECTED_CONTAINER_IMAGE" bash /build.sh
           sudo chown -R "$(id -u):$(id -g)" "dist/linux/${{ matrix.arch }}"
 
       - name: Inspect package metadata

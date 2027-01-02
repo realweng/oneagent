@@ -1,0 +1,15 @@
+ARG BASE_IMAGE=quay.io/pypa/manylinux_2_28_x86_64
+FROM ${BASE_IMAGE}
+
+ARG INCLUDE_QT_SOURCE_DEPS=false
+
+LABEL org.opencontainers.image.source="https://github.com/realweng/oneagent"
+LABEL org.opencontainers.image.description="OneAgent glibc 2.28 Linux builder image with preinstalled rpm-build, XCB helper libraries (including xcb-util-cursor from EPEL 8), libxkbcommon-x11, and GTK 3"
+
+COPY install_deps.sh /usr/local/share/oneagent/install_deps.sh
+RUN chmod 0755 /usr/local/share/oneagent/install_deps.sh && \
+    if [ "$INCLUDE_QT_SOURCE_DEPS" = "true" ]; then \
+        /usr/local/share/oneagent/install_deps.sh --qt-source-deps --clean; \
+    else \
+        /usr/local/share/oneagent/install_deps.sh --clean; \
+    fi

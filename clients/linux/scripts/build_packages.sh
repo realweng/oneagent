@@ -241,7 +241,8 @@ done
 copy_shared_libs() {
     local binary="$1"
     command -v ldd >/dev/null 2>&1 || return 0
-    ldd "$binary" 2>/dev/null | awk '/=> \// {print $3} /^[[:space:]]*\// {print $1}' | while IFS= read -r lib; do
+    LD_LIBRARY_PATH="$APP_ROOT/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+        ldd "$binary" 2>/dev/null | awk '/=> \// {print $3} /^[[:space:]]*\// {print $1}' | while IFS= read -r lib; do
         [ -n "$lib" ] && [ -f "$lib" ] || continue
         local base
         base="$(basename "$lib")"
@@ -293,7 +294,54 @@ if command -v find >/dev/null 2>&1 && command -v ldd >/dev/null 2>&1; then
     find "$APP_ROOT/plugins" "$APP_ROOT/qml" -type f -name '*.so*' 2>/dev/null | while IFS= read -r extra; do
         copy_shared_libs "$extra"
     done
+    # Bundle transitive dependencies of copied libraries until convergence.
+    for _pass in 1 2 3 4 5; do
+        _libs_before="$(find "$APP_ROOT/lib" -maxdepth 1 -type f | wc -l | tr -d '[:space:]')"
+        find "$APP_ROOT/lib" -maxdepth 1 -type f -name '*.so*' 2>/dev/null | while IFS= read -r extra; do
+            copy_shared_libs "$extra"
+        done
+        _libs_after="$(find "$APP_ROOT/lib" -maxdepth 1 -type f | wc -l | tr -d '[:space:]')"
+        if [ "$_libs_after" = "$_libs_before" ]; then
+            break
+        fi
+    done
 fi
+
+verify_staged_shared_libs() {
+    command -v ldd >/dev/null 2>&1 || return 0
+    local missing=0 target ldd_out line soname
+    local -a targets=("$APP_ROOT/$CLIENT_BIN_NAME")
+    while IFS= read -r -d '' target; do
+        targets+=("$target")
+    done < <(find "$APP_ROOT/plugins" "$APP_ROOT/qml" "$APP_ROOT/lib" -type f -name '*.so*' -print0 2>/dev/null)
+    for target in "${targets[@]}"; do
+        ldd_out="$(LD_LIBRARY_PATH="$APP_ROOT/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ldd "$target" 2>/dev/null || true)"
+        if printf '%s\n' "$ldd_out" | grep -q 'not found'; then
+            printf '[linux-packages] ERROR: unresolved dependency in %s:\n' "$target" >&2
+            printf '%s\n' "$ldd_out" | grep 'not found' >&2
+            missing=1
+        fi
+    done
+    if [ -f "$APP_ROOT/plugins/platforms/libqxcb.so" ]; then
+        ldd_out="$(LD_LIBRARY_PATH="$APP_ROOT/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ldd "$APP_ROOT/plugins/platforms/libqxcb.so" 2>/dev/null || true)"
+        while IFS= read -r line; do
+            soname="$(printf '%s\n' "$line" | awk '{print $1}')"
+            case "$soname" in
+                libxcb.so*|libxcb-*.so*|libxkbcommon.so*|libxkbcommon-*.so*)
+                    if [ ! -e "$APP_ROOT/lib/$soname" ]; then
+                        printf '[linux-packages] ERROR: libqxcb.so dependency %s was not bundled into %s/lib\n' "$soname" "$APP_ROOT" >&2
+                        missing=1
+                    fi
+                    ;;
+            esac
+        done <<< "$ldd_out"
+    fi
+    if [ "$missing" -ne 0 ]; then
+        die "staged package has missing runtime shared libraries (ensure builder image deps such as xcb-util-cursor are installed)"
+    fi
+    log "Verified staged runtime dependencies (${#targets[@]} binaries/libraries)"
+}
+verify_staged_shared_libs
 
 QTERMWIDGET_SCHEMES_DIR="${QTERMWIDGET_SCHEMES_DIR:-}"
 if [ -z "$QTERMWIDGET_SCHEMES_DIR" ] && command -v pkg-config >/dev/null 2>&1; then

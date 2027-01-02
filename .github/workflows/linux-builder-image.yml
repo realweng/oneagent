@@ -1,0 +1,84 @@
+name: Linux Builder Image
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'clients/linux/docker/**'
+      - '.github/workflows/linux-builder-image.yml'
+  pull_request:
+    paths:
+      - 'clients/linux/docker/**'
+      - '.github/workflows/linux-builder-image.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-builder-image-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build manylinux_2_28 builder (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+            base_image: quay.io/pypa/manylinux_2_28_x86_64
+            include_qt_source_deps: 'false'
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            base_image: quay.io/pypa/manylinux_2_28_aarch64
+            include_qt_source_deps: 'true'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build and verify builder image
+        id: build
+        run: |
+          set -euo pipefail
+          OWNER="$(printf '%s' "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')"
+          SHORT_SHA="$(printf '%s' "${{ github.sha }}" | cut -c1-12)"
+          IMAGE_BASE="ghcr.io/${OWNER}/oneagent-linux-builder"
+          TAG_LATEST="${IMAGE_BASE}:manylinux_2_28-${{ matrix.arch }}"
+          TAG_SHA="${IMAGE_BASE}:manylinux_2_28-${{ matrix.arch }}-${SHORT_SHA}"
+
+          docker build \
+            --file clients/linux/docker/Dockerfile.manylinux_2_28 \
+            --build-arg "BASE_IMAGE=${{ matrix.base_image }}" \
+            --build-arg "INCLUDE_QT_SOURCE_DEPS=${{ matrix.include_qt_source_deps }}" \
+            --tag "$TAG_LATEST" \
+            --tag "$TAG_SHA" \
+            clients/linux/docker
+
+          VERIFY_ARGS=()
+          if [[ "${{ matrix.include_qt_source_deps }}" == "true" ]]; then
+            VERIFY_ARGS+=(--qt-source-deps)
+          fi
+          docker run --rm --network none "$TAG_LATEST" \
+            bash /usr/local/share/oneagent/install_deps.sh "${VERIFY_ARGS[@]}" --verify-only
+
+          echo "tag_latest=$TAG_LATEST" >> "$GITHUB_OUTPUT"
+          echo "tag_sha=$TAG_SHA" >> "$GITHUB_OUTPUT"
+
+      - name: Push builder image to GHCR
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
+          docker push "${{ steps.build.outputs.tag_latest }}"
+          docker push "${{ steps.build.outputs.tag_sha }}"
