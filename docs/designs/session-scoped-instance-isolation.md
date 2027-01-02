@@ -1,6 +1,6 @@
 # Per-Login-Session Daemon & GUI Isolation — EGM Design (v1)
 
-Status: EGM design review rounds 1-2 + implementation code review rounds 3-4 complete; real-machine verified
+Status: EGM design review rounds 1-2 + implementation code review rounds 3-4 complete; real-machine verified (macOS, Kylin Linux VM, Windows 11 VM)
 Date: 2027-01-02
 
 ## 1. Problem & Goals
@@ -230,3 +230,41 @@ Findings fixed:
   binaries 12,069,474 / 12,837,024 / 12,987,904 bytes (11.51 / 12.24 / 12.39 MiB, all < 18 MB);
   `scripts/perf_gate.sh` passed (cold start 151.575 ms; RTT p50/p95/p99/max 0.207/0.310/0.364/
   0.597 ms; RSS app 127.47 MB + daemon 18.55 MB = 146.02 MB < 150 MB).
+
+### Real-machine validation (Kylin Linux V10 SP1 x86_64 VM on winbox, 2027-01-02)
+
+- Uploaded the Go linux-amd64 binary (`sha256 b176df78...`, 12,837,024 bytes); verified matching
+  SHA-256 and `oneagent 0.1.0-dev` inside the Kylin VM.
+- Actual Go daemon login scope from `/proc/self/sessionid`: `audit-240` (isolated temp
+  HOME/XDG directories; `XDG_SESSION_ID` matched the same login session). Socket/token resolved
+  under `<XDG_RUNTIME_DIR>/oneagent/sessions/audit-240`; `daemon.status.session_scope=audit-240`.
+- Same-session duplicate daemon: rejected non-zero with `ERR_DAEMON_ALREADY_RUNNING` and the
+  offending `session_scope`; socket, token, and PID preserved and the first daemon stayed healthy.
+- Second session (`ONEAGENT_SESSION_ID=beta`): independent `custom-beta` daemon healthy alongside
+  the actual-session daemon with distinct data dir, token, socket, and PID.
+- Explicit `ONEAGENT_DATA_DIR` override: self-contained `<override>/run/oneagentd.sock`,
+  `session_scope` empty; graceful RPC shutdown OK; temporary directories cleaned.
+- Note: the Kylin image has no Qt6 runtime/dev packages (`libQt6Core` absent), so the Linux Qt
+  GUI bundle was not run inside this VM; C++ static/session checks remain covered locally.
+
+### Real-machine validation (Windows 11 x64 VM on winbox, 2027-01-02)
+
+- Uploaded the Go windows-amd64 binary (`sha256 bdd6321c...`, 12,987,904 bytes) to the Win11 VM;
+  verified matching SHA-256 and `oneagent 0.1.0-dev`. SSH login processes in this VM run in
+  Windows Terminal Services session 0 (`ProcessIdToSessionId` → `win-0`), using isolated temp
+  `LOCALAPPDATA`.
+- Actual daemon scope `win-0`; pipe
+  `\\.\pipe\oneagentd-S-1-5-21-2853974873-141389069-284195645-1001-win-0`;
+  `daemon.status.session_scope=win-0`, data dir under temp
+  `%LOCALAPPDATA%\OneAgent\sessions\win-0`; reported PID matched the live daemon.
+- Same-session duplicate: exited non-zero with `ERR_DAEMON_ALREADY_RUNNING` and
+  `"session_scope":"win-0"`; token unchanged, pipe/status still served the live PID.
+- Second session (`ONEAGENT_SESSION_ID=beta`): independent `custom-beta` daemon on the
+  `...-custom-beta` pipe with distinct data dir, token, and PID; both daemons healthy
+  simultaneously.
+- Explicit `ONEAGENT_DATA_DIR` override: self-contained `<override>\run`, deterministic hashed
+  test pipe, `session_scope` empty; all daemons shut down gracefully via RPC; temporary files and
+  directories removed; Win11 VM restored to powered off (Kylin VM left running).
+- Note: the Win11 VM has no .NET/WinUI toolchain or installed OneAgent Windows client, so the
+  WinUI `App.xaml.cs` GUI single-instance path was not launched inside this VM; C# static checks
+  and source path parity remain covered locally.
