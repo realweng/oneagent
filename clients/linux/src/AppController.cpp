@@ -2815,7 +2815,7 @@ void AppController::collectSubagent(const QString &parentThreadId,
     params.insert(QStringLiteral("subagent_thread_id"), subagentThreadId);
     m_client->call(
         QStringLiteral("subagent.collect"), params,
-        [this, parentThreadId](const QJsonValue &result, const IpcError &error) {
+        [this, parentThreadId, subagentThreadId](const QJsonValue &result, const IpcError &error) {
             if (!error.ok()) {
                 setError(error);
                 return;
