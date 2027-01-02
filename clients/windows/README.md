@@ -5,7 +5,7 @@ Native Windows desktop workbench for the OneAgent orchestration daemon. It uses 
 ## Architecture
 
 - **Go daemon transport** (`internal/transport/ipc_windows.go`, `internal/platform/pipe_windows.go`)
-  - Endpoint: `\\.\pipe\oneagentd-<current-user-SID>` by default. When `ONEAGENT_DATA_DIR` is set for tests, both daemon and client join `<dir>` with `run\oneagentd.sock` and lexically clean the result (Go 1.26 Windows `filepath.Join`/`filepath.Clean` / C# `JoinWindowsPath`/`CleanWindowsPath`), then map it through FNV-1a 32-bit to `\\.\pipe\oneagentd-test-<hash>`, isolating parallel test data dirs.
+  - Endpoint: `\\.\pipe\oneagentd-<current-user-SID>-<session_scope>` by default (`win-<TerminalServicesSessionId>`, or `custom-*` with `ONEAGENT_SESSION_ID`; legacy `\\.\pipe\oneagentd-<current-user-SID>` only when no session ID is available). When `ONEAGENT_DATA_DIR` is set for tests, both daemon and client join `<dir>` with `run\oneagentd.sock` and lexically clean the result (Go 1.26 Windows `filepath.Join`/`filepath.Clean` / C# `JoinWindowsPath`/`CleanWindowsPath`), then map it through FNV-1a 32-bit to `\\.\pipe\oneagentd-test-<hash>`, isolating parallel test data dirs.
   - Security descriptor: protected DACL `D:P(A;;GA;;;<user-sid>)` built from the current process token SID — only the current logged-in user can open the pipe.
   - Pipe mode includes `PIPE_REJECT_REMOTE_CLIENTS`; overlapped I/O with deadlines and cancellation.
   - Wire protocol: 4-byte big-endian length prefix + UTF-8 JSON-RPC 2.0 frames (16 MiB max), `auth.hello` with the daemon's 0600-equivalent `ipc_boot_token`, and full-duplex `events.push` notifications.
@@ -14,7 +14,7 @@ Native Windows desktop workbench for the OneAgent orchestration daemon. It uses 
   - Pending-call table by JSON-RPC id, `events.push` event pump, send serialization, 16 MiB frame guard, automatic disconnect/notification callbacks.
   - Opt-in diagnostics record `trace_id`, `dur_ms`, `bytes_in`, `bytes_out`, `err_code` with zero hot-path allocation when disabled.
 - **Daemon launcher** (`Services/DaemonLauncher.cs`)
-  - Resolves `%LOCALAPPDATA%\OneAgent`, `run\ipc_boot_token`, `run\oneagentd.lock`, and the current user's pipe SID.
+  - Resolves `%LOCALAPPDATA%\OneAgent\sessions\<session_scope>` (`%LOCALAPPDATA%\OneAgent` when no session scope), `run\ipc_boot_token`, `run\oneagentd.lock`, and the current user's pipe SID + session scope; `ONEAGENT_DATA_DIR` remains self-contained (`<override>\run`).
   - Finds `oneagent.exe` via `ONEAGENT_BIN` / `ONEAGENT_DAEMON_PATH`, the app directory, or `PATH`; starts `oneagent.exe daemon [--debug]` detached with `CreateNoWindow`, validating the hex boot token without logging it.
 - **UI**
   - WinUI 3 shell with a 44px custom title bar, 256px workspace/thread sidebar, conversation stream, approvals, composer, and 392px inspector (Diff / Skills / Diagnostics).
@@ -72,7 +72,7 @@ dotnet publish clients\windows\src\OneAgent.Windows\OneAgent.Windows.csproj `
   -c Release -r win-x64 --self-contained false -p:Platform=x64 -p:WindowsPackageType=None
 ```
 
-To run unpackaged, keep `oneagent.exe` beside `OneAgent.Windows.exe` (or set `ONEAGENT_BIN`). The client launches the daemon automatically and connects to `\\.\pipe\oneagentd-<user_sid>`.
+To run unpackaged, keep `oneagent.exe` beside `OneAgent.Windows.exe` (or set `ONEAGENT_BIN`). The client launches the daemon automatically and connects to `\\.\pipe\oneagentd-<user_sid>-<session_scope>` (per-login-session).
 
 ## Static validation
 

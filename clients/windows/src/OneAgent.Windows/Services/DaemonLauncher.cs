@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO.Pipes;
 using System.Security.Principal;
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace OneAgent.Windows.Services;
@@ -12,12 +13,68 @@ public sealed class DaemonPaths
     public string PipePath { get; init; } = "";
     public string BootTokenPath { get; init; } = "";
     public string LockPath { get; init; } = "";
+    public string SessionScope { get; init; } = "";
+
+    /// Mirrors Go `platform.SessionScopeKey` / Swift / C++ byte-wise sanitization.
+    public static string SessionScopeKey()
+    {
+        var overrideValue = (Environment.GetEnvironmentVariable("ONEAGENT_SESSION_ID") ?? "").Trim();
+        if (!string.IsNullOrEmpty(overrideValue))
+        {
+            var overrideKey = SanitizeSessionKey("custom-" + overrideValue);
+            if (!string.IsNullOrEmpty(overrideKey))
+            {
+                return overrideKey;
+            }
+        }
+        try
+        {
+            var sessionId = Process.GetCurrentProcess().SessionId;
+            var key = SanitizeSessionKey("win-" + sessionId);
+            if (!string.IsNullOrEmpty(key))
+            {
+                return key;
+            }
+        }
+        catch
+        {
+            // Fall back to legacy per-user paths when the session ID is unavailable.
+        }
+        return "";
+    }
+
+    private static string SanitizeSessionKey(string raw)
+    {
+        var trimmed = raw.Trim();
+        if (trimmed.Length == 0)
+        {
+            return "";
+        }
+        var input = Encoding.UTF8.GetBytes(trimmed);
+        var output = new StringBuilder(Math.Min(input.Length, 64));
+        for (var i = 0; i < input.Length && output.Length < 64; i++)
+        {
+            var b = input[i];
+            var allowed = (b >= (byte)'a' && b <= (byte)'z')
+                || (b >= (byte)'A' && b <= (byte)'Z')
+                || (b >= (byte)'0' && b <= (byte)'9')
+                || b == (byte)'.' || b == (byte)'_' || b == (byte)'-';
+            output.Append(allowed ? (char)b : '-');
+        }
+        if (output.Length == 0)
+        {
+            return "";
+        }
+        var key = output.ToString();
+        return key == "." || key == ".." ? "" : key;
+    }
 
     public static DaemonPaths Resolve()
     {
         var overrideDir = Environment.GetEnvironmentVariable("ONEAGENT_DATA_DIR");
         // Go treats any non-empty override (including whitespace-only) as set.
         var hasOverride = !string.IsNullOrEmpty(overrideDir);
+        var scope = hasOverride ? "" : SessionScopeKey();
         var localAppData = Environment.GetEnvironmentVariable("LOCALAPPDATA");
         if (string.IsNullOrWhiteSpace(localAppData))
         {
@@ -26,9 +83,12 @@ public sealed class DaemonPaths
                 "AppData",
                 "Local");
         }
-        var dataDir = !hasOverride
-            ? Path.Combine(localAppData, "OneAgent")
-            : overrideDir!;
+        var baseDataDir = Path.Combine(localAppData, "OneAgent");
+        var dataDir = hasOverride
+            ? overrideDir!
+            : (string.IsNullOrEmpty(scope)
+                ? baseDataDir
+                : Path.Combine(baseDataDir, "sessions", scope));
         var runDir = hasOverride
             ? NamedPipeIpcClient.JoinWindowsPath(overrideDir!, "run")
             : Path.Combine(dataDir, "run");
@@ -52,9 +112,20 @@ public sealed class DaemonPaths
             {
                 sid = "";
             }
-            pipePath = string.IsNullOrEmpty(sid)
-                ? @"\\.\pipe\oneagentd"
-                : @"\\.\pipe\oneagentd-" + sid;
+            if (string.IsNullOrEmpty(sid))
+            {
+                pipePath = string.IsNullOrEmpty(scope)
+                    ? @"\\.\pipe\oneagentd"
+                    : @"\\.\pipe\oneagentd-" + scope;
+            }
+            else if (string.IsNullOrEmpty(scope))
+            {
+                pipePath = @"\\.\pipe\oneagentd-" + sid;
+            }
+            else
+            {
+                pipePath = @"\\.\pipe\oneagentd-" + sid + "-" + scope;
+            }
         }
         return new DaemonPaths
         {
@@ -67,6 +138,7 @@ public sealed class DaemonPaths
             LockPath = hasOverride
                 ? NamedPipeIpcClient.JoinWindowsPath(runDir, "oneagentd.lock")
                 : Path.Combine(runDir, "oneagentd.lock"),
+            SessionScope = scope,
         };
     }
 }

@@ -26,14 +26,18 @@ func CurrentUserSID() (string, error) {
 	return sid, nil
 }
 
-// DefaultWindowsPipeName returns the per-user control-plane Named Pipe endpoint:
-// \\.\pipe\oneagentd-<user_sid>.
+// DefaultWindowsPipeName returns the per-user, per-login-session control-plane
+// Named Pipe endpoint: \\.\pipe\oneagentd-<user_sid>[-<session_scope>].
 func DefaultWindowsPipeName() (string, error) {
 	sid, err := CurrentUserSID()
 	if err != nil {
 		return "", err
 	}
-	return `\\.\pipe\oneagentd-` + sid, nil
+	name := `\\.\pipe\oneagentd-` + sid
+	if scope := SessionScopeKey(); scope != "" {
+		name += "-" + scope
+	}
+	return name, nil
 }
 
 func defaultWindowsPipeName() (string, error) {

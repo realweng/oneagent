@@ -6,24 +6,107 @@ public struct RuntimePaths: Sendable, Equatable {
     public let socketPath: String
     public let bootTokenPath: String
     public let lockPath: String
+    public let sessionScope: String
+    /// True when the caller supplied an explicit data-dir override (ONEAGENT_DATA_DIR,
+    /// --data-dir, or screenshot/test isolation) that must be forwarded to the daemon.
+    public let explicitDataDirOverride: Bool
 
-    public init(dataDir: URL) {
+    public init(dataDir: URL, sessionScope: String = "", explicitDataDirOverride: Bool = true) {
         self.dataDir = dataDir
         self.runDir = dataDir.appendingPathComponent("run", isDirectory: true)
         self.socketPath = self.runDir.appendingPathComponent("oneagentd.sock").path
         self.bootTokenPath = self.runDir.appendingPathComponent("ipc_boot_token").path
         self.lockPath = self.runDir.appendingPathComponent("oneagentd.lock").path
+        self.sessionScope = sessionScope
+        self.explicitDataDirOverride = explicitDataDirOverride
     }
 
+    /// Resolves session-scoped default paths matching Go `platform.DefaultRuntimePaths`.
+    /// An explicit `ONEAGENT_DATA_DIR` stays self-contained with no session nesting.
     public static func defaultMacOSPaths(
-        environment: [String: String] = ProcessInfo.processInfo.environment
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        auditSessionID: Int32? = nil
     ) -> RuntimePaths {
         if let override = environment["ONEAGENT_DATA_DIR"], !override.isEmpty {
-            return RuntimePaths(dataDir: URL(fileURLWithPath: override, isDirectory: true))
+            return RuntimePaths(
+                dataDir: URL(fileURLWithPath: override, isDirectory: true),
+                explicitDataDirOverride: true
+            )
         }
-        let appSupport = FileManager.default.homeDirectoryForCurrentUser
+        let appSupport = legacyDataDir(environment: environment)
+        let scope = sessionScopeKey(environment: environment, auditSessionID: auditSessionID)
+        let root = scope.isEmpty
+            ? appSupport
+            : appSupport
+                .appendingPathComponent("sessions", isDirectory: true)
+                .appendingPathComponent(scope, isDirectory: true)
+        return RuntimePaths(
+            dataDir: root,
+            sessionScope: scope,
+            explicitDataDirOverride: false
+        )
+    }
+
+    /// Legacy per-user default data directory (before per-login-session scoping).
+    public static func legacyDataDir(
+        environment: [String: String] = ProcessInfo.processInfo.environment
+    ) -> URL {
+        let home: URL
+        if let homePath = environment["HOME"], !homePath.isEmpty {
+            home = URL(fileURLWithPath: homePath, isDirectory: true)
+        } else {
+            home = FileManager.default.homeDirectoryForCurrentUser
+        }
+        return home
             .appendingPathComponent("Library/Application Support/OneAgent", isDirectory: true)
-        return RuntimePaths(dataDir: appSupport)
+    }
+
+    /// Mirrors Go `platform.SessionScopeKey` / C++ / C# byte-wise sanitization.
+    public static func sessionScopeKey(
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        auditSessionID: Int32? = nil
+    ) -> String {
+        if let raw = environment["ONEAGENT_SESSION_ID"]?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !raw.isEmpty,
+           let key = sanitizedSessionKey("custom-" + raw), !key.isEmpty {
+            return key
+        }
+        let asid = auditSessionID ?? currentAuditSessionID()
+        if asid > 0, let key = sanitizedSessionKey("asid-\(asid)"), !key.isEmpty {
+            return key
+        }
+        if let raw = environment["SECURITYSESSIONID"]?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !raw.isEmpty,
+           let key = sanitizedSessionKey("sec-" + raw), !key.isEmpty {
+            return key
+        }
+        return ""
+    }
+
+    private static func currentAuditSessionID() -> Int32 {
+        var info = auditinfo_addr()
+        let rc = withUnsafeMutablePointer(to: &info) { pointer in
+            getaudit_addr(pointer, Int32(MemoryLayout<auditinfo_addr>.size))
+        }
+        return rc == 0 ? info.ai_asid : 0
+    }
+
+    private static func sanitizedSessionKey(_ raw: String) -> String? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty { return nil }
+        var bytes: [UInt8] = []
+        for byte in trimmed.utf8 {
+            if bytes.count >= 64 { break }
+            let allowed = (byte >= 48 && byte <= 57)
+                || (byte >= 65 && byte <= 90)
+                || (byte >= 97 && byte <= 122)
+                || byte == 46 || byte == 95 || byte == 45
+            bytes.append(allowed ? byte : 45)
+        }
+        if bytes.isEmpty { return nil }
+        let key = String(decoding: bytes, as: UTF8.self)
+        if key == "." || key == ".." { return nil }
+        return key
     }
 }
 
@@ -236,7 +319,13 @@ public final class DaemonLauncher: @unchecked Sendable {
         let forwardDebug = debugEnabled || Diagnostics.isEnabled || Diagnostics.envEnabled()
         proc.arguments = forwardDebug ? ["daemon", "--debug"] : ["daemon"]
         var env = ProcessInfo.processInfo.environment
-        env["ONEAGENT_DATA_DIR"] = paths.dataDir.path
+        if paths.explicitDataDirOverride {
+            env["ONEAGENT_DATA_DIR"] = paths.dataDir.path
+        } else {
+            // Let the daemon resolve the same session-scoped default path itself so
+            // daemon.status / diagnostics report the real session scope.
+            env.removeValue(forKey: "ONEAGENT_DATA_DIR")
+        }
         if forwardDebug {
             env["ONEAGENT_DEBUG"] = "1"
         }

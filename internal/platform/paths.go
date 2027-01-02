@@ -16,6 +16,10 @@ type RuntimePaths struct {
 	SocketPath    string
 	BootTokenPath string
 	LockPath      string
+	// SessionScope is the sanitized OS login-session scope used for default
+	// paths. It is empty for explicit ONEAGENT_DATA_DIR overrides and when no
+	// reliable platform session identifier is available.
+	SessionScope string
 }
 
 // DefaultRuntimePaths resolves standard paths for the current OS (or ONEAGENT_DATA_DIR override).
@@ -27,17 +31,21 @@ func DefaultRuntimePaths() (RuntimePaths, error) {
 	if err != nil {
 		return RuntimePaths{}, fmt.Errorf("resolve home dir: %w", err)
 	}
+	sessionScope := SessionScopeKey()
 	switch runtime.GOOS {
 	case "darwin":
 		base := filepath.Join(home, "Library", "Application Support", "OneAgent")
-		return PathsFromRoot(base), nil
+		paths := PathsFromRoot(sessionScopedRoot(base, sessionScope))
+		paths.SessionScope = sessionScope
+		return paths, nil
 	case "windows":
 		localAppData := os.Getenv("LOCALAPPDATA")
 		if localAppData == "" {
 			localAppData = filepath.Join(home, "AppData", "Local")
 		}
 		base := filepath.Join(localAppData, "OneAgent")
-		paths := PathsFromRoot(base)
+		paths := PathsFromRoot(sessionScopedRoot(base, sessionScope))
+		paths.SessionScope = sessionScope
 		pipeName, err := defaultWindowsPipeName()
 		if err != nil {
 			return RuntimePaths{}, fmt.Errorf("resolve windows named pipe: %w", err)
@@ -49,10 +57,12 @@ func DefaultRuntimePaths() (RuntimePaths, error) {
 		if dataHome == "" {
 			dataHome = filepath.Join(home, ".local", "share")
 		}
-		dataDir := filepath.Join(dataHome, "oneagent")
-		runDir := os.Getenv("XDG_RUNTIME_DIR")
-		if runDir != "" {
-			runDir = filepath.Join(runDir, "oneagent")
+		dataBase := filepath.Join(dataHome, "oneagent")
+		dataDir := sessionScopedRoot(dataBase, sessionScope)
+		runtimeBase := os.Getenv("XDG_RUNTIME_DIR")
+		var runDir string
+		if runtimeBase != "" {
+			runDir = sessionScopedRoot(filepath.Join(runtimeBase, "oneagent"), sessionScope)
 		} else {
 			runDir = filepath.Join(dataDir, "run")
 		}
@@ -62,6 +72,7 @@ func DefaultRuntimePaths() (RuntimePaths, error) {
 			SocketPath:    filepath.Join(runDir, "oneagentd.sock"),
 			BootTokenPath: filepath.Join(runDir, "ipc_boot_token"),
 			LockPath:      filepath.Join(runDir, "oneagentd.lock"),
+			SessionScope:  sessionScope,
 		}, nil
 	}
 }

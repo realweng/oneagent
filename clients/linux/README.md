@@ -10,9 +10,11 @@ listener, and talks directly to the Go daemon over the local Unix-domain socket
 - Direct UDS IPC client (`UdsIpcClient`) with `auth.hello`, 16 MiB frame cap,
   full-duplex `events.push` handling and queued pre-auth requests.
 - Automatic local daemon discovery/launch (`DaemonLauncher`), matching Go's Linux paths:
-  - data: `$ONEAGENT_DATA_DIR` or `$XDG_DATA_HOME/oneagent` or `~/.local/share/oneagent`
-  - run: `$XDG_RUNTIME_DIR/oneagent` or `<dataDir>/run`
-  - socket: `<runDir>/oneagentd.sock`, token: `<runDir>/ipc_boot_token` (validated 0600)
+  - default data: `$XDG_DATA_HOME/oneagent/sessions/<session_scope>` or `~/.local/share/oneagent/sessions/<session_scope>`
+  - default run: `$XDG_RUNTIME_DIR/oneagent/sessions/<session_scope>` (when set) or `<dataDir>/run`
+  - `ONEAGENT_DATA_DIR` stays self-contained: data `<override>`, run `<override>/run`
+  - `session_scope`: `ONEAGENT_SESSION_ID` override, else `/proc/self/sessionid` (`audit-*`), else `XDG_SESSION_ID` (`xdg-*`); empty falls back to legacy per-user paths
+  - socket: `<runDir>/oneagentd.sock`, token: `<runDir>/ipc_boot_token` (validated 0600), lock: `<runDir>/oneagentd.lock`
 - Shared v3.1 Light ("Daylight Slate") / Dark ("Obsidian Navy") design tokens from
   `docs/designs/native-ui-design-guide.md` (`ThemeTokens`).
 - `zh_CN` / `en_US` Qt translations compiled from `translations/*.ts` and embedded

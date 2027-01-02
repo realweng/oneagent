@@ -51,11 +51,18 @@ public partial class App : Application
         StartActivationListener();
     }
 
+    private static string InstanceScopeSuffix()
+    {
+        var scope = DaemonPaths.Resolve().SessionScope;
+        return string.IsNullOrEmpty(scope) ? "" : "." + scope;
+    }
+
     private static bool AcquireSingleInstance()
     {
+        var suffix = InstanceScopeSuffix();
         try
         {
-            _instanceMutex = new Mutex(initiallyOwned: true, InstanceMutexName, out var createdNew);
+            _instanceMutex = new Mutex(initiallyOwned: true, InstanceMutexName + suffix, out var createdNew);
             if (!createdNew)
             {
                 return false;
@@ -72,7 +79,7 @@ public partial class App : Application
 
         try
         {
-            var mainInstance = AppInstance.FindOrRegisterForKey(AppInstanceKey);
+            var mainInstance = AppInstance.FindOrRegisterForKey(AppInstanceKey + suffix);
             if (!mainInstance.IsCurrent)
             {
                 _ = mainInstance.RedirectActivationToAsync(AppInstance.GetCurrent().GetActivatedEventArgs());
@@ -89,9 +96,10 @@ public partial class App : Application
 
     private static void SignalExistingInstance()
     {
+        var suffix = InstanceScopeSuffix();
         try
         {
-            var mainInstance = AppInstance.FindOrRegisterForKey(AppInstanceKey);
+            var mainInstance = AppInstance.FindOrRegisterForKey(AppInstanceKey + suffix);
             if (!mainInstance.IsCurrent)
             {
                 mainInstance.RedirectActivationToAsync(AppInstance.GetCurrent().GetActivatedEventArgs()).AsTask().Wait(1500);
@@ -103,7 +111,7 @@ public partial class App : Application
         }
         try
         {
-            using var handle = EventWaitHandle.OpenExisting(ActivationEventName);
+            using var handle = EventWaitHandle.OpenExisting(ActivationEventName + suffix);
             handle.Set();
         }
         catch
@@ -116,7 +124,7 @@ public partial class App : Application
     {
         try
         {
-            _activationEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ActivationEventName, out _);
+            _activationEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ActivationEventName + InstanceScopeSuffix(), out _);
         }
         catch
         {

@@ -9,11 +9,17 @@ struct DaemonPaths {
     QString socketPath;
     QString bootTokenPath;
     QString lockPath;
+    QString sessionScope;
+
+    /// Mirrors Go `platform.SessionScopeKey` / Swift / C# byte-wise sanitization.
+    static QString sessionScopeKey();
 
     /// Resolves the same Linux paths as Go `internal/platform.DefaultRuntimePaths`:
     /// data: $ONEAGENT_DATA_DIR or $XDG_DATA_HOME/oneagent or ~/.local/share/oneagent
     /// run:  <dataDir>/run when $ONEAGENT_DATA_DIR is set; otherwise
     ///       $XDG_RUNTIME_DIR/oneagent or <dataDir>/run
+    /// Default paths append `sessions/<sessionScope>` when a logind/audit session
+    /// identifier is available; explicit ONEAGENT_DATA_DIR stays self-contained.
     static DaemonPaths resolve();
 };
 

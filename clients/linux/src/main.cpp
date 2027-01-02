@@ -1,3 +1,4 @@
+#include "DaemonLauncher.h"
 #include "MainWindow.h"
 
 #include <QApplication>
@@ -75,8 +76,12 @@ int main(int argc, char *argv[]) {
 
     // Single-instance guard: a duplicate launch forwards "activate" to the running
     // workbench over a per-user QLocalServer/QLocalSocket and exits immediately.
-    const QString singleInstanceName =
+    QString singleInstanceName =
         QStringLiteral("oneagent-linux-gui-%1").arg(static_cast<qulonglong>(::getuid()));
+    const QString sessionScope = DaemonPaths::sessionScopeKey();
+    if (!sessionScope.isEmpty()) {
+        singleInstanceName += QStringLiteral("-") + sessionScope;
+    }
     QLocalSocket instanceProbe;
     instanceProbe.connectToServer(singleInstanceName);
     if (instanceProbe.waitForConnected(200)) {

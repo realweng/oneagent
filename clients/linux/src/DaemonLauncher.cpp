@@ -13,6 +13,63 @@
 
 #include <cctype>
 
+namespace {
+QString sanitizeSessionKey(const QString &raw) {
+    const QByteArray trimmed = raw.trimmed().toUtf8();
+    if (trimmed.isEmpty()) {
+        return QString();
+    }
+    QByteArray out;
+    out.reserve(64);
+    for (char ch : trimmed) {
+        if (out.size() >= 64) {
+            break;
+        }
+        const unsigned char c = static_cast<unsigned char>(ch);
+        const bool allowed = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+                             (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-';
+        out.append(allowed ? ch : '-');
+    }
+    if (out.isEmpty() || out == "." || out == "..") {
+        return QString();
+    }
+    return QString::fromLatin1(out);
+}
+} // namespace
+
+QString DaemonPaths::sessionScopeKey() {
+    const QString override = qEnvironmentVariable("ONEAGENT_SESSION_ID").trimmed();
+    if (!override.isEmpty()) {
+        const QString key = sanitizeSessionKey(QStringLiteral("custom-") + override);
+        if (!key.isEmpty()) {
+            return key;
+        }
+    }
+    // Prefer the process-independent kernel audit session ID so GUI, terminal,
+    // and ssh processes in one login session agree even if XDG_SESSION_ID is
+    // missing from some process environments.
+    QFile procSession(QStringLiteral("/proc/self/sessionid"));
+    if (procSession.open(QIODevice::ReadOnly)) {
+        const QString raw =
+            QString::fromLatin1(procSession.readAll()).trimmed();
+        procSession.close();
+        if (!raw.isEmpty() && raw != QLatin1String("4294967295")) {
+            const QString key = sanitizeSessionKey(QStringLiteral("audit-") + raw);
+            if (!key.isEmpty()) {
+                return key;
+            }
+        }
+    }
+    const QString xdgSession = qEnvironmentVariable("XDG_SESSION_ID").trimmed();
+    if (!xdgSession.isEmpty()) {
+        const QString key = sanitizeSessionKey(QStringLiteral("xdg-") + xdgSession);
+        if (!key.isEmpty()) {
+            return key;
+        }
+    }
+    return QString();
+}
+
 DaemonPaths DaemonPaths::resolve() {
     DaemonPaths paths;
     const QString home = QDir::homePath();
@@ -27,10 +84,24 @@ DaemonPaths DaemonPaths::resolve() {
         paths.dataDir = dataOverride;
         paths.runDir = QDir(paths.dataDir).filePath(QStringLiteral("run"));
     } else {
-        paths.dataDir = QDir(dataHome).filePath(QStringLiteral("oneagent"));
+        const QString scope = sessionScopeKey();
+        paths.sessionScope = scope;
+        const QString dataBase = QDir(dataHome).filePath(QStringLiteral("oneagent"));
+        if (scope.isEmpty()) {
+            paths.dataDir = dataBase;
+        } else {
+            paths.dataDir = QDir(QDir(dataBase).filePath(QStringLiteral("sessions")))
+                                .filePath(scope);
+        }
         const QString runtimeDir = qEnvironmentVariable("XDG_RUNTIME_DIR");
         if (!runtimeDir.isEmpty()) {
-            paths.runDir = QDir(runtimeDir).filePath(QStringLiteral("oneagent"));
+            const QString runBase = QDir(runtimeDir).filePath(QStringLiteral("oneagent"));
+            if (scope.isEmpty()) {
+                paths.runDir = runBase;
+            } else {
+                paths.runDir = QDir(QDir(runBase).filePath(QStringLiteral("sessions")))
+                                   .filePath(scope);
+            }
         } else {
             paths.runDir = QDir(paths.dataDir).filePath(QStringLiteral("run"));
         }

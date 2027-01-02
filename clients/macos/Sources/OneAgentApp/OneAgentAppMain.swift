@@ -71,27 +71,40 @@ final class PureNativeAppDelegate: NSObject, NSApplicationDelegate, NSWindowDele
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.appearance = options.theme.nsAppearance
 
-        let dataDirURL: URL
+        let resolvedPaths: RuntimePaths
         if let explicit = options.dataDirPath {
-            dataDirURL = URL(fileURLWithPath: explicit, isDirectory: true)
+            resolvedPaths = RuntimePaths(
+                dataDir: URL(fileURLWithPath: explicit, isDirectory: true)
+            )
         } else if options.screenshotPath != nil {
-            dataDirURL = URL(
-                fileURLWithPath: "/tmp/oa-native-shot-\(UUID().uuidString.prefix(8))",
-                isDirectory: true
+            resolvedPaths = RuntimePaths(
+                dataDir: URL(
+                    fileURLWithPath: "/tmp/oa-native-shot-\(UUID().uuidString.prefix(8))",
+                    isDirectory: true
+                )
             )
         } else {
-            dataDirURL = RuntimePaths.defaultMacOSPaths().dataDir
+            resolvedPaths = RuntimePaths.defaultMacOSPaths()
         }
+        let dataDirURL = resolvedPaths.dataDir
 
         Diagnostics.configure(enabled: options.debug, dataDir: dataDirURL)
 
         if options.screenshotPath == nil {
-            let migrator = LegacyStateMigrator(defaults: .standard, dataDir: dataDirURL)
-            _ = try? migrator.migrateIfNeeded()
+            // A session-scoped data dir must not re-run the legacy prototype migration
+            // when the legacy per-user directory already holds a migrated control.db.
+            let legacyDB = RuntimePaths.legacyDataDir()
+                .appendingPathComponent("control.db")
+            let skipLegacyMigration = !resolvedPaths.sessionScope.isEmpty
+                && FileManager.default.fileExists(atPath: legacyDB.path)
+            if !skipLegacyMigration {
+                let migrator = LegacyStateMigrator(defaults: .standard, dataDir: dataDirURL)
+                _ = try? migrator.migrateIfNeeded()
+            }
         }
 
         self.launcher = DaemonLauncher(
-            paths: RuntimePaths(dataDir: dataDirURL),
+            paths: resolvedPaths,
             daemonBinaryPath: options.daemonBinPath,
             autoRestart: options.screenshotPath == nil,
             debugEnabled: options.debug
@@ -501,7 +514,9 @@ struct OneAgentNativeEntry {
             let bundleID = Bundle.main.bundleIdentifier ?? "ai.oneagent.client"
             let peer = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
                 .first(where: { $0.processIdentifier != getpid() && !$0.isTerminated })
-            if guardObj == nil || peer != nil {
+            // The per-session lock file is authoritative. A peer in another login
+            // session has a different lock path and must not block this session.
+            if guardObj == nil {
                 DistributedNotificationCenter.default().postNotificationName(
                     SingleInstanceGuard.activationNotificationName,
                     object: nil,
@@ -510,7 +525,6 @@ struct OneAgentNativeEntry {
                 )
                 peer?.unhide()
                 peer?.activate(options: [.activateAllWindows])
-                guardObj?.release()
                 exit(0)
             }
             instanceGuard = guardObj

@@ -6,7 +6,7 @@
 
 > **v3.2 架构修订说明（v3.1 → v3.2，核心体验与稳定性治理）**
 >
-> 1. **单实例锁与单实例激活**：守护进程通过 `internal/platform.AcquireInstanceLock` 对 `run/oneagentd.lock` 获取非阻塞排他锁（Unix `flock` / Windows `LockFileEx`，记录 PID），第二实例直接以明确错误退出且**绝不删除现有 `oneagentd.sock` 或覆写 `ipc_boot_token`**；macOS 客户端对 `run/oneagent-gui.lock` 加锁并通过 `NSRunningApplication` + `DistributedNotificationCenter` 激活既有实例；`--screenshot`/隔离 `--data-dir` 不触发 GUI 单实例拦截。
+> 1. **单实例锁与单实例激活**：守护进程通过 `internal/platform.AcquireInstanceLock` 对 `run/oneagentd.lock` 获取非阻塞排他锁（Unix `flock` / Windows `LockFileEx`，记录 PID），第二实例直接以明确错误退出且**绝不删除现有 `oneagentd.sock` 或覆写 `ipc_boot_token`**；macOS 客户端对 `run/oneagent-gui.lock` 加锁并通过 `NSRunningApplication` + `DistributedNotificationCenter` 激活既有实例；`--screenshot`/隔离 `--data-dir` 不触发 GUI 单实例拦截。默认单实例范围严格按 **OS 登录会话**（macOS audit session `asid-*`、Windows Terminal Services `win-*`、Linux `/proc/self/sessionid` 或 `XDG_SESSION_ID`）隔离：同会话最多一个 daemon + 一个 GUI，同用户其他登录会话拥有独立数据目录/锁/IPC/token；`ONEAGENT_DATA_DIR` 显式 override 仍为自包含 `<root>/run`。
 > 2. **动态能力与配置热切换**：新增 `driver.capabilities` RPC 与 `thread.update_config` RPC，三端统一渲染模型 / 推理强度 / 权限模式下拉与 `/model`、`/compact` slash 补全；新增 `context.usage` 与 `context.compacted` 事件；上下文压缩支持原生 CLI `/compact` 与 Go 核心结构化摘要两种路径（`thread.compact`），摘要保存在 `threads.context_summary` 并在新会话段注入。
 > 3. **逐轮 Token / TPS 指标**：SQLite schema v4 为 `turns` 增加 `input_tokens`、`output_tokens`、`cache_read_tokens`、`ttft_ms`、`gen_tps` 等字段；`context.usage` 与 Turn 完成事件透传指标，三端展示 `tok/s`、TTFT、输出 token、缓存命中率与端到端 TPS。
 > 4. **跨 CLI 交接胶囊（Handoff Capsule）**：新增 `thread.handoff` RPC、`driver.handoff` 事件与 `thread_driver_segments` 表；胶囊以 **10 KiB 为硬上限**，包含原始目标、近期决策、工作区/分支/Git 状态与 diff stat、未解决评论及断点请求；切换驱动时清空 `driver_session_id` 并在下一轮自动注入胶囊渲染文本。适配器将配额/限流错误归一化为 `ERR_DRIVER_QUOTA_EXHAUSTED` / `ERR_DRIVER_RATE_LIMITED` 并附带 `suggested_handoff_drivers`，三端展示一键转交横幅。
@@ -186,7 +186,7 @@ OneAgent 是一个本地优先（Local-First）的跨平台桌面 Agent 编排�
 
 *   **Go 单二进制多子命令模型**：核心仅发布 1 个静态二进制 `oneagent`（`CGO_ENABLED=0`），包含子命令：`daemon`、`mcp-stdio`、`approve`、`inspect`、`doctor`、`token`、`internal adapter <claude|codex>`、`internal watchdog`。
 *   **单实例按需守护与无头 SSH 生命周期**：
-    *   使用文件锁保证每用户单实例；原生壳、`oneagent mcp-stdio` 或 `oneagent token` 探测不到本地 IPC 时自动拉起 `oneagent daemon`。
+    *   使用文件锁保证每 **登录会话** 单实例（默认路径按 session scope 隔离；`ONEAGENT_DATA_DIR` 显式 override 自包含）；原生壳、`oneagent mcp-stdio` 或 `oneagent token` 探测不到本地 IPC 时自动拉起 `oneagent daemon`。
     *   **无头 SSH 生命周期**：在启用 `systemd-logind`（`KillUserProcesses=yes`）的 Linux 主机上，SSH 会话断开会终止随会话拉起的后台进程。自动拉起的无头守护进程在无活跃任务且无在线客户端 **10 分钟**后自动优雅退出；需要跨 SSH 断连持续运行异步 `run_id` 时，由 `systemd --user` + `loginctl enable-linger`（或 macOS `launchd`）托管 `oneagent daemon`。
     *   **单写者并发**：`oneagent token issue/revoke` 一律经守护进程 IPC 执行（若未运行则拉起），不直接写 `control.db`，避免触发 `SQLITE_BUSY`。
 *   **控制面与数据面单点通信契约**：
@@ -315,9 +315,16 @@ OneAgent 是一个本地优先（Local-First）的跨平台桌面 Agent 编排�
 
 #### 10.1 单实例与运行目录安全契约
 
-*   守护进程启动最早阶段调用 `platform.AcquireInstanceLock(paths.LockPath)`，锁文件固定为 `<data_dir>/run/oneagentd.lock`；获取失败时不触碰既有 `oneagentd.sock`、`ipc_boot_token` 或 `control.db`，向 stderr 输出结构化原因后退出。
-*   macOS GUI 在 `run/oneagent-gui.lock` 上持锁，第二实例通过 `SingleInstanceGuard.activationNotificationName` 通知已运行实例前置窗口；`--screenshot` 与显式隔离 `--data-dir` 保留独立并行运行能力以保证自动化测试与 perf_gate 不被拦截。
-*   锁文件仅用于互斥判定，不承载 token/密钥；日志只记录 `lock_path` 与 PID。
+*   **严格 per-login-session 作用域**：默认路径派生一个经跨端一致字节级清洗的 `session_scope`（最多 64 字节，仅 `[A-Za-z0-9._-]`）：
+    *   macOS：`getaudit_addr(&info, sizeof(info)).ai_asid` → `asid-<n>`（fallback `SECURITYSESSIONID` → `sec-*`）；纯 Go raw syscall `SYS_GETAUDIT_ADDR` 与 Swift `Darwin.getaudit_addr` 返回同一 audit session ID。
+    *   Windows：`ProcessIdToSessionId(GetCurrentProcessId())` / C# `Process.GetCurrentProcess().SessionId` → `win-<n>`；Named Pipe 为 `\\.\pipe\oneagentd-<user_sid>-<scope>`。
+    *   Linux：优先 `/proc/self/sessionid`（跳过未设置哨兵 `4294967295`）→ `audit-<n>`，fallback `XDG_SESSION_ID` → `xdg-*`。
+    *   测试/自动化可用 `ONEAGENT_SESSION_ID` 显式注入 → `custom-<sanitized>`；若平台无可靠会话 ID，则回退 legacy 每用户路径。
+*   **默认目录布局**：macOS `~/Library/Application Support/OneAgent/sessions/<scope>`；Windows `%LOCALAPPDATA%\OneAgent\sessions\<scope>`；Linux data `$XDG_DATA_HOME/oneagent/sessions/<scope>`（或 `~/.local/share/oneagent/sessions/<scope>`），run 为 `$XDG_RUNTIME_DIR/oneagent/sessions/<scope>`（若设置）否则 `<data_dir>/run`。每个 session 拥有独立 `control.db`、NDJSON、`run/oneagentd.sock`（或 Named Pipe）、`run/ipc_boot_token`、`run/oneagentd.lock`、`run/oneagent-gui.lock`，避免 SQLite 单写者与 `RecoverAfterRestart` 跨会话干扰。
+*   **显式 override 不变**：`ONEAGENT_DATA_DIR`（含 macOS `--data-dir` 与 perf_gate 隔离目录）保持自包含 `<override>/run` 布局，不追加 `sessions/<scope>`；Windows test pipe 继续按 endpoint FNV-1a 哈希映射。
+*   守护进程启动最早阶段调用 `platform.AcquireInstanceLock(paths.LockPath)`，锁文件为 `<run_dir>/oneagentd.lock`；获取失败时不触碰既有 `oneagentd.sock`、`ipc_boot_token` 或 `control.db`，向 stderr 输出结构化原因（含 `lock_path`、`session_scope`、健康状态与可选 `pid`）后退出；`daemon.status` 同样返回非敏感 `session_scope` 便于诊断。
+*   三端 GUI 单实例与 daemon 同 scope：macOS 以 `DataDir/run/oneagent-gui.lock` 为权威锁（`NSRunningApplication` 仅用于激活，不跨会话阻断）；Linux `QLocalServer` 名为 `oneagent-linux-gui-<uid>-<scope>`；Windows `Local\...` Mutex/Event 与 `AppInstance` key 追加 scope 后缀。`--screenshot`/显式隔离 `--data-dir` 保持独立并行能力。
+*   锁文件仅用于互斥判定，不承载 token/密钥；日志只记录 `lock_path`、`session_scope` 与 PID，不记录 token/密钥环境变量原值；legacy 每用户目录保持不破坏（不删除既有 socket/token），旧数据可经 `ONEAGENT_DATA_DIR` 显式访问。完整 EGM 设计与代码评审记录见 [session-scoped-instance-isolation.md](session-scoped-instance-isolation.md)。
 
 #### 10.2 动态能力、模型 / 强度 / 权限模式与上下文压缩
 

@@ -47,9 +47,9 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 
-	// Single-instance guard: acquire the per-user exclusive lock before touching the
-	// socket or boot token. A duplicate daemon must never delete the live socket or
-	// overwrite ipc_boot_token.
+	// Single-instance guard: acquire the per-login-session exclusive lock before
+	// touching the socket or boot token. A duplicate daemon must never delete the
+	// live socket or overwrite ipc_boot_token.
 	instanceLock, err := platform.AcquireInstanceLock(paths.LockPath)
 	if err != nil {
 		if errors.Is(err, platform.ErrAlreadyLocked) {
@@ -59,10 +59,11 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 				pid = platform.ReadLockPID(paths.LockPath)
 			}
 			errPayload := map[string]any{
-				"error_code": transport.ErrCodeDaemonAlreadyRunning,
-				"message":    "another oneagent daemon is already running for this user session",
-				"healthy":    healthy,
-				"lock_path":  paths.LockPath,
+				"error_code":    transport.ErrCodeDaemonAlreadyRunning,
+				"message":       "another oneagent daemon is already running for this user session",
+				"healthy":       healthy,
+				"lock_path":     paths.LockPath,
+				"session_scope": paths.SessionScope,
 			}
 			if pid > 0 {
 				errPayload["pid"] = pid
@@ -181,6 +182,7 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 			"pid":                os.Getpid(),
 			"data_dir":           paths.DataDir,
 			"socket_path":        paths.SocketPath,
+			"session_scope":      paths.SessionScope,
 			"interrupted_turns":  rec.InterruptedTurns,
 			"cancelled_approval": rec.CancelledApproval,
 			"pending_approvals":  len(approvals.ListPending()),
