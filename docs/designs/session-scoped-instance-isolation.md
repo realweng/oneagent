@@ -244,8 +244,8 @@ Findings fixed:
   the actual-session daemon with distinct data dir, token, socket, and PID.
 - Explicit `ONEAGENT_DATA_DIR` override: self-contained `<override>/run/oneagentd.sock`,
   `session_scope` empty; graceful RPC shutdown OK; temporary directories cleaned.
-- Note: the Kylin image has no Qt6 runtime/dev packages (`libQt6Core` absent), so the Linux Qt
-  GUI bundle was not run inside this VM; C++ static/session checks remain covered locally.
+- Note (daemon-only round): the Kylin image has no Qt6 runtime/dev packages (`libQt6Core`
+  absent); follow-up GUI validation below uses a self-contained `.deb` built on devbox.
 
 ### Real-machine validation (Windows 11 x64 VM on winbox, 2027-01-02)
 
@@ -265,6 +265,58 @@ Findings fixed:
 - Explicit `ONEAGENT_DATA_DIR` override: self-contained `<override>\run`, deterministic hashed
   test pipe, `session_scope` empty; all daemons shut down gracefully via RPC; temporary files and
   directories removed; Win11 VM restored to powered off (Kylin VM left running).
-- Note: the Win11 VM has no .NET/WinUI toolchain or installed OneAgent Windows client, so the
-  WinUI `App.xaml.cs` GUI single-instance path was not launched inside this VM; C# static checks
-  and source path parity remain covered locally.
+- Note (daemon-only round): the Win11 VM has no .NET/WinUI toolchain or installed OneAgent
+  Windows client; follow-up GUI validation below deploys a WinUI publish from winbox and runs it
+  in real interactive session 1.
+
+### Real-machine GUI validation (Kylin Linux V10 SP1 x86_64 VM on winbox, 2027-01-02)
+
+- Built the Linux Qt client from current source (Qt 6.8.3 + QTermWidget 2.4.0, including the
+  `AppController.cpp` lambda-capture compile fix) into a self-contained `.deb`;
+  `oneagent-linux --version` = `OneAgentLinux 0.2.5`; packaged daemon SHA-256
+  `b176df7806ae5eb8579ea6c4c5db622d0f8f20d2658f21392d311878b235d41d` matched the updated
+  session-scoped Go linux-amd64 binary.
+- Extracted the package and ran the real Qt GUI against the live X11 session (`DISPLAY=:0`,
+  `XAUTHORITY=/home/wxg/.Xauthority`) with isolated temp `HOME`/`XDG_*` directories.
+  Actual login scope from `/proc/self/sessionid` (`XDG_SESSION_ID` matched): `audit-260`;
+  data dir `<temp XDG_DATA_HOME>/oneagent/sessions/audit-260`, run dir
+  `<temp XDG_RUNTIME_DIR>/oneagent/sessions/audit-260`.
+- Real window created and mapped: `wmctrl` / `xwininfo -id` reported `OneAgent — Workbench`
+  (`0x00400007`), geometry `1360x860+144+288`, `Map State: IsViewable`; activating it with
+  `wmctrl -i -a` and capturing the root window confirmed the rendered OneAgent Workbench UI on
+  the Kylin desktop. Daemon `daemon.status` reported `session_scope=audit-260` and the matching
+  data dir/socket.
+- Same-session duplicate GUI: exited `rc=0` in 0.06s; first GUI, daemon PID, boot token, and
+  socket preserved.
+- Second session (`ONEAGENT_SESSION_ID=beta`): started a separate GUI and daemon with
+  `session_scope=custom-beta` under separate `sessions/custom-beta` data/run dirs; both GUI/daemon
+  pairs healthy simultaneously and both windows reported `OneAgent — Workbench`; duplicate beta
+  exited `rc=0`; RPC shutdown and cleanup removed all test processes and temp dirs. `RESULT=PASS`.
+- Note: the fresh manylinux build container lacked `libxcb-cursor.so.0` and related XCB helper
+  libraries; they were copied from the prior v0.2.4 package into the build environment to produce
+  the test `.deb`. No product code change was needed for the GUI behavior.
+
+### Real-machine GUI validation (Windows 11 x64 VM on winbox, 2027-01-02)
+
+- Built the WinUI client (`dotnet publish -c Release -r win-x64 --self-contained false
+  -p:Platform=x64 -p:WindowsPackageType=None`) from updated source with scope-keyed GUI
+  mutex/event/AppInstance (`DaemonPaths.Resolve().SessionScope`), replaced `oneagent.exe` with
+  the updated session-scoped Go windows-amd64 daemon, and deployed the 173-file payload to the
+  Win11 VM.
+- Launched the real GUI in interactive console session 1 under a temporary local standard user
+  (`ProcessIdToSessionId` → `win-1`, user SID `S-1-5-21-2853974873-141389069-284195645-1006`)
+  after dismissing the first-logon privacy screen; `%LOCALAPPDATA%\OneAgent\sessions\win-1` and
+  pipe `\\.\pipe\oneagentd-S-1-5-21-2853974873-141389069-284195645-1006-win-1` were used.
+- First GUI: visible top-level window `OneAgent`; GUI PID 8036, daemon PID 5944,
+  `daemon.status.session_scope=win-1`; screenshot showed the rendered OneAgent Workbench window
+  on the Windows 11 desktop (status bar `守护进程在线 · PID 5944`).
+- Same-session duplicate GUI: exited `rc=0` in 0.54s; first GUI, daemon, token, and pipe
+  preserved.
+- Second session (`ONEAGENT_SESSION_ID=beta`): GUI PID 1180 + daemon PID 6352 with
+  `session_scope=custom-beta` on a separate pipe/data dir; both GUI/daemon pairs healthy
+  simultaneously; screenshot showed the second window (status bar `守护进程在线 · PID 6352`);
+  duplicate beta exited `rc=0` in 0.69s; RPC shutdown terminated both test daemons and GUIs.
+  `RESULT=PASS`.
+- Cleanup: removed temporary user/profile, AutoAdminLogon registry values, scheduled tasks,
+  Startup launcher, and `C:\Users\Public\oa-gui-session`; verified no `OneAgent` test processes
+  remained and powered the Win11 VM off (Kylin VM left running).
