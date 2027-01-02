@@ -651,7 +651,6 @@ func TestCheckDownloadStateEventsAndReentrantStatus(t *testing.T) {
 	var mu sync.Mutex
 	var states []string
 	var svc *Service
-	var reentered []string
 	svc = h.newService(t, func(o *Options) {
 		o.OnState = func(st Status) {
 			// Re-entering Status from the callback must not deadlock.
@@ -668,12 +667,16 @@ func TestCheckDownloadStateEventsAndReentrantStatus(t *testing.T) {
 		t.Fatalf("StartDownload: %v", err)
 	}
 	waitDownloadTerminal(t, svc)
+	waitFor(t, 2*time.Second, func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return len(states) >= 3 && states[len(states)-1] == "ready"
+	})
 	mu.Lock()
 	defer mu.Unlock()
 	if len(states) < 3 || states[0] != "checking" || states[len(states)-1] != "ready" {
 		t.Fatalf("unexpected state sequence: %v", states)
 	}
-	_ = reentered
 }
 
 func TestDownloadCancelAndClose(t *testing.T) {
